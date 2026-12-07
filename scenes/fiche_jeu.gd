@@ -188,7 +188,7 @@ func _actualiser_statut() -> void:
 func _choisir_executable() -> void:
 	var profil: String = Lanceur.profil_du_jeu(_fiche)
 	var actuel: String = Lanceur.trouver_executable(_console, profil)
-	var depart: String = actuel.get_base_dir() if not actuel.is_empty() else Config.dossier_emulateurs
+	var depart: String = actuel.get_base_dir() if not actuel.is_empty() else (Config.dossiers_emulateurs[0] if not Config.dossiers_emulateurs.is_empty() else "")
 	var filtres: PackedStringArray = ["*.exe ; " + tr("Programmes")] if Lanceur.systeme() == "windows" else []
 	choisir_fichier(tr("Exécutable de %s") % Lanceur.nom_profil(_console, profil), depart, filtres, _definir_executable.bind(profil))
 
@@ -208,6 +208,6 @@ func _verifier_emulateur() -> void:
 	elif Config.mode_demo:
 		_message.text = ""
 	elif Lanceur.trouver_executable(_console, profil).is_empty():
-		_message.text = tr("%s est introuvable : choisissez le dossier des émulateurs dans les Paramètres, ou indiquez l'exécutable avec « Choisir l'exécutable… ».") % Lanceur.nom_profil(_console, profil)
+		_message.text = tr("%s est introuvable : ajoutez son dossier dans les Paramètres (Émulateurs), ou indiquez l'exécutable avec « Choisir l'exécutable… ».") % Lanceur.nom_profil(_console, profil)
 	else:
 		_message.text = ""

@@ -24,8 +24,10 @@ var format: String = "auto"
 var affichage: String = "grille"
 var dossiers_roms: PackedStringArray = []
 var dossier_donnees: String = ""
-## Dossier des émulateurs ({emus} dans data/emulateurs_<systeme>.json) et des BIOS ({bios}).
-var dossier_emulateurs: String = ""
+## Dossiers où sont rangés les émulateurs ({emus} dans data/emulateurs_<systeme>.json) :
+## plusieurs sont permis, chacun range ses émulateurs à sa façon.
+var dossiers_emulateurs: PackedStringArray = []
+## Dossier des BIOS ({bios}).
 var dossier_bios: String = ""
 ## Exécutables trouvés ou choisis : "console/profil" -> chemin complet.
 var executables: Dictionary = {}
@@ -129,18 +131,41 @@ func retirer_dossier_roms(chemin: String) -> void:
 		enregistrer()
 
 
-## Dossier des émulateurs ou des BIOS (type : "emulateurs" ou "bios"). Renvoie une erreur ou "".
-func definir_dossier_outils(type: String, chemin: String) -> String:
+## Dossier des BIOS. Renvoie une erreur ou "".
+func definir_dossier_bios(chemin: String) -> String:
 	var propre: String = Fichiers.normaliser_chemin(chemin)
 	if not propre.is_empty() and not DirAccess.dir_exists_absolute(propre):
 		return tr("Dossier introuvable : %s") % chemin
-	if type == "emulateurs":
-		dossier_emulateurs = propre
-	else:
-		dossier_bios = propre
-	Journal.info("Dossier %s : %s" % [type, propre])
+	dossier_bios = propre
+	Journal.info("Dossier des BIOS : %s" % propre)
 	enregistrer()
 	return ""
+
+
+## Ajoute un dossier d'émulateurs. Renvoie une erreur ou "".
+func ajouter_dossier_emulateurs(chemin: String) -> String:
+	var propre: String = Fichiers.normaliser_chemin(chemin)
+	if propre.is_empty() or not DirAccess.dir_exists_absolute(propre):
+		return tr("Dossier introuvable : %s") % chemin
+	for existant: String in dossiers_emulateurs:
+		if Fichiers.est_dans(propre, existant):
+			return tr("Ce dossier est déjà couvert par %s.") % existant
+	# Un dossier déjà listé mais contenu dans le nouveau devient inutile.
+	for existant: String in dossiers_emulateurs.duplicate():
+		if Fichiers.est_dans(existant, propre):
+			dossiers_emulateurs.remove_at(dossiers_emulateurs.find(existant))
+	dossiers_emulateurs.append(propre)
+	Journal.info("Dossier d'émulateurs ajouté : %s" % propre)
+	enregistrer()
+	return ""
+
+
+func retirer_dossier_emulateurs(chemin: String) -> void:
+	var index: int = dossiers_emulateurs.find(chemin)
+	if index >= 0:
+		dossiers_emulateurs.remove_at(index)
+		Journal.info("Dossier d'émulateurs retiré : %s" % chemin)
+		enregistrer()
 
 
 ## Exécutable mémorisé pour un profil d'émulateur, ou "".
@@ -274,7 +299,7 @@ func enregistrer() -> void:
 		"format": format,
 		"affichage": affichage,
 		"dossiers_roms": Array(dossiers_roms),
-		"dossier_emulateurs": dossier_emulateurs,
+		"dossiers_emulateurs": Array(dossiers_emulateurs),
 		"dossier_bios": dossier_bios,
 		"executables": executables,
 		"consoles_perso": consoles_perso,
@@ -330,7 +355,11 @@ func _charger() -> void:
 	if AFFICHAGES.has(d.get("affichage")):
 		affichage = d["affichage"]
 	dossiers_roms = PackedStringArray(d.get("dossiers_roms", []))
-	dossier_emulateurs = String(d.get("dossier_emulateurs", ""))
+	dossiers_emulateurs = PackedStringArray(d.get("dossiers_emulateurs", []))
+	# Anciens réglages : un seul dossier d'émulateurs.
+	var ancien: String = String(d.get("dossier_emulateurs", ""))
+	if not ancien.is_empty() and not ancien in dossiers_emulateurs:
+		dossiers_emulateurs.append(ancien)
 	dossier_bios = String(d.get("dossier_bios", ""))
 	if d.get("executables") is Dictionary:
 		executables = d["executables"]

@@ -116,14 +116,14 @@ func lancer(id: String) -> bool:
 
 	var exe: String = trouver_executable(console, profil)
 	if exe.is_empty():
-		if String(p.get("exe", "")).contains("{emus}") and Config.dossier_emulateurs.is_empty():
-			return _echec(id, tr("Choisissez d'abord le dossier de vos émulateurs dans les Paramètres, ou l'exécutable depuis la fiche du jeu."), "")
-		return _echec(id, tr("Émulateur introuvable : %s n'est ni à l'emplacement prévu (%s) ni dans le dossier des émulateurs. Indiquez-le avec « Choisir l'exécutable… » sur la fiche du jeu.") % [
-			nom_profil(console, profil), _natif(_remplacer(String(p.get("exe", "")), rom))], "")
+		if String(p.get("exe", "")).contains("{emus}") and Config.dossiers_emulateurs.is_empty():
+			return _echec(id, tr("Ajoutez d'abord le dossier de vos émulateurs dans les Paramètres, ou choisissez l'exécutable depuis la fiche du jeu."), "")
+		return _echec(id, tr("Émulateur introuvable : %s n'est dans aucun de vos dossiers d'émulateurs (%s). Ajoutez son dossier dans les Paramètres, ou indiquez-le avec « Choisir l'exécutable… » sur la fiche du jeu.") % [
+			nom_profil(console, profil), _natif(", ".join(Config.dossiers_emulateurs))], "")
 	exe = _natif(exe)
 	var args: PackedStringArray = []
 	for brut: Variant in p.get("args", []):
-		args.append(_remplacer(String(brut), rom).replace("{exe_dossier}", _natif(exe.get_base_dir())))
+		args.append(_remplacer(String(brut), rom, _racine_de(exe)).replace("{exe_dossier}", _natif(exe.get_base_dir())))
 
 	_commande = "\"%s\" %s" % [exe, " ".join(Array(args).map(func(a: String) -> String: return "\"%s\"" % a))]
 	var pid: int = OS.create_process(exe, args, false)
@@ -149,17 +149,26 @@ func trouver_executable(console: String, profil: String) -> String:
 	if not memorise.is_empty() and FileAccess.file_exists(memorise):
 		return memorise
 	var p: Dictionary = _consoles.get(console, {}).get("profils", {}).get(profil, {})
-	var prevu: String = _remplacer(String(p.get("exe", "")), "")
-	if not prevu.is_empty() and not prevu.contains("{") and FileAccess.file_exists(prevu):
-		return prevu
-	if Config.dossier_emulateurs.is_empty():
+	# Emplacement prévu par le profil, essayé dans chaque dossier d'émulateurs.
+	var exe_prevu: String = String(p.get("exe", ""))
+	var essais: PackedStringArray = Config.dossiers_emulateurs if exe_prevu.contains("{emus}") else PackedStringArray([""])
+	for racine: String in essais:
+		var prevu: String = _remplacer(exe_prevu, "", racine)
+		if not prevu.is_empty() and not prevu.contains("{") and FileAccess.file_exists(prevu):
+			return Fichiers.normaliser_chemin(prevu)
+	if Config.dossiers_emulateurs.is_empty():
 		return ""
 	var motif: String = String(p.get("motif", String(p.get("exe", "")).get_file()))
 	if motif.is_empty():
 		return ""
-	# On cherche dans le dossier choisi et dans son parent : l'utilisateur a pu
+	# On cherche dans chaque dossier et dans son parent : l'utilisateur a pu
 	# désigner le dossier d'un seul émulateur plutôt que celui qui les contient tous.
-	for racine: String in [Config.dossier_emulateurs, Config.dossier_emulateurs.get_base_dir()]:
+	var racines: PackedStringArray = []
+	for dossier: String in Config.dossiers_emulateurs:
+		for racine: String in [dossier, dossier.get_base_dir()]:
+			if not racine in racines:
+				racines.append(racine)
+	for racine: String in racines:
 		var trouve: String = _chercher(racine, motif, 0)
 		if not trouve.is_empty():
 			Journal.info("Émulateur trouvé pour %s/%s : %s" % [console, profil, trouve])
@@ -222,9 +231,9 @@ func _echec(id: String, message: String, commande: String) -> bool:
 	return false
 
 
-func _remplacer(texte: String, rom: String) -> String:
+func _remplacer(texte: String, rom: String, emus: String) -> String:
 	var dossier_rom: String = rom if DirAccess.dir_exists_absolute(rom) else rom.get_base_dir()
-	return texte.replace("{emus}", _natif(Config.dossier_emulateurs)) \
+	return texte.replace("{emus}", _natif(emus)) \
 		.replace("{bios}", _natif(Config.dossier_bios)) \
 		.replace("{rom_dossier}", _natif(dossier_rom)) \
 		.replace("{rom}", _natif(rom))
@@ -248,3 +257,12 @@ func _fusionner(donnees: Variant) -> void:
 		var profils_nouveaux: Dictionary = nouveau.get("profils", {})
 		existant["profils"].merge(profils_nouveaux, true)
 		_consoles[console] = existant
+
+
+# Dossier d'émulateurs qui contient l'exécutable : c'est lui que désigne {emus}
+# dans les arguments. À défaut, le premier dossier de la liste.
+func _racine_de(exe: String) -> String:
+	for dossier: String in Config.dossiers_emulateurs:
+		if Fichiers.est_dans(exe, dossier):
+			return dossier
+	return Config.dossiers_emulateurs[0] if not Config.dossiers_emulateurs.is_empty() else ""

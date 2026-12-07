@@ -121,32 +121,58 @@ func _sur_scan_termine(_nb_jeux: int, _nb_consoles: int) -> void:
 
 func _emulateurs() -> void:
 	var bloc: VBoxContainer = _bloc(tr("Émulateurs"),
-		tr("Les commandes de lancement sont décrites dans data/emulateurs_%s.json ; {emus} y désigne le dossier ci-dessous.") % Lanceur.systeme())
+		tr("AegisFE cherche vos émulateurs dans chacun de ces dossiers (et sous-dossiers). Les commandes de lancement sont décrites dans data/emulateurs_%s.json.") % Lanceur.systeme())
 	var e: float = echelle()
-	for d: Array in [
-		["emulateurs", tr("Dossier des émulateurs : %s"), Config.dossier_emulateurs],
-		["bios", tr("Dossier des BIOS : %s"), Config.dossier_bios],
-	]:
+	if Config.dossiers_emulateurs.is_empty():
+		bloc.add_child(_texte(tr("Aucun dossier d'émulateurs pour l'instant."), "TexteSecondaire"))
+	for i: int in Config.dossiers_emulateurs.size():
+		var chemin: String = Config.dossiers_emulateurs[i]
 		var ligne := HBoxContainer.new()
 		ligne.add_theme_constant_override("separation", roundi(14 * e))
-		var valeur: String = d[2] if not String(d[2]).is_empty() else tr("non choisi")
-		var libelle: Label = _texte(String(d[1]) % valeur, "")
+		var libelle: Label = _texte(tr("Émulateurs : %s") % chemin, "")
 		libelle.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 		# Bouton d'abord : aligné à gauche, il reste dans l'axe des autres boutons pour la manette.
-		ligne.add_child(bouton(tr("Choisir…"), "outils_" + d[0], "dossier", _choisir_outils.bind(d[0])))
+		ligne.add_child(bouton(tr("Retirer"), "retirer_emus_%d" % i, "fermer", _retirer_emulateurs.bind(chemin)))
 		ligne.add_child(libelle)
 		bloc.add_child(ligne)
+	var ajouter: Button = bouton(tr("Ajouter un dossier d'émulateurs…"), "ajouter_emus", "dossier", _parcourir_emulateurs)
+	ajouter.size_flags_horizontal = Control.SIZE_SHRINK_BEGIN
+	bloc.add_child(ajouter)
+
+	var ligne_bios := HBoxContainer.new()
+	ligne_bios.add_theme_constant_override("separation", roundi(14 * e))
+	var bios: String = Config.dossier_bios if not Config.dossier_bios.is_empty() else tr("non choisi")
+	var libelle_bios: Label = _texte(tr("Dossier des BIOS : %s") % bios, "")
+	libelle_bios.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	ligne_bios.add_child(bouton(tr("Choisir…"), "outils_bios", "dossier", _choisir_bios))
+	ligne_bios.add_child(libelle_bios)
+	bloc.add_child(ligne_bios)
 
 
-func _choisir_outils(type: String) -> void:
-	var titre: String = tr("Dossier des émulateurs") if type == "emulateurs" else tr("Dossier des BIOS")
-	var depart: String = Config.dossier_emulateurs if type == "emulateurs" else Config.dossier_bios
-	choisir_dossier(titre, depart, _definir_outils.bind(type))
+func _parcourir_emulateurs() -> void:
+	var depart: String = Config.dossiers_emulateurs[0] if not Config.dossiers_emulateurs.is_empty() else ""
+	choisir_dossier(tr("Dossier d'émulateurs"), depart, _ajouter_emulateurs)
 
 
-func _definir_outils(chemin: String, type: String) -> void:
-	var erreur: String = Config.definir_dossier_outils(type, chemin)
-	_reconstruire("outils_" + type)
+func _ajouter_emulateurs(chemin: String) -> void:
+	var erreur: String = Config.ajouter_dossier_emulateurs(chemin)
+	_reconstruire("ajouter_emus")
+	_message.text = erreur if not erreur.is_empty() else tr("Dossier d'émulateurs ajouté.")
+
+
+func _retirer_emulateurs(chemin: String) -> void:
+	Config.retirer_dossier_emulateurs(chemin)
+	_reconstruire("ajouter_emus")
+	_message.text = tr("Dossier d'émulateurs retiré.")
+
+
+func _choisir_bios() -> void:
+	choisir_dossier(tr("Dossier des BIOS"), Config.dossier_bios, _definir_bios)
+
+
+func _definir_bios(chemin: String) -> void:
+	var erreur: String = Config.definir_dossier_bios(chemin)
+	_reconstruire("outils_bios")
 	_message.text = erreur if not erreur.is_empty() else tr("Dossier enregistré.")
 
 

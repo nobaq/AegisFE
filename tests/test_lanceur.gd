@@ -14,7 +14,7 @@ var _terminees: int = 0
 
 func _ready() -> void:
 	Config.activer_demo()
-	Config.dossier_emulateurs = ProjectSettings.globalize_path("res://tests")
+	Config.dossiers_emulateurs = PackedStringArray([ProjectSettings.globalize_path("res://tests")])
 	var rom: String = ProjectSettings.globalize_path("res://tests/roms/snes/Super Mario World (Europe).sfc")
 	Bibliotheque.installer({"snes": [{"fichier": "Super Mario World (Europe).sfc", "chemin": rom, "titre": "Super Mario World"}]})
 	var cmd: String = OS.get_environment("ComSpec")
@@ -50,7 +50,7 @@ func _ready() -> void:
 	# Émulateur absent, dossier des émulateurs non choisi, jeu disparu.
 	Bibliotheque.definir_coeur(ID, "absent")
 	_verifier(not Lanceur.lancer(ID) and _dernier_message().contains("introuvable"), "émulateur introuvable signalé")
-	Config.dossier_emulateurs = ""
+	Config.dossiers_emulateurs = PackedStringArray()
 	_verifier(not Lanceur.lancer(ID) and _dernier_message().contains("Paramètres"), "dossier des émulateurs demandé")
 	Bibliotheque.definir_coeur(ID, "long")
 	fiche["chemin"] = "Z:/nulle/part.sfc"
