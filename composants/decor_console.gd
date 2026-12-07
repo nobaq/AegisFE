@@ -48,7 +48,7 @@ func _draw() -> void:
 
 
 # Image choisie par l'utilisateur, placée selon son cadrage (remplir ou entière,
-# zoom, point visé), puis assombrie vers le bas pour que le sigle reste lisible.
+# zoom, point visé), puis légèrement assombrie vers le bas pour se fondre dans la carte.
 # Le rectangle de l'image est intersecté avec le contour arrondi : pas de découpe
 # par shader, pour rester compatible avec tous les moteurs de rendu.
 func _dessiner_image(contour: PackedVector2Array, l: float, h: float) -> void:
@@ -75,7 +75,7 @@ func _dessiner_image(contour: PackedVector2Array, l: float, h: float) -> void:
 
 	var voile: PackedColorArray = []
 	for point: Vector2 in contour:
-		voile.append(Color(0, 0, 0, 0.55 * clampf(point.y / h, 0.0, 1.0) ** 1.6))
+		voile.append(Color(0, 0, 0, 0.25 * clampf(point.y / h, 0.0, 1.0) ** 1.6))
 	draw_polygon(contour, voile)
 	# Liseré de la couleur de la console, en bas du bandeau.
 	draw_rect(Rect2(0, h - 3, l, 3), couleur)

@@ -1,6 +1,6 @@
 class_name CarteConsole
 extends Button
-## Carte d'une console : bandeau en dégradé avec le sigle, nom, constructeur
+## Carte d'une console : bandeau (dégradé ou image choisie), nom, constructeur
 ## et nombre de jeux.
 
 signal console_choisie(id: String)
@@ -36,20 +36,6 @@ func configurer(id: String) -> void:
 	bandeau.rayon_coins = 14 * e
 	bandeau.custom_minimum_size = Vector2(0, HAUTEUR_BANDEAU * e)
 	colonne.add_child(bandeau)
-
-	var sigle := Label.new()
-	sigle.text = Plateformes.sigle(id)
-	sigle.auto_translate_mode = Node.AUTO_TRANSLATE_MODE_DISABLED
-	sigle.add_theme_font_override("font", FabriqueTheme.police(800, false, roundi(1 * e)))
-	sigle.add_theme_font_size_override("font_size", roundi(30 * e))
-	sigle.add_theme_color_override("font_color", Color(1, 1, 1, 0.93))
-	sigle.add_theme_color_override("font_shadow_color", Color(0, 0, 0, 0.25))
-	sigle.add_theme_constant_override("shadow_offset_y", roundi(2 * e))
-	sigle.set_anchors_and_offsets_preset(Control.PRESET_BOTTOM_LEFT)
-	sigle.grow_vertical = Control.GROW_DIRECTION_BEGIN
-	sigle.offset_left = 16 * e
-	sigle.offset_bottom = -10 * e
-	bandeau.add_child(sigle)
 
 	var marge := MarginContainer.new()
 	marge.size_flags_vertical = Control.SIZE_EXPAND_FILL
