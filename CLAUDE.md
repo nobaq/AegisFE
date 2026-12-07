@@ -205,7 +205,7 @@ Fluide sur la TV via le Pi, un jeu SNES se lance
 V6
 Module Android de lancement (intents), accès aux fichiers, tactile, APK signé
 Un jeu SNES se lance depuis la tablette et le S26 Ultra
-Étape en cours : V2 (V0 et V1 validées le 7 décembre 2026).
+Étape en cours : V3 (V0, V1 et V2 validées le 7 décembre 2026).
 Git
 Commits petits et fréquents, messages en français à l'impératif (« Ajoute le scan des dossiers de ROMs »).
 .gitignore : .godot/, secrets.cfg, export_credentials.cfg. Les fichiers .import de Godot 4 se versionnent.
