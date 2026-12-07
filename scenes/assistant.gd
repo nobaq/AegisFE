@@ -21,6 +21,13 @@ func titre_page() -> String:
 func _ready() -> void:
 	_colonne = creer_colonne()
 	_suggestions = Bibliotheque.detecter_dossiers_roms()
+	# Dossier par défaut : « Emulateurs\Roms » (sur n'importe quel lecteur) est
+	# déjà choisi s'il existe ; on peut le retirer ou en ajouter d'autres.
+	if Config.dossiers_roms.is_empty():
+		for chemin: String in _suggestions:
+			if chemin.to_lower().ends_with("emulateurs/roms"):
+				Config.ajouter_dossier_roms(chemin)
+				break
 	Bibliotheque.scan_progression.connect(_sur_progression)
 	Bibliotheque.scan_termine.connect(_sur_scan_termine)
 	_afficher("")

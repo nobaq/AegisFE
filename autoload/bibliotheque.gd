@@ -14,7 +14,7 @@ const DOSSIER_JEUX: String = "jeux"
 # Emplacements habituels d'un dossier de ROMs, cherchés à la racine de chaque
 # lecteur (Windows) ou du dossier personnel (Linux) pour l'assistant.
 const CANDIDATS_ROMS: Array = [
-	"Roms", "Emulateurs/Roms", "Emulation/roms", "Emulation/ROMs", "RetroBat/roms",
+	"Emulateurs/Roms", "Roms", "Emulation/roms", "Emulation/ROMs", "RetroBat/roms",
 	"ES-DE/ROMs", "RetroPie/roms", "Jeux/Roms", "Retro/Roms",
 ]
 
