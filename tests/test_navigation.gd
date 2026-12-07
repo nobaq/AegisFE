@@ -48,7 +48,6 @@ func _parcours(format: String) -> void:
 	await _appuyer("ui_accept")
 	# Menu Options : il prend le focus, le garde, et Retour le rend au bouton.
 	await _appuyer("ui_right")
-	await _appuyer("ui_right")
 	_exiger_cle("options", "")
 	await _appuyer("ui_accept")
 	_exiger_prefixe("opt_")
