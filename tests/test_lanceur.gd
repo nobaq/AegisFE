@@ -1,0 +1,83 @@
+extends Node
+## Test du lanceur (Windows) : cmd.exe sert de faux émulateur. Vérifie une partie
+## comptée, la fermeture immédiate, l'émulateur ou le jeu introuvable, et le
+## refus d'une seconde partie. Rien n'est écrit sur le disque (mode démo).
+# Lancement : Godot --headless --path <projet> res://tests/test_lanceur.tscn
+
+const ID: String = "snes/Super Mario World (Europe).sfc"
+
+var _echecs: int = 0
+var _verifications: int = 0
+var _messages: PackedStringArray = []
+var _terminees: int = 0
+
+
+func _ready() -> void:
+	Config.activer_demo()
+	Config.dossier_emulateurs = ProjectSettings.globalize_path("res://tests")
+	var rom: String = ProjectSettings.globalize_path("res://tests/roms/snes/Super Mario World (Europe).sfc")
+	Bibliotheque.installer({"snes": [{"fichier": "Super Mario World (Europe).sfc", "chemin": rom, "titre": "Super Mario World"}]})
+	var cmd: String = OS.get_environment("ComSpec")
+	Lanceur.definir_profils({"snes": {"defaut": "long", "profils": {
+		"long": {"nom": "Partie de 4 s", "exe": cmd, "args": ["/c", "ping", "-n", "5", "127.0.0.1"]},
+		"court": {"nom": "Fermeture immédiate", "exe": cmd, "args": ["/c", "exit"]},
+		"absent": {"nom": "Absent", "exe": "{emus}/absent/absent.exe", "args": ["{rom}"]},
+	}}})
+	Lanceur.lancement_echoue.connect(func(_id: String, m: String) -> void: _messages.append(m))
+	Lanceur.partie_terminee.connect(func(_id: String, _d: int) -> void: _terminees += 1)
+
+	# Partie normale : durée comptée, session datée, statut « en cours ».
+	_verifier(Lanceur.lancer(ID), "la partie démarre")
+	_verifier(Lanceur.en_cours() and OS.low_processor_usage_mode, "mode économe pendant la partie")
+	_verifier(not Lanceur.lancer(ID), "une seconde partie est refusée")
+	await _attendre_fin()
+	var fiche: Dictionary = Bibliotheque.jeu(ID)
+	_verifier(_terminees == 1, "fin de partie signalée")
+	_verifier(int(fiche["temps_jeu_s"]) >= 3, "temps de jeu compté (%d s)" % fiche["temps_jeu_s"])
+	_verifier(fiche["derniere_session"] != null, "dernière session datée")
+	_verifier(fiche["statut"] == "en-cours", "statut passé à « en cours »")
+	_verifier(Bibliotheque.recents(5).size() == 1, "le jeu apparaît dans les récents")
+	_verifier(not OS.low_processor_usage_mode, "rendu normal après la partie")
+
+	# Fermeture en moins de 3 s : erreur claire, pas de temps compté.
+	var temps_avant: int = int(fiche["temps_jeu_s"])
+	Bibliotheque.definir_coeur(ID, "court")
+	_verifier(Lanceur.lancer(ID), "l'émulateur « court » démarre")
+	await _attendre_fin()
+	_verifier(_dernier_message().contains("aussitôt"), "fermeture immédiate signalée")
+	_verifier(int(fiche["temps_jeu_s"]) == temps_avant, "aucun temps compté pour un échec")
+
+	# Émulateur absent, dossier des émulateurs non choisi, jeu disparu.
+	Bibliotheque.definir_coeur(ID, "absent")
+	_verifier(not Lanceur.lancer(ID) and _dernier_message().contains("introuvable"), "émulateur introuvable signalé")
+	Config.dossier_emulateurs = ""
+	_verifier(not Lanceur.lancer(ID) and _dernier_message().contains("Paramètres"), "dossier des émulateurs demandé")
+	Bibliotheque.definir_coeur(ID, "long")
+	fiche["chemin"] = "Z:/nulle/part.sfc"
+	_verifier(not Lanceur.lancer(ID) and _dernier_message().contains("Fichier du jeu introuvable"), "jeu introuvable signalé")
+
+	# Choix du cœur : un profil disparu revient au défaut de la console.
+	fiche["coeur"] = "disparu"
+	_verifier(Lanceur.profil_du_jeu(fiche) == "long", "profil inconnu remplacé par le défaut")
+
+	print("--- %d vérifications, %d échec(s)" % [_verifications, _echecs])
+	get_tree().quit(1 if _echecs > 0 else 0)
+
+
+func _attendre_fin() -> void:
+	var limite: int = Time.get_ticks_msec() + 15000
+	while Lanceur.en_cours() and Time.get_ticks_msec() < limite:
+		await get_tree().create_timer(0.2).timeout
+
+
+func _dernier_message() -> String:
+	return _messages[-1] if not _messages.is_empty() else ""
+
+
+func _verifier(condition: bool, libelle: String) -> void:
+	_verifications += 1
+	if condition:
+		print("ok     " + libelle)
+	else:
+		_echecs += 1
+		print("ÉCHEC  " + libelle + (" — " + _dernier_message() if not _messages.is_empty() else ""))

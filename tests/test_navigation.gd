@@ -12,7 +12,7 @@ var _etapes: int = 0
 
 func _ready() -> void:
 	# Bibliothèque d'exemple : le test ne dépend ni des ROMs ni du dossier de données.
-	Config.mode_demo = true
+	Config.activer_demo()
 	Bibliotheque.charger_exemple()
 	add_child(PRINCIPAL.instantiate())
 	await _images(5)
@@ -35,11 +35,16 @@ func _ready() -> void:
 
 func _parcours(format: String) -> void:
 	var tactile: bool = format == "tactile"
-	# Accueil -> fiche -> actions -> retour.
+	# Accueil -> fiche -> Jouer (le jeu d'exemple n'a pas de fichier : message
+	# d'erreur, qui doit garder puis rendre le focus) -> favori -> retour.
 	await _appuyer("ui_accept")
 	await _appuyer("ui_accept")
+	_exiger_cle("", "Compris")
 	await _appuyer("ui_right")
+	_exiger_cle("", "Compris")
 	await _appuyer("ui_accept")
+	_exiger_cle("jouer", "")
+	await _appuyer("ui_right")
 	await _appuyer("ui_accept")
 	await _appuyer("ui_cancel")
 	# Descente dans les étagères puis sortie vers la barre latérale.
@@ -53,10 +58,10 @@ func _parcours(format: String) -> void:
 		await _appuyer("ui_cancel")
 	# Toute la barre se descend jusqu'à « Quitter », sans fuir vers la page,
 	# puis se remonte jusqu'à « Accueil » sans en sortir.
-	for i: int in 8:
+	for i: int in 20:
 		await _appuyer("ui_down")
 	_exiger_entree("Quitter")
-	for i: int in 8:
+	for i: int in 20:
 		await _appuyer("ui_up")
 	_exiger_entree("Accueil")
 	# Rechercher (champ de saisie) -> retour vers la barre.
@@ -67,7 +72,7 @@ func _parcours(format: String) -> void:
 	_exiger_entree("Rechercher")
 	# Consoles -> liste (barre d'outils, filtre) -> fiche -> retours.
 	await _appuyer("ui_down")
-	_exiger_entree("Consoles")
+	_exiger_entree("Toutes les consoles")
 	await _appuyer("ui_accept")
 	await _appuyer("ui_accept")
 	await _appuyer("ui_right")
@@ -78,17 +83,61 @@ func _parcours(format: String) -> void:
 	await _appuyer("ui_cancel")
 	await _appuyer("ui_cancel")
 	await _appuyer("ui_cancel")
-	# Paramètres : changement de thème à la manette.
-	for i: int in 3:
+	# Une plateforme de la barre ouvre directement sa liste de jeux.
+	if not format == "portable":
+		await _aller_vers_entree("Mega Drive")
+		await _appuyer("ui_accept")
+		await _appuyer("ui_cancel")
+	# Paramètres : descente jusqu'aux thèmes, sans appuyer sur les boutons de
+	# dossiers (ils ouvriraient le sélecteur de fichiers du système), puis
+	# changement de thème à la manette.
+	await _aller_vers_entree("Paramètres")
+	await _appuyer("ui_accept")
+	for i: int in 8:
+		if _cle_focus().begins_with("theme_"):
+			break
 		await _appuyer("ui_down")
-	_exiger_entree("Paramètres")
-	await _appuyer("ui_accept")
-	await _appuyer("ui_accept")
-	await _appuyer("ui_down")
-	await _appuyer("ui_right")
+	_exiger_prefixe("theme_")
 	await _appuyer("ui_accept")
 	await _appuyer("ui_cancel")
 	await _appuyer("ui_cancel")
+
+
+func _exiger_prefixe(prefixe: String) -> void:
+	_etapes += 1
+	if _cle_focus().begins_with(prefixe):
+		print("ok     focus attendu : %s…" % prefixe)
+	else:
+		_echecs += 1
+		print("ÉCHEC  focus attendu : %s…, obtenu : %s" % [prefixe, _cle_focus()])
+
+
+## Descend dans la barre latérale jusqu'à l'entrée voulue.
+func _aller_vers_entree(nom: String) -> void:
+	for i: int in 25:
+		var focus: Control = get_viewport().gui_get_focus_owner()
+		if focus != null and focus.tooltip_text == nom:
+			break
+		await _appuyer("ui_down")
+	_exiger_entree(nom)
+
+
+func _cle_focus() -> String:
+	var focus: Control = get_viewport().gui_get_focus_owner()
+	return String(focus.get_meta("cle", "")) if focus != null else ""
+
+
+## Vérifie l'élément focalisé, par sa clé ou par son texte.
+func _exiger_cle(cle: String, texte: String) -> void:
+	_etapes += 1
+	var focus: Control = get_viewport().gui_get_focus_owner()
+	var obtenue: String = _cle_focus()
+	var texte_obtenu: String = (focus as Button).text if focus is Button else ""
+	if (not cle.is_empty() and obtenue == cle) or (not texte.is_empty() and texte_obtenu == texte):
+		print("ok     focus attendu : %s%s" % [cle, texte])
+	else:
+		_echecs += 1
+		print("ÉCHEC  focus attendu : %s%s, obtenu : %s %s" % [cle, texte, obtenue, texte_obtenu])
 
 
 func _appuyer(action: String) -> void:

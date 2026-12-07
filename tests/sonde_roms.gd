@@ -36,7 +36,7 @@ func _ready() -> void:
 		print("ignoré       %s" % ignore)
 	print("--- %d jeux sur %d consoles, scan en %d ms" % [total, consoles.size(), duree])
 
-	Config.mode_demo = true
+	Config.activer_demo()
 	Bibliotheque.installer(consoles)
 	for requete: String in ["sonic", "zelda", "mario kart", "pokemon", "fin fan"]:
 		var t: int = Time.get_ticks_usec()

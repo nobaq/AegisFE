@@ -22,6 +22,9 @@ var format: String = "auto"
 var affichage: String = "grille"
 var dossiers_roms: PackedStringArray = []
 var dossier_donnees: String = ""
+## Dossier des émulateurs ({emus} dans data/emulateurs_<systeme>.json) et des BIOS ({bios}).
+var dossier_emulateurs: String = ""
+var dossier_bios: String = ""
 var portable: bool = false
 ## Bibliothèque d'exemple, rien n'est enregistré (tests, captures).
 var mode_demo: bool = false
@@ -37,6 +40,13 @@ func _ready() -> void:
 	_charger()
 	_format_effectif_precedent = format_effectif()
 	get_tree().root.size_changed.connect(_sur_redimensionnement)
+
+
+## Bibliothèque d'exemple pour les tests et captures : rien n'est écrit,
+## ni réglages, ni fiches, ni journal, même si un dossier de données existe.
+func activer_demo() -> void:
+	mode_demo = true
+	Journal.definir_fichier("")
 
 
 func est_configure() -> bool:
@@ -113,6 +123,20 @@ func retirer_dossier_roms(chemin: String) -> void:
 		enregistrer()
 
 
+## Dossier des émulateurs ou des BIOS (type : "emulateurs" ou "bios"). Renvoie une erreur ou "".
+func definir_dossier_outils(type: String, chemin: String) -> String:
+	var propre: String = Fichiers.normaliser_chemin(chemin)
+	if not propre.is_empty() and not DirAccess.dir_exists_absolute(propre):
+		return tr("Dossier introuvable : %s") % chemin
+	if type == "emulateurs":
+		dossier_emulateurs = propre
+	else:
+		dossier_bios = propre
+	Journal.info("Dossier %s : %s" % [type, propre])
+	enregistrer()
+	return ""
+
+
 ## Renvoie un message d'erreur, ou "" si le dossier est accepté.
 func definir_dossier_donnees(chemin: String) -> String:
 	if portable:
@@ -147,6 +171,8 @@ func enregistrer() -> void:
 		"format": format,
 		"affichage": affichage,
 		"dossiers_roms": Array(dossiers_roms),
+		"dossier_emulateurs": dossier_emulateurs,
+		"dossier_bios": dossier_bios,
 	}
 	if not Fichiers.ecrire_json(chemin_donnees("config.json"), donnees):
 		Journal.erreur("Impossible d'enregistrer les réglages dans %s" % chemin_donnees())
@@ -199,6 +225,8 @@ func _charger() -> void:
 	if AFFICHAGES.has(d.get("affichage")):
 		affichage = d["affichage"]
 	dossiers_roms = PackedStringArray(d.get("dossiers_roms", []))
+	dossier_emulateurs = String(d.get("dossier_emulateurs", ""))
+	dossier_bios = String(d.get("dossier_bios", ""))
 	Journal.info("Réglages chargés depuis %s" % dossier_donnees)
 
 

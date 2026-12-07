@@ -21,6 +21,7 @@ func _construire() -> void:
 	vider(_colonne)
 	entete(_colonne, tr("Paramètres"))
 	_bibliotheque()
+	_emulateurs()
 
 	_section(tr("Thème"), tr("Couleurs et taille du texte. Le Mode Canapé agrandit tout pour jouer de loin."),
 		[["musee", tr("Sombre Musée")], ["oled", tr("OLED Noir Pur")], ["canape", tr("Mode Canapé")]],
@@ -54,8 +55,9 @@ func _bibliotheque() -> void:
 		ligne.add_theme_constant_override("separation", roundi(14 * e))
 		var libelle: Label = _texte(tr("ROMs : %s") % chemin, "")
 		libelle.size_flags_horizontal = Control.SIZE_EXPAND_FILL
-		ligne.add_child(libelle)
+		# Bouton d'abord : aligné à gauche, il reste dans l'axe des autres boutons pour la manette.
 		ligne.add_child(bouton(tr("Retirer"), "retirer_%d" % i, "fermer", _retirer.bind(chemin)))
+		ligne.add_child(libelle)
 		bloc.add_child(ligne)
 
 	var actions := HFlowContainer.new()
@@ -113,6 +115,39 @@ func _sur_progression(fait: int, total: int, console: String) -> void:
 
 func _sur_scan_termine(_nb_jeux: int, _nb_consoles: int) -> void:
 	_reconstruire("rescanner")
+
+
+# --- Émulateurs ---
+
+func _emulateurs() -> void:
+	var bloc: VBoxContainer = _bloc(tr("Émulateurs"),
+		tr("Les commandes de lancement sont décrites dans data/emulateurs_%s.json ; {emus} y désigne le dossier ci-dessous.") % Lanceur.systeme())
+	var e: float = echelle()
+	for d: Array in [
+		["emulateurs", tr("Dossier des émulateurs : %s"), Config.dossier_emulateurs],
+		["bios", tr("Dossier des BIOS : %s"), Config.dossier_bios],
+	]:
+		var ligne := HBoxContainer.new()
+		ligne.add_theme_constant_override("separation", roundi(14 * e))
+		var valeur: String = d[2] if not String(d[2]).is_empty() else tr("non choisi")
+		var libelle: Label = _texte(String(d[1]) % valeur, "")
+		libelle.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+		# Bouton d'abord : aligné à gauche, il reste dans l'axe des autres boutons pour la manette.
+		ligne.add_child(bouton(tr("Choisir…"), "outils_" + d[0], "dossier", _choisir_outils.bind(d[0])))
+		ligne.add_child(libelle)
+		bloc.add_child(ligne)
+
+
+func _choisir_outils(type: String) -> void:
+	var titre: String = tr("Dossier des émulateurs") if type == "emulateurs" else tr("Dossier des BIOS")
+	var depart: String = Config.dossier_emulateurs if type == "emulateurs" else Config.dossier_bios
+	choisir_dossier(titre, depart, _definir_outils.bind(type))
+
+
+func _definir_outils(chemin: String, type: String) -> void:
+	var erreur: String = Config.definir_dossier_outils(type, chemin)
+	_reconstruire("outils_" + type)
+	_message.text = erreur if not erreur.is_empty() else tr("Dossier enregistré.")
 
 
 # --- Thème, format, à propos ---

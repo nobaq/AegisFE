@@ -34,6 +34,8 @@ func definir_fichier(chemin: String) -> void:
 	if chemin == _fichier:
 		return
 	_fichier = chemin
+	if chemin.is_empty():
+		return
 	DirAccess.make_dir_recursive_absolute(chemin.get_base_dir())
 	if FileAccess.file_exists(chemin):
 		var existant := FileAccess.open(chemin, FileAccess.READ)

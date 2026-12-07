@@ -10,7 +10,7 @@ var _principal: Node
 
 func _ready() -> void:
 	DirAccess.make_dir_recursive_absolute(ProjectSettings.globalize_path("res://tests/captures"))
-	Config.mode_demo = true
+	Config.activer_demo()
 	Bibliotheque.charger_exemple()
 	_principal = PRINCIPAL.instantiate()
 	add_child(_principal)
@@ -19,6 +19,13 @@ func _ready() -> void:
 	await _scenario("2_consoles", "musee", "bureau", "consoles", {})
 	await _scenario("3_liste_snes", "musee", "bureau", "liste_jeux", {"console": "snes"})
 	await _scenario("4_fiche", "musee", "bureau", "fiche_jeu", {"id": "snes/Super Metroid (Europe).zip"})
+	# Le jeu d'exemple n'a pas de fichier : le lancement affiche le message d'erreur.
+	Lanceur.lancer("snes/Super Metroid (Europe).zip")
+	await _capturer("4b_erreur_lancement")
+	_principal.call("_fermer_alerte")
+	_principal.call("_sur_partie_lancee", "snes/Super Metroid (Europe).zip")
+	await _capturer("4c_partie_en_cours")
+	_principal.call("_fin_partie")
 	await _scenario("5_parametres", "musee", "bureau", "parametres", {})
 	await _scenario("5b_recherche", "musee", "bureau", "recherche", {"texte": "mario"})
 	Config.affichage = "liste"

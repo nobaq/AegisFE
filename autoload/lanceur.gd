@@ -1,0 +1,200 @@
+extends Node
+## Lance un jeu avec son émulateur, suit le processus, mesure la session.
+# Les commandes ne sont jamais dans le code : elles viennent de
+# res://data/emulateurs_<systeme>.json, complété ou remplacé console par
+# console par <données>/emulateurs_<systeme>.json si l'utilisateur en crée un.
+# Variables remplacées : {emus}, {bios}, {rom}, {rom_dossier}.
+
+signal partie_lancee(id: String)
+signal partie_terminee(id: String, duree_s: int)
+signal lancement_echoue(id: String, message: String)
+
+## En dessous, on considère que l'émulateur a échoué au démarrage.
+const DUREE_MIN_S: float = 3.0
+
+var _consoles: Dictionary = {}
+var _pid: int = -1
+var _id: String = ""
+var _debut_ms: int = 0
+var _commande: String = ""
+var _minuteur: Timer
+
+
+func _ready() -> void:
+	_minuteur = Timer.new()
+	_minuteur.wait_time = 1.0
+	_minuteur.timeout.connect(_verifier)
+	add_child(_minuteur)
+	charger()
+
+
+func systeme() -> String:
+	match OS.get_name():
+		"Windows":
+			return "windows"
+		"Android":
+			return "android"
+		_:
+			return "linux"
+
+
+## Lit les profils du projet puis ceux de l'utilisateur, qui priment.
+func charger() -> void:
+	_consoles.clear()
+	var nom: String = "emulateurs_%s.json" % systeme()
+	_fusionner(Fichiers.lire_json("res://data/" + nom))
+	if not Config.dossier_donnees.is_empty() and FileAccess.file_exists(Config.chemin_donnees(nom)):
+		_fusionner(Fichiers.lire_json(Config.chemin_donnees(nom)))
+		Journal.info("Profils d'émulateurs personnels : %s" % Config.chemin_donnees(nom))
+
+
+## Remplace tous les profils (tests).
+func definir_profils(consoles: Dictionary) -> void:
+	_consoles = consoles.duplicate(true)
+
+
+# --- Lecture ---
+
+func profils(console: String) -> PackedStringArray:
+	return PackedStringArray(_consoles.get(console, {}).get("profils", {}).keys())
+
+
+func nom_profil(console: String, profil: String) -> String:
+	var p: Dictionary = _consoles.get(console, {}).get("profils", {}).get(profil, {})
+	return p.get("nom", profil)
+
+
+func profil_par_defaut(console: String) -> String:
+	var c: Dictionary = _consoles.get(console, {})
+	var defaut: String = c.get("defaut", "")
+	if c.get("profils", {}).has(defaut):
+		return defaut
+	var noms: PackedStringArray = profils(console)
+	return noms[0] if not noms.is_empty() else ""
+
+
+## Profil choisi pour le jeu s'il existe encore, sinon celui de la console.
+func profil_du_jeu(fiche: Dictionary) -> String:
+	var console: String = Bibliotheque.console_de(fiche.get("id", ""))
+	var choisi: Variant = fiche.get("coeur")
+	if choisi != null and profils(console).has(String(choisi)):
+		return choisi
+	return profil_par_defaut(console)
+
+
+func en_cours() -> bool:
+	return _pid > 0
+
+
+func jeu_en_cours() -> String:
+	return _id if en_cours() else ""
+
+
+func duree_en_cours() -> int:
+	return floori((Time.get_ticks_msec() - _debut_ms) / 1000.0) if en_cours() else 0
+
+
+# --- Lancement ---
+
+## Lance le jeu ; renvoie vrai si l'émulateur a démarré. En cas d'échec, le
+## message est émis par lancement_echoue et noté au journal.
+func lancer(id: String) -> bool:
+	if en_cours():
+		return _echec(id, tr("Une partie est déjà en cours."), "")
+	var fiche: Dictionary = Bibliotheque.jeu(id)
+	if fiche.is_empty():
+		return _echec(id, tr("Jeu introuvable dans la bibliothèque."), "")
+	var console: String = Bibliotheque.console_de(id)
+	var profil: String = profil_du_jeu(fiche)
+	if profil.is_empty():
+		return _echec(id, tr("Aucun émulateur n'est prévu pour %s. Ajoutez un profil dans data/emulateurs_%s.json.") % [Plateformes.nom(console), systeme()], "")
+	var p: Dictionary = _consoles[console]["profils"][profil]
+
+	var rom: String = String(fiche.get("chemin", ""))
+	if rom.is_empty() or not (FileAccess.file_exists(rom) or DirAccess.dir_exists_absolute(rom)):
+		return _echec(id, tr("Fichier du jeu introuvable : %s. Relancez la recherche des jeux.") % (rom if not rom.is_empty() else fiche["fichier"]), "")
+
+	var exe_brut: String = String(p.get("exe", ""))
+	if exe_brut.contains("{emus}") and Config.dossier_emulateurs.is_empty():
+		return _echec(id, tr("Choisissez d'abord le dossier de vos émulateurs dans les Paramètres."), "")
+	var exe: String = _natif(_remplacer(exe_brut, rom))
+	if not FileAccess.file_exists(exe):
+		return _echec(id, tr("Émulateur introuvable : %s") % exe, "")
+	var args: PackedStringArray = []
+	for brut: Variant in p.get("args", []):
+		args.append(_remplacer(String(brut), rom))
+
+	_commande = "\"%s\" %s" % [exe, " ".join(Array(args).map(func(a: String) -> String: return "\"%s\"" % a))]
+	var pid: int = OS.create_process(exe, args, false)
+	if pid <= 0:
+		return _echec(id, tr("Impossible de démarrer %s.") % nom_profil(console, profil), _commande)
+
+	_pid = pid
+	_id = id
+	_debut_ms = Time.get_ticks_msec()
+	Journal.info("Lancement de %s avec %s : %s" % [fiche["titre"], nom_profil(console, profil), _commande])
+	# Pendant la partie, l'appli se fait oublier : plus aucun rendu inutile.
+	OS.low_processor_usage_mode = true
+	_minuteur.start()
+	partie_lancee.emit(id)
+	return true
+
+
+## Ferme l'émulateur de force (il ne répond plus). La progression non sauvegardée est perdue.
+func forcer_arret() -> void:
+	if en_cours():
+		Journal.avertissement("Arrêt forcé de l'émulateur (pid %d)" % _pid)
+		OS.kill(_pid)
+
+
+func _verifier() -> void:
+	if not en_cours() or OS.is_process_running(_pid):
+		return
+	_minuteur.stop()
+	OS.low_processor_usage_mode = false
+	var duree: float = (Time.get_ticks_msec() - _debut_ms) / 1000.0
+	var id: String = _id
+	_pid = -1
+	_id = ""
+	if duree < DUREE_MIN_S:
+		_echec(id, tr("L'émulateur s'est fermé aussitôt (moins de %d s). Vérifiez l'émulateur, ses BIOS et le fichier du jeu ; la commande est notée dans le journal.") % int(DUREE_MIN_S), _commande)
+		return
+	Bibliotheque.enregistrer_session(id, roundi(duree))
+	Journal.info("Partie terminée : %s, %d s" % [id, roundi(duree)])
+	partie_terminee.emit(id, roundi(duree))
+
+
+func _echec(id: String, message: String, commande: String) -> bool:
+	Journal.erreur("Lancement impossible (%s) : %s" % [id, message])
+	if not commande.is_empty():
+		Journal.erreur("Commande : %s" % commande)
+	lancement_echoue.emit(id, message)
+	return false
+
+
+func _remplacer(texte: String, rom: String) -> String:
+	var dossier_rom: String = rom if DirAccess.dir_exists_absolute(rom) else rom.get_base_dir()
+	return texte.replace("{emus}", _natif(Config.dossier_emulateurs)) \
+		.replace("{bios}", _natif(Config.dossier_bios)) \
+		.replace("{rom_dossier}", _natif(dossier_rom)) \
+		.replace("{rom}", _natif(rom))
+
+
+# Certains émulateurs Windows refusent les « / » dans les chemins reçus en argument.
+func _natif(chemin: String) -> String:
+	return chemin.replace("/", "\\") if systeme() == "windows" else chemin
+
+
+func _fusionner(donnees: Variant) -> void:
+	if not donnees is Dictionary:
+		return
+	for console: String in donnees:
+		if console.begins_with("_") or not donnees[console] is Dictionary:
+			continue
+		var nouveau: Dictionary = donnees[console]
+		var existant: Dictionary = _consoles.get(console, {"defaut": "", "profils": {}})
+		if nouveau.has("defaut"):
+			existant["defaut"] = nouveau["defaut"]
+		var profils_nouveaux: Dictionary = nouveau.get("profils", {})
+		existant["profils"].merge(profils_nouveaux, true)
+		_consoles[console] = existant

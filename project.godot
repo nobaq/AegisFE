@@ -23,6 +23,7 @@ Journal="*res://autoload/journal.gd"
 Config="*res://autoload/config.gd"
 Plateformes="*res://autoload/plateformes.gd"
 Bibliotheque="*res://autoload/bibliotheque.gd"
+Lanceur="*res://autoload/lanceur.gd"
 
 [debug]
 

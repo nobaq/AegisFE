@@ -1,4 +1,4 @@
-﻿extends Control
+extends Control
 ## Cadre de l'appli : barre latérale, zone des pages, aide des touches.
 # Gère la pile de navigation, les trois formats d'affichage, et garantit
 # que le focus n'est jamais perdu (indispensable à la manette).
@@ -29,6 +29,9 @@ var _dernier_focus_page: Control
 var _barre_haute: MarginContainer
 var _bouton_menu: Button
 var _titre_haut: Label
+var _bouton_recherche: Button
+var _raccourci: Label
+var _bouton_theme: Button
 var _corps: HBoxContainer
 var _zone: Control
 var _barre: BarreLaterale
@@ -37,6 +40,22 @@ var _tiroir: Control
 # Assistant de premier lancement : pas de barre latérale, pas d'échappatoire.
 var _mode_assistant: bool = false
 
+# Écran « partie en cours » et message d'erreur : ils recouvrent tout et
+# gardent le focus tant qu'ils sont affichés.
+var _ecran_partie: PanelContainer
+var _partie_titre: Label
+var _partie_detail: Label
+var _partie_duree: Label
+var _bouton_arret: Button
+var _arret_demande_ms: int = 0
+var _horloge: Timer
+var _cle_avant_partie: String = ""
+var _alerte: Control
+var _alerte_cadre: PanelContainer
+var _alerte_titre: Label
+var _alerte_texte: Label
+var _bouton_alerte: Button
+
 
 func _ready() -> void:
 	_construire()
@@ -44,6 +63,9 @@ func _ready() -> void:
 	Config.format_change.connect(_sur_apparence)
 	get_viewport().gui_focus_changed.connect(_sur_focus)
 	Bibliotheque.bibliotheque_changee.connect(_sur_bibliotheque)
+	Lanceur.partie_lancee.connect(_sur_partie_lancee)
+	Lanceur.partie_terminee.connect(_sur_partie_terminee)
+	Lanceur.lancement_echoue.connect(_sur_lancement_echoue)
 	_appliquer_apparence()
 	if Config.est_configure():
 		_ouvrir({"page": "accueil", "parametres": {}}, "")
@@ -63,6 +85,9 @@ func _input(event: InputEvent) -> void:
 	if event.is_action_pressed("plein_ecran"):
 		get_viewport().set_input_as_handled()
 		_basculer_plein_ecran()
+		return
+	if _alerte.visible or _ecran_partie.visible:
+		_filtrer_recouvrement(event)
 		return
 
 	var focus: Control = get_viewport().gui_get_focus_owner()
@@ -127,24 +152,6 @@ func _construire() -> void:
 	racine.add_theme_constant_override("separation", 0)
 	fond.add_child(racine)
 
-	# Barre haute, visible seulement en format tactile.
-	_barre_haute = MarginContainer.new()
-	racine.add_child(_barre_haute)
-	var ligne_haute := HBoxContainer.new()
-	_barre_haute.add_child(ligne_haute)
-	_bouton_menu = Button.new()
-	_bouton_menu.icon = preload("res://icones/menu.svg")
-	_bouton_menu.tooltip_text = tr("Menu")
-	_bouton_menu.icon_alignment = HORIZONTAL_ALIGNMENT_CENTER
-	_bouton_menu.pressed.connect(_ouvrir_tiroir)
-	ligne_haute.add_child(_bouton_menu)
-	_titre_haut = Label.new()
-	_titre_haut.theme_type_variation = "SousTitre"
-	_titre_haut.auto_translate_mode = Node.AUTO_TRANSLATE_MODE_DISABLED
-	_titre_haut.vertical_alignment = VERTICAL_ALIGNMENT_CENTER
-	_titre_haut.size_flags_vertical = Control.SIZE_FILL
-	ligne_haute.add_child(_titre_haut)
-
 	_corps = HBoxContainer.new()
 	_corps.add_theme_constant_override("separation", 0)
 	_corps.size_flags_vertical = Control.SIZE_EXPAND_FILL
@@ -154,11 +161,61 @@ func _construire() -> void:
 	_barre.entree_choisie.connect(_depuis_barre)
 	_corps.add_child(_barre)
 
+	var droite := VBoxContainer.new()
+	droite.add_theme_constant_override("separation", 0)
+	droite.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	_corps.add_child(droite)
+
+	# Barre haute : devise (ou titre de page en tactile), recherche, thème.
+	_barre_haute = MarginContainer.new()
+	droite.add_child(_barre_haute)
+	var ligne_haute := HBoxContainer.new()
+	_barre_haute.add_child(ligne_haute)
+	_bouton_menu = Button.new()
+	_bouton_menu.icon = preload("res://icones/menu.svg")
+	_bouton_menu.tooltip_text = tr("Menu")
+	_bouton_menu.icon_alignment = HORIZONTAL_ALIGNMENT_CENTER
+	_bouton_menu.pressed.connect(_ouvrir_tiroir)
+	ligne_haute.add_child(_bouton_menu)
+	_titre_haut = Label.new()
+	_titre_haut.auto_translate_mode = Node.AUTO_TRANSLATE_MODE_DISABLED
+	_titre_haut.vertical_alignment = VERTICAL_ALIGNMENT_CENTER
+	_titre_haut.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	_titre_haut.text_overrun_behavior = TextServer.OVERRUN_TRIM_ELLIPSIS
+	ligne_haute.add_child(_titre_haut)
+	# Souris et toucher seulement : à la manette, Y ouvre la recherche et le
+	# thème se règle dans les Paramètres ; le focus reste ainsi entre barre et page.
+	_bouton_recherche = Button.new()
+	_bouton_recherche.theme_type_variation = "ChampRecherche"
+	_bouton_recherche.icon = preload("res://icones/rechercher.svg")
+	_bouton_recherche.text = tr("Rechercher un jeu…")
+	_bouton_recherche.alignment = HORIZONTAL_ALIGNMENT_LEFT
+	_bouton_recherche.focus_mode = Control.FOCUS_NONE
+	_bouton_recherche.pressed.connect(_depuis_barre.bind("rechercher"))
+	_raccourci = Label.new()
+	_raccourci.theme_type_variation = "TexteSecondaire"
+	_raccourci.text = "Ctrl+K"
+	_raccourci.auto_translate_mode = Node.AUTO_TRANSLATE_MODE_DISABLED
+	_raccourci.set_anchors_and_offsets_preset(Control.PRESET_CENTER_RIGHT)
+	_raccourci.grow_horizontal = Control.GROW_DIRECTION_BEGIN
+	_raccourci.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	_bouton_recherche.add_child(_raccourci)
+	ligne_haute.add_child(_bouton_recherche)
+	_bouton_theme = Button.new()
+	_bouton_theme.theme_type_variation = "BoutonDiscret"
+	_bouton_theme.icon = preload("res://icones/theme.svg")
+	_bouton_theme.text = tr("Thème")
+	_bouton_theme.tooltip_text = tr("Passer au thème suivant")
+	_bouton_theme.focus_mode = Control.FOCUS_NONE
+	_bouton_theme.size_flags_vertical = Control.SIZE_SHRINK_CENTER
+	_bouton_theme.pressed.connect(_theme_suivant)
+	ligne_haute.add_child(_bouton_theme)
+
 	# Les cartes agrandies ne débordent pas sur la barre latérale.
 	_zone = Control.new()
-	_zone.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	_zone.size_flags_vertical = Control.SIZE_EXPAND_FILL
 	_zone.clip_contents = true
-	_corps.add_child(_zone)
+	droite.add_child(_zone)
 
 	_aide = SCENE_AIDE.instantiate()
 	racine.add_child(_aide)
@@ -173,6 +230,86 @@ func _construire() -> void:
 	voile.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
 	voile.gui_input.connect(_sur_voile)
 	_tiroir.add_child(voile)
+
+	_construire_ecran_partie()
+	_construire_alerte()
+
+
+func _construire_ecran_partie() -> void:
+	_ecran_partie = PanelContainer.new()
+	_ecran_partie.theme_type_variation = "Fond"
+	_ecran_partie.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
+	_ecran_partie.visible = false
+	add_child(_ecran_partie)
+	var centre := CenterContainer.new()
+	_ecran_partie.add_child(centre)
+	var colonne := VBoxContainer.new()
+	colonne.alignment = BoxContainer.ALIGNMENT_CENTER
+	centre.add_child(colonne)
+	var surtitre := Label.new()
+	surtitre.theme_type_variation = "Surtitre"
+	surtitre.text = tr("Partie en cours").to_upper()
+	surtitre.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
+	colonne.add_child(surtitre)
+	_partie_titre = _libelle_centre(colonne, "Titre")
+	_partie_detail = _libelle_centre(colonne, "TexteSecondaire")
+	_partie_duree = _libelle_centre(colonne, "SousTitre")
+	var aide: Label = _libelle_centre(colonne, "TexteSecondaire")
+	aide.text = tr("AegisFE attend la fin de la partie : quittez l'émulateur pour revenir ici.")
+	var espace := Control.new()
+	espace.custom_minimum_size = Vector2(0, 16)
+	colonne.add_child(espace)
+	_bouton_arret = Button.new()
+	_bouton_arret.theme_type_variation = "BoutonDiscret"
+	_bouton_arret.size_flags_horizontal = Control.SIZE_SHRINK_CENTER
+	_bouton_arret.pressed.connect(_demander_arret)
+	colonne.add_child(_bouton_arret)
+	_horloge = Timer.new()
+	_horloge.wait_time = 1.0
+	_horloge.timeout.connect(_actualiser_partie)
+	add_child(_horloge)
+
+
+func _construire_alerte() -> void:
+	_alerte = Control.new()
+	_alerte.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
+	_alerte.visible = false
+	add_child(_alerte)
+	var voile := Panel.new()
+	voile.theme_type_variation = "Voile"
+	voile.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
+	_alerte.add_child(voile)
+	var centre := CenterContainer.new()
+	centre.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
+	_alerte.add_child(centre)
+	_alerte_cadre = PanelContainer.new()
+	_alerte_cadre.theme_type_variation = "Encadre"
+	centre.add_child(_alerte_cadre)
+	var colonne := VBoxContainer.new()
+	_alerte_cadre.add_child(colonne)
+	_alerte_titre = Label.new()
+	_alerte_titre.theme_type_variation = "SousTitre"
+	_alerte_titre.auto_translate_mode = Node.AUTO_TRANSLATE_MODE_DISABLED
+	colonne.add_child(_alerte_titre)
+	_alerte_texte = Label.new()
+	_alerte_texte.auto_translate_mode = Node.AUTO_TRANSLATE_MODE_DISABLED
+	_alerte_texte.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
+	colonne.add_child(_alerte_texte)
+	_bouton_alerte = Button.new()
+	_bouton_alerte.theme_type_variation = "BoutonAccent"
+	_bouton_alerte.text = tr("Compris")
+	_bouton_alerte.size_flags_horizontal = Control.SIZE_SHRINK_END
+	_bouton_alerte.pressed.connect(_fermer_alerte)
+	colonne.add_child(_bouton_alerte)
+
+
+func _libelle_centre(parent: Control, variation: String) -> Label:
+	var l := Label.new()
+	l.theme_type_variation = variation
+	l.auto_translate_mode = Node.AUTO_TRANSLATE_MODE_DISABLED
+	l.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
+	parent.add_child(l)
+	return l
 
 
 func _sur_apparence(_valeur: String) -> void:
@@ -199,12 +336,21 @@ func _appliquer_apparence() -> void:
 	_aide.rafraichir()
 	_aide.visible = not tactile
 
-	_barre_haute.visible = tactile and not _mode_assistant
+	_barre_haute.visible = not _mode_assistant
 	_barre.visible = not _mode_assistant
-	var m: int = roundi(12 * p.echelle)
-	for cote: String in ["left", "top", "right", "bottom"]:
-		_barre_haute.add_theme_constant_override("margin_" + cote, m)
-	_bouton_menu.custom_minimum_size = Vector2(64, 64) * p.echelle
+	var e: float = p.echelle
+	var m: int = roundi((12 if tactile else 44 * p.marges) * e)
+	_barre_haute.add_theme_constant_override("margin_left", m)
+	_barre_haute.add_theme_constant_override("margin_right", m)
+	_barre_haute.add_theme_constant_override("margin_top", roundi((12 if tactile else 26) * e))
+	_barre_haute.add_theme_constant_override("margin_bottom", roundi(4 * e))
+	_bouton_menu.visible = tactile
+	_bouton_menu.custom_minimum_size = Vector2(56, 56) * e
+	_bouton_recherche.custom_minimum_size = Vector2((220 if tactile else 380) * e, (52 if tactile else 0) * e)
+	_raccourci.visible = not tactile
+	_raccourci.offset_right = -16 * e
+	_bouton_theme.visible = not tactile
+	_actualiser_titre_haut()
 
 	if tactile and _barre.get_parent() != _tiroir:
 		_corps.remove_child(_barre)
@@ -230,10 +376,13 @@ func _depuis_barre(entree: String) -> void:
 		return
 	_historique.clear()
 	_fermer_tiroir(false)
+	if entree.begins_with("console:"):
+		_ouvrir({"page": "liste_jeux", "parametres": {"console": entree.trim_prefix("console:")}}, "")
+		return
 	match entree:
 		"rechercher":
 			_ouvrir({"page": "recherche", "parametres": {}}, "")
-		"favoris", "recents":
+		"favoris", "recents", "a_terminer":
 			_ouvrir({"page": "liste_jeux", "parametres": {"collection": entree}}, "")
 		_:
 			_ouvrir({"page": entree, "parametres": {}}, "")
@@ -279,7 +428,7 @@ func _ouvrir(entree: Dictionary, cle_focus: String, focaliser: bool = true) -> v
 	_page.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
 	_dernier_focus_page = null
 	_barre.definir_active(_entree_barre(_actuelle))
-	_titre_haut.text = _page.titre_page()
+	_actualiser_titre_haut()
 	if focaliser:
 		# Différé : les conteneurs doivent d'abord calculer leurs tailles
 		# pour que le défilement suive l'élément focalisé.
@@ -290,6 +439,8 @@ func _entree_barre(entree: Dictionary) -> String:
 	var params: Dictionary = entree["parametres"]
 	match entree["page"]:
 		"liste_jeux":
+			if params.has("console"):
+				return "console:" + String(params["console"])
 			return params.get("collection", "consoles")
 		"fiche_jeu":
 			return _barre.active
@@ -322,6 +473,12 @@ func _sur_focus(c: Control) -> void:
 
 
 func _retablir_focus() -> void:
+	if _alerte.visible:
+		_bouton_alerte.grab_focus()
+		return
+	if _ecran_partie.visible:
+		_bouton_arret.grab_focus()
+		return
 	if _tiroir.visible:
 		_barre.bouton_actif().grab_focus()
 		return
@@ -374,6 +531,21 @@ func _cle_de(c: Control) -> String:
 	return ""
 
 
+# En tactile, la barre haute porte le titre de la page ; ailleurs, la devise.
+func _actualiser_titre_haut() -> void:
+	if _format == "tactile":
+		_titre_haut.theme_type_variation = "SousTitre"
+		_titre_haut.text = _page.titre_page() if _page != null else ""
+	else:
+		_titre_haut.theme_type_variation = "Surtitre"
+		_titre_haut.text = tr("Votre collection, à portée de main").to_upper()
+
+
+func _theme_suivant() -> void:
+	var i: int = Config.THEMES.find(Config.theme_nom)
+	Config.definir_theme(Config.THEMES[(i + 1) % Config.THEMES.size()])
+
+
 func _lancer_assistant() -> void:
 	_mode_assistant = true
 	_historique.clear()
@@ -384,11 +556,101 @@ func _lancer_assistant() -> void:
 
 # Fin de scan : les pages qui montrent des jeux se redessinent, focus conservé.
 func _sur_bibliotheque() -> void:
+	# Compteurs et plateformes de la barre latérale suivent la bibliothèque.
+	var focus_barre: Control = get_viewport().gui_get_focus_owner()
+	var dans_barre: bool = focus_barre != null and _barre.is_ancestor_of(focus_barre)
+	_barre.reconstruire()
+	if dans_barre:
+		_barre.bouton_actif().grab_focus()
 	if _mode_assistant or _actuelle.is_empty() or not _actuelle["page"] in PAGES_BIBLIOTHEQUE:
 		return
 	var focus: Control = get_viewport().gui_get_focus_owner()
 	var dans_page: bool = focus != null and _page != null and _page.is_ancestor_of(focus)
 	_ouvrir(_actuelle, _cle_de(focus), dans_page)
+
+
+# --- Partie en cours et messages d'erreur ---
+
+func _sur_partie_lancee(id: String) -> void:
+	var fiche: Dictionary = Bibliotheque.jeu(id)
+	var console: String = Bibliotheque.console_de(id)
+	_cle_avant_partie = _cle_de(get_viewport().gui_get_focus_owner())
+	_fermer_tiroir(false)
+	_partie_titre.text = fiche.get("titre", "")
+	_partie_detail.text = "%s · %s" % [Plateformes.nom(console), Lanceur.nom_profil(console, Lanceur.profil_du_jeu(fiche))]
+	_arret_demande_ms = 0
+	_actualiser_partie()
+	_ecran_partie.visible = true
+	_bouton_arret.grab_focus()
+	_horloge.start()
+
+
+func _sur_partie_terminee(_id: String, _duree_s: int) -> void:
+	_fin_partie()
+
+
+func _sur_lancement_echoue(_id: String, message_erreur: String) -> void:
+	if _ecran_partie.visible:
+		_fin_partie()
+	if _cle_avant_partie.is_empty():
+		_cle_avant_partie = _cle_de(get_viewport().gui_get_focus_owner())
+	_alerte_titre.text = tr("Lancement impossible")
+	_alerte_texte.text = message_erreur
+	_alerte_cadre.custom_minimum_size = Vector2(620, 0) * Config.palette().echelle
+	_alerte.visible = true
+	_bouton_alerte.grab_focus()
+
+
+# Retour d'une partie : la page se redessine (temps de jeu, récents), focus conservé.
+func _fin_partie() -> void:
+	_horloge.stop()
+	_ecran_partie.visible = false
+	if not _actuelle.is_empty():
+		_ouvrir(_actuelle, _cle_avant_partie)
+
+
+func _fermer_alerte() -> void:
+	_alerte.visible = false
+	_focaliser_page.call_deferred(_cle_avant_partie)
+	_cle_avant_partie = ""
+
+
+func _actualiser_partie() -> void:
+	var minutes: int = floori(Lanceur.duree_en_cours() / 60.0)
+	_partie_duree.text = tr("Depuis moins d'une minute") if minutes == 0 else tr("Depuis %s") % Affichage.duree(minutes * 60)
+	if _arret_demande_ms > 0 and Time.get_ticks_msec() - _arret_demande_ms > 5000:
+		_arret_demande_ms = 0
+	if _arret_demande_ms > 0:
+		_bouton_arret.text = tr("Confirmer : fermer l'émulateur (la progression non sauvegardée sera perdue)")
+	else:
+		_bouton_arret.text = tr("Forcer la fermeture de l'émulateur")
+
+
+# Fermeture forcée en deux appuis espacés de moins de 5 s, pour un émulateur figé.
+func _demander_arret() -> void:
+	if _arret_demande_ms > 0:
+		Lanceur.forcer_arret()
+		_arret_demande_ms = 0
+	else:
+		_arret_demande_ms = Time.get_ticks_msec()
+	_actualiser_partie()
+
+
+# Tant qu'un écran recouvre l'interface, rien ne doit atteindre la page dessous.
+# Pendant la partie, la manette est aussi lue par Godot : on ignore tout tant
+# que la fenêtre d'AegisFE n'a pas le focus, pour ne rien déclencher en jouant.
+func _filtrer_recouvrement(event: InputEvent) -> void:
+	if _ecran_partie.visible and not _alerte.visible and not get_window().has_focus():
+		get_viewport().set_input_as_handled()
+		return
+	if _alerte.visible and event.is_action_pressed("ui_cancel"):
+		get_viewport().set_input_as_handled()
+		_fermer_alerte()
+		return
+	for action: String in ["ui_up", "ui_down", "ui_left", "ui_right", "ui_cancel", "recherche", "ui_focus_next", "ui_focus_prev"]:
+		if event.is_action(action):
+			get_viewport().set_input_as_handled()
+			return
 
 
 # --- Tiroir (format tactile) ---
