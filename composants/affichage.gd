@@ -1,0 +1,125 @@
+class_name Affichage
+extends RefCounted
+## Petits outils de mise en forme partagés par les écrans et les composants.
+
+
+static func annee(valeur: Variant) -> String:
+	if valeur == null or int(valeur) == 0:
+		return "—"
+	return str(int(valeur))
+
+
+static func duree(secondes: int) -> String:
+	if secondes <= 0:
+		return _t("Jamais joué")
+	var heures: int = floori(secondes / 3600.0)
+	var minutes: int = floori((secondes % 3600) / 60.0)
+	if heures == 0:
+		return _t("%d min") % minutes
+	return _t("%d h %02d") % [heures, minutes]
+
+
+## Date ISO (2026-12-06T20:45:00) vers le format français 06/12/2026.
+static func date(valeur: Variant) -> String:
+	if valeur == null or String(valeur).length() < 10:
+		return "—"
+	var iso: String = String(valeur)
+	return "%s/%s/%s" % [iso.substr(8, 2), iso.substr(5, 2), iso.substr(0, 4)]
+
+
+static func statut(valeur: String) -> String:
+	match valeur:
+		"en-cours":
+			return _t("En cours")
+		"termine":
+			return _t("Terminé")
+		_:
+			return _t("Jamais lancé")
+
+
+static func joueurs(valeur: String) -> String:
+	if valeur.is_empty():
+		return ""
+	if valeur == "1":
+		return _t("1 joueur")
+	return _t("%s joueurs") % valeur
+
+
+## Jaquette de repli tant que les médias ne sont pas récupérés (étape V4) :
+## un aplat aux couleurs de la console, avec le titre et le nom de la console.
+static func jaquette_repli(titre: String, console: String, taille: Vector2, e: float) -> PanelContainer:
+	var couleur: Color = Plateformes.couleur(console)
+	var cadre := PanelContainer.new()
+	cadre.custom_minimum_size = taille
+	var fond := StyleBoxFlat.new()
+	fond.bg_color = couleur.darkened(0.6)
+	fond.set_corner_radius_all(roundi(10 * e))
+	fond.border_width_top = roundi(6 * e)
+	fond.border_color = couleur
+	fond.set_content_margin_all(14 * e)
+	fond.anti_aliasing = true
+	cadre.add_theme_stylebox_override("panel", fond)
+
+	var colonne := VBoxContainer.new()
+	colonne.alignment = BoxContainer.ALIGNMENT_CENTER
+	cadre.add_child(colonne)
+
+	var nom := Label.new()
+	nom.theme_type_variation = "SousTitre"
+	nom.text = titre
+	nom.auto_translate_mode = Node.AUTO_TRANSLATE_MODE_DISABLED
+	nom.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
+	nom.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
+	nom.add_theme_font_size_override("font_size", roundi(taille.x / 9.0))
+	nom.add_theme_color_override("font_color", couleur.lightened(0.45))
+	colonne.add_child(nom)
+
+	var plateforme := Label.new()
+	plateforme.theme_type_variation = "TexteSecondaire"
+	plateforme.text = Plateformes.obtenir(console).get("court", console)
+	plateforme.auto_translate_mode = Node.AUTO_TRANSLATE_MODE_DISABLED
+	plateforme.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
+	colonne.add_child(plateforme)
+
+	ignorer_souris(cadre)
+	return cadre
+
+
+## Les enfants décoratifs d'un bouton ne doivent pas intercepter la souris.
+static func ignorer_souris(noeud: Node) -> void:
+	if noeud is Control:
+		(noeud as Control).mouse_filter = Control.MOUSE_FILTER_IGNORE
+	for enfant: Node in noeud.get_children():
+		ignorer_souris(enfant)
+
+
+## Le survol à la souris déplace le focus : un seul élément mis en avant à la fois.
+static func focus_au_survol(c: Control) -> void:
+	c.mouse_entered.connect(func() -> void:
+		if c.focus_mode != Control.FOCUS_NONE and c.is_visible_in_tree():
+			c.grab_focus()
+	)
+
+
+## Léger agrandissement de l'élément qui a le focus, en plus de l'anneau.
+static func animer_focus(c: Control, facteur: float = 1.05) -> void:
+	c.resized.connect(func() -> void: c.pivot_offset = c.size / 2.0)
+	c.focus_entered.connect(func() -> void: _zoomer(c, facteur))
+	c.focus_exited.connect(func() -> void: _zoomer(c, 1.0))
+	focus_au_survol(c)
+
+
+static func _zoomer(c: Control, facteur: float) -> void:
+	# Passe devant ses voisins pour que l'anneau ne soit pas recouvert.
+	c.z_index = 1 if facteur > 1.0 else 0
+	if c.has_meta("tween_focus"):
+		var ancien: Variant = c.get_meta("tween_focus")
+		if ancien is Tween:
+			(ancien as Tween).kill()
+	var tween: Tween = c.create_tween()
+	tween.tween_property(c, "scale", Vector2.ONE * facteur, 0.12).set_trans(Tween.TRANS_QUAD).set_ease(Tween.EASE_OUT)
+	c.set_meta("tween_focus", tween)
+
+
+static func _t(texte: String) -> String:
+	return String(TranslationServer.translate(texte))

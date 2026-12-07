@@ -10,3 +10,9 @@ export_credentials.cfg
 # Exports (ils vont dans H:\Studio\Exports)
 /build/
 /android/build/
+
+# Captures produites par tests/captures.tscn
+/tests/captures/
+
+# Traductions compilées : régénérées à l'import depuis i18n/textes.csv
+*.translation

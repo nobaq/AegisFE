@@ -1,0 +1,41 @@
+extends Node
+## Enregistre des captures des écrans principaux dans tests/captures/ (ignoré par Git),
+## pour vérifier la mise en page sans tout parcourir à la main.
+# Lancement : Godot --path <projet> --windowed --resolution 1920x1080 res://tests/captures.tscn
+
+const PRINCIPAL: PackedScene = preload("res://scenes/principal.tscn")
+
+var _principal: Node
+
+
+func _ready() -> void:
+	DirAccess.make_dir_recursive_absolute(ProjectSettings.globalize_path("res://tests/captures"))
+	_principal = PRINCIPAL.instantiate()
+	add_child(_principal)
+
+	await _scenario("1_accueil_bureau", "musee", "bureau", "accueil", {})
+	await _scenario("2_consoles", "musee", "bureau", "consoles", {})
+	await _scenario("3_liste_snes", "musee", "bureau", "liste_jeux", {"console": "snes"})
+	await _scenario("4_fiche", "musee", "bureau", "fiche_jeu", {"id": "snes/Super Metroid (Europe).zip"})
+	await _scenario("5_parametres", "musee", "bureau", "parametres", {})
+	await _scenario("6_accueil_portable", "oled", "portable", "accueil", {})
+	await _scenario("7_accueil_canape", "canape", "bureau", "accueil", {})
+	await _scenario("8_tactile", "musee", "tactile", "accueil", {})
+	_principal.call("_ouvrir_tiroir")
+	await _capturer("9_tactile_tiroir")
+	get_tree().quit()
+
+
+func _scenario(nom: String, theme_nom: String, format: String, page: String, params: Dictionary) -> void:
+	Config.definir_theme(theme_nom)
+	Config.definir_format(format)
+	_principal.call("_fermer_tiroir", false)
+	_principal.call("_ouvrir", {"page": page, "parametres": params}, "")
+	await _capturer(nom)
+
+
+func _capturer(nom: String) -> void:
+	for i: int in 12:
+		await get_tree().process_frame
+	var image: Image = get_viewport().get_texture().get_image()
+	image.save_png(ProjectSettings.globalize_path("res://tests/captures/%s.png" % nom))
