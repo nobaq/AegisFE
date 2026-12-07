@@ -4,8 +4,8 @@ Instructions pour Claude Code dans ce dépôt. À placer à la racine du projet 
 Le projet
 AegisFE (« Votre Musée du Jeu ») est un frontend d'émulation, dans l'esprit d'ES-DE mais plus abouti. Il détecte les ROMs et les émulateurs, récupère les métadonnées en français sur ScreenScraper, range les jeux par console et lance les jeux à la manette, au clavier, à la souris ou au tactile.
 Moteur : Godot 4 (dernière version 4.x stable), GDScript uniquement (pas de C#).
-Rendu : moteur de rendu « Compatibilité » (obligatoire pour le Raspberry Pi 5 et Android).
-Cibles : Windows (prioritaire), Raspberry Pi 5 (Linux arm64), Android (Galaxy Tab S11 Ultra, Galaxy S26 Ultra).
+Rendu : moteur de rendu « Compatibilité » (obligatoire pour Android).
+Cibles : Windows (prioritaire) et Android (Galaxy Tab S11 Ultra, Galaxy S26 Ultra). Le Raspberry Pi 5 est mis de côté (décision du 8 décembre 2026).
 Utilisateurs : le propriétaire du projet d'abord, puis d'autres personnes. Aucun chemin personnel ne doit être codé en dur.
 Licence d'usage ScreenScraper : l'appli doit rester gratuite. Afficher « Données et médias : ScreenScraper.fr » dans l'écran À propos.
 Règles absolues
@@ -35,7 +35,7 @@ H:\Retro\emulateurs (à confirmer : peut-être H:\Emulateurs)
 Données d'AegisFE (base, médias, réglages)
 H:\Retro\aegisfe
 Exports
-H:\Studio\Exports\AegisFE\{windows,pi5,android}
+H:\Studio\Exports\AegisFE\{windows,android}
 JDK 17 / SDK Android (étape V6)
 H:\Studio\Outils\JDK17, H:\Studio\Outils\AndroidSDK
 Le disque H: peut être en exFAT : pas de liens symboliques ni de jonctions.
@@ -202,8 +202,8 @@ V4
 Scraping FR, cache, choix manuel, vidéos en option
 Une console complète, 9 jeux sur 10 reconnus, résumés en français
 V5
-Finitions, export Linux arm64, démarrage auto sur le Pi
-Fluide sur la TV via le Pi, un jeu SNES se lance
+Finitions Windows : performances, polissage de l'interface, export Windows autonome
+La version exportée est fluide sur 1 000+ jeux et chaque console installée lance un jeu
 V6
 Module Android de lancement (intents), accès aux fichiers, tactile, APK signé
 Un jeu SNES se lance depuis la tablette et le S26 Ultra
