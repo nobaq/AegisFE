@@ -350,8 +350,14 @@ func definir_video(id: String, source: String) -> void:
 		medias_modifies.emit(id, tr("Format de vidéo non pris en charge : %s") % extension)
 		return
 	var relatif: String = "medias/%s/videos/%s.%s" % [Bibliotheque.console_de(id), _base_media(fiche), extension]
+	var ffmpeg: String = Config.chemin_ffmpeg()
 	_en_fond(func() -> Dictionary:
 		var cible: String = Config.chemin_donnees(relatif)
+		# Convertie directement depuis l'original quand c'est possible : lue dans l'appli.
+		if extension != "ogv" and not ffmpeg.is_empty():
+			var ogv: String = relatif.get_basename() + ".ogv"
+			if convertir_en_ogv(ffmpeg, source, Config.chemin_donnees(ogv)):
+				return {"medias": {"video": ogv}}
 		DirAccess.make_dir_recursive_absolute(cible.get_base_dir())
 		if DirAccess.copy_absolute(source, cible) != OK:
 			return {"erreur": tr("Impossible de copier la vidéo dans %s.") % cible.get_base_dir()}
@@ -547,7 +553,9 @@ func ss_quotas() -> Dictionary:
 
 ## Met en file tous les jeux pas encore reconnus (d'une console, ou de toutes).
 ## Renvoie une erreur ou "".
-func ss_lancer_collection(console: String = "") -> String:
+## « refaire » reprend aussi les jeux déjà cherchés (utile après avoir changé
+## ce qu'on veut récupérer) ; les médias déjà en cache ne sont pas retéléchargés.
+func ss_lancer_collection(console: String = "", refaire: bool = false) -> String:
 	var erreur: String = ss_pret()
 	if not erreur.is_empty():
 		return erreur
@@ -558,7 +566,7 @@ func ss_lancer_collection(console: String = "") -> String:
 		if Plateformes.obtenir(c).get("id_screenscraper") == null:
 			continue
 		for fiche: Dictionary in Bibliotheque.jeux(c):
-			if fiche.get("screenscraper_id") != null or bool(fiche.get("ss_introuvable", false)):
+			if not refaire and (fiche.get("screenscraper_id") != null or bool(fiche.get("ss_introuvable", false))):
 				continue
 			if not fiche["id"] in _ss_file:
 				_ss_file.append(fiche["id"])
@@ -733,7 +741,7 @@ func _sur_reponse_ss(resultat: int, code: int, _entetes: PackedStringArray, corp
 			if not jeu is Dictionary or (jeu as Dictionary).is_empty():
 				_ss_introuvable()
 				return
-			_ss_preparer(ScreenScraper.analyser_jeu(jeu, Config.ss_videos))
+			_ss_preparer(ScreenScraper.analyser_jeu(jeu, Config.ss_elements))
 		404:
 			_ss_introuvable()
 		429:
@@ -770,6 +778,10 @@ func _ss_preparer(analyse: Dictionary) -> void:
 			# Réduite en WebP comme celles de l'Artbox ; l'original n'est qu'un passage.
 			m["relatif"] = dossier + _ss_courant["base"] + ".webp"
 			m["telecharge"] = dossier + _ss_courant["base"] + ".source." + m["format"]
+		elif cle == "video" and m["format"] != "ogv" and not Config.chemin_ffmpeg().is_empty():
+			# Convertie en .ogv pour être lue dans l'appli ; le .mp4 n'est qu'un passage.
+			m["relatif"] = dossier + _ss_courant["base"] + ".ogv"
+			m["telecharge"] = dossier + _ss_courant["base"] + "." + m["format"]
 		else:
 			m["relatif"] = dossier + _ss_courant["base"] + "." + m["format"]
 			m["telecharge"] = m["relatif"]
@@ -816,6 +828,8 @@ func _sur_media_ss(resultat: int, code: int, _entetes: PackedStringArray, _corps
 		DirAccess.rename_absolute(partiel, cible)
 		if m["cle"] == "jaquette":
 			_ss_courant["jaquette_source"] = m
+		elif m["telecharge"] != m["relatif"]:
+			_ss_courant["video_source"] = m
 		else:
 			_ss_courant["medias"][m["cle"]] = m["relatif"]
 	else:
@@ -825,31 +839,137 @@ func _sur_media_ss(resultat: int, code: int, _entetes: PackedStringArray, _corps
 	_ss_telecharger_suivant()
 
 
-# Réduction de la jaquette hors du fil principal, puis fin du jeu.
+# Réduction de la jaquette et conversion de la vidéo hors du fil principal,
+# puis fin du jeu.
 func _ss_finaliser() -> void:
-	if not _ss_courant.has("jaquette_source"):
+	var jaquette: Dictionary = _ss_courant.get("jaquette_source", {})
+	var video: Dictionary = _ss_courant.get("video_source", {})
+	if jaquette.is_empty() and video.is_empty():
 		_ss_jeu_fini("")
 		return
-	var m: Dictionary = _ss_courant["jaquette_source"]
-	var source: String = Config.chemin_donnees(m["telecharge"])
-	var cible: String = Config.chemin_donnees(m["relatif"])
 	var id: String = _ss_courant["id"]
+	var ffmpeg: String = Config.chemin_ffmpeg()
 	_ss_tache_finale = WorkerThreadPool.add_task(func() -> void:
-		var ratio: float = _reduire(source, cible)
-		DirAccess.remove_absolute(source)
-		_ss_jaquette_reduite.call_deferred(id, m["relatif"], ratio)
-	, false, "Jaquette ScreenScraper")
+		var resultat: Dictionary = {}
+		if not jaquette.is_empty():
+			var source: String = Config.chemin_donnees(jaquette["telecharge"])
+			var ratio: float = _reduire(source, Config.chemin_donnees(jaquette["relatif"]))
+			DirAccess.remove_absolute(source)
+			if ratio > 0.0:
+				resultat["jaquette"] = jaquette["relatif"]
+				resultat["ratio"] = snappedf(ratio, 0.001)
+		if not video.is_empty():
+			# Si la conversion échoue, on garde le .mp4 : il s'ouvrira dans le lecteur du système.
+			var mp4: String = Config.chemin_donnees(video["telecharge"])
+			if convertir_en_ogv(ffmpeg, mp4, Config.chemin_donnees(video["relatif"])):
+				DirAccess.remove_absolute(mp4)
+				resultat["video"] = video["relatif"]
+			else:
+				resultat["video"] = video["telecharge"]
+		_ss_medias_finalises.call_deferred(id, resultat)
+	, false, "Médias ScreenScraper")
 
 
-func _ss_jaquette_reduite(id: String, relatif: String, ratio: float) -> void:
+func _ss_medias_finalises(id: String, resultat: Dictionary) -> void:
 	WorkerThreadPool.wait_for_task_completion(_ss_tache_finale)
 	if _ss_courant.get("id", "") != id:
 		return
-	if ratio > 0.0:
-		_oublier_texture(Config.chemin_donnees(relatif))
-		_ss_courant["medias"]["jaquette"] = relatif
-		_ss_courant["medias"]["ratio"] = snappedf(ratio, 0.001)
+	if resultat.has("jaquette"):
+		_oublier_texture(Config.chemin_donnees(resultat["jaquette"]))
+	_ss_courant["medias"].merge(resultat, true)
 	_ss_jeu_fini("")
+
+
+# --- Conversion des vidéos en .ogv (Theora + Vorbis) ---
+# Godot ne lit que ce format sans module ; ffmpeg fait la conversion.
+
+## Hauteur maximale des vidéos converties : assez pour la fiche, légère pour le Pi.
+const HAUTEUR_VIDEO: int = 540
+
+signal conversion_progression(fait: int, total: int)
+signal conversion_terminee(converties: int, total: int)
+
+var _tache_conversion: int = -1
+var _conversion_en_cours: bool = false
+
+
+## Convertit une vidéo (bloquant : à appeler hors du fil principal). Vrai si réussi.
+static func convertir_en_ogv(ffmpeg: String, source: String, cible: String) -> bool:
+	if ffmpeg.is_empty() or not FileAccess.file_exists(source):
+		return false
+	DirAccess.make_dir_recursive_absolute(cible.get_base_dir())
+	var temporaire: String = cible + ".tmp.ogv"
+	var sortie: Array = []
+	var code: int = OS.execute(ffmpeg, [
+		"-y", "-loglevel", "error", "-i", source,
+		"-vf", "scale=-2:'min(%d,ih)'" % HAUTEUR_VIDEO,
+		"-c:v", "libtheora", "-q:v", "7",
+		"-c:a", "libvorbis", "-q:a", "4",
+		temporaire,
+	], sortie, true)
+	if code != 0 or not FileAccess.file_exists(temporaire):
+		if FileAccess.file_exists(temporaire):
+			DirAccess.remove_absolute(temporaire)
+		return false
+	if FileAccess.file_exists(cible):
+		DirAccess.remove_absolute(cible)
+	return DirAccess.rename_absolute(temporaire, cible) == OK
+
+
+func conversion_en_cours() -> bool:
+	return _conversion_en_cours
+
+
+## Nombre de jeux dont la vidéo n'est pas encore en .ogv.
+func videos_a_convertir() -> int:
+	return _travaux_conversion().size()
+
+
+## Convertit toutes les vidéos de la collection qui ne sont pas en .ogv.
+## Renvoie une erreur ou "".
+func convertir_videos() -> String:
+	if _conversion_en_cours:
+		return tr("Conversion déjà en cours.")
+	var ffmpeg: String = Config.chemin_ffmpeg()
+	if ffmpeg.is_empty():
+		return tr("Indiquez d'abord le programme ffmpeg.")
+	var travaux: Array[Dictionary] = _travaux_conversion()
+	if travaux.is_empty():
+		return tr("Toutes les vidéos sont déjà au format .ogv.")
+	_conversion_en_cours = true
+	Journal.info("Conversion de %d vidéos en .ogv" % travaux.size())
+	_tache_conversion = WorkerThreadPool.add_task(func() -> void:
+		var resultats: Dictionary = {}
+		for i: int in travaux.size():
+			var t: Dictionary = travaux[i]
+			if convertir_en_ogv(ffmpeg, Config.chemin_donnees(t["source"]), Config.chemin_donnees(t["cible"])):
+				# Seules nos propres copies sont effacées (jamais un fichier de l'utilisateur).
+				if String(t["source"]).begins_with("medias/"):
+					DirAccess.remove_absolute(Config.chemin_donnees(t["source"]))
+				resultats[t["id"]] = {"video": t["cible"]}
+			conversion_progression.emit.call_deferred(i + 1, travaux.size())
+		_conversion_finie.call_deferred(resultats, travaux.size())
+	, false, "Conversion des vidéos")
+	return ""
+
+
+func _travaux_conversion() -> Array[Dictionary]:
+	var travaux: Array[Dictionary] = []
+	for console: String in Bibliotheque.consoles():
+		for fiche: Dictionary in Bibliotheque.jeux(console):
+			var video: String = String(fiche["medias"].get("video", "")) if fiche["medias"] is Dictionary else ""
+			if video.is_empty() or video.get_extension().to_lower() == "ogv" or not FileAccess.file_exists(Config.chemin_donnees(video)):
+				continue
+			travaux.append({"id": fiche["id"], "source": video, "cible": video.get_basename() + ".ogv"})
+	return travaux
+
+
+func _conversion_finie(resultats: Dictionary, total: int) -> void:
+	WorkerThreadPool.wait_for_task_completion(_tache_conversion)
+	_conversion_en_cours = false
+	Bibliotheque.definir_medias(resultats)
+	Journal.info("Conversion terminée : %d vidéos sur %d" % [resultats.size(), total])
+	conversion_terminee.emit(resultats.size(), total)
 
 
 func _ss_jeu_fini(erreur: String) -> void:
