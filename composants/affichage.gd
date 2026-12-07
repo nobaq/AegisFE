@@ -123,3 +123,10 @@ static func _zoomer(c: Control, facteur: float) -> void:
 
 static func _t(texte: String) -> String:
 	return String(TranslationServer.translate(texte))
+
+
+## Nombre accordé : en français, 0 et 1 prennent le singulier. (tr_n ne sert à
+## rien ici : un fichier de traduction CSV ne connaît pas les pluriels.)
+static func nombre(n: int, singulier: String, pluriel: String) -> String:
+	var modele: String = singulier if absi(n) <= 1 else pluriel
+	return TranslationServer.translate(modele) % n

@@ -9,7 +9,7 @@ func titre_page() -> String:
 func _ready() -> void:
 	var colonne: VBoxContainer = creer_colonne()
 	var consoles: Array[String] = Bibliotheque.consoles()
-	entete(colonne, tr("Consoles"), tr_n("%d console", "%d consoles", consoles.size()) % consoles.size())
+	entete(colonne, tr("Consoles"), Affichage.nombre(consoles.size(), "%d console", "%d consoles"))
 	if consoles.is_empty():
 		message(colonne, tr("Aucune console pour l'instant."))
 		return

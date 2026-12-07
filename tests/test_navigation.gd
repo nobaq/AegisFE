@@ -11,6 +11,9 @@ var _etapes: int = 0
 
 
 func _ready() -> void:
+	# Bibliothèque d'exemple : le test ne dépend ni des ROMs ni du dossier de données.
+	Config.mode_demo = true
+	Bibliotheque.charger_exemple()
 	add_child(PRINCIPAL.instantiate())
 	await _images(5)
 	_verifier("démarrage")
@@ -56,21 +59,32 @@ func _parcours(format: String) -> void:
 	for i: int in 8:
 		await _appuyer("ui_up")
 	_exiger_entree("Accueil")
-	# Consoles -> liste -> fiche -> retours.
+	# Rechercher (champ de saisie) -> retour vers la barre.
+	await _appuyer("ui_down")
+	_exiger_entree("Rechercher")
+	await _appuyer("ui_accept")
+	await _appuyer("ui_cancel" if tactile else "ui_left")
+	_exiger_entree("Rechercher")
+	# Consoles -> liste (barre d'outils, filtre) -> fiche -> retours.
+	await _appuyer("ui_down")
+	_exiger_entree("Consoles")
+	await _appuyer("ui_accept")
+	await _appuyer("ui_accept")
+	await _appuyer("ui_right")
+	await _appuyer("ui_accept")
+	await _appuyer("ui_down")
 	await _appuyer("ui_down")
 	await _appuyer("ui_accept")
-	await _appuyer("ui_accept")
-	await _appuyer("ui_down")
-	await _appuyer("ui_accept")
 	await _appuyer("ui_cancel")
 	await _appuyer("ui_cancel")
 	await _appuyer("ui_cancel")
-	if tactile:
-		await _appuyer("ui_cancel")
 	# Paramètres : changement de thème à la manette.
 	for i: int in 3:
 		await _appuyer("ui_down")
+	_exiger_entree("Paramètres")
 	await _appuyer("ui_accept")
+	await _appuyer("ui_accept")
+	await _appuyer("ui_down")
 	await _appuyer("ui_right")
 	await _appuyer("ui_accept")
 	await _appuyer("ui_cancel")

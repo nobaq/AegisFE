@@ -74,7 +74,7 @@ func configurer(id: String) -> void:
 	var nombre: int = Bibliotheque.nombre_jeux(id)
 	var compte := Label.new()
 	compte.theme_type_variation = "TexteAccent"
-	compte.text = tr_n("%d jeu", "%d jeux", nombre) % nombre
+	compte.text = Affichage.nombre(nombre, "%d jeu", "%d jeux")
 	infos.add_child(compte)
 
 	Affichage.ignorer_souris(colonne)

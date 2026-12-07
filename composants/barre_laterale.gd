@@ -7,6 +7,7 @@ signal entree_choisie(entree: String)
 
 const ENTREES: Array = [
 	{"entree": "accueil", "texte": "Accueil", "icone": "accueil"},
+	{"entree": "rechercher", "texte": "Rechercher", "icone": "rechercher"},
 	{"entree": "consoles", "texte": "Consoles", "icone": "consoles"},
 	{"entree": "favoris", "texte": "Favoris", "icone": "favoris"},
 	{"entree": "recents", "texte": "Récents", "icone": "recents"},

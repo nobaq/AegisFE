@@ -10,6 +10,8 @@ var _principal: Node
 
 func _ready() -> void:
 	DirAccess.make_dir_recursive_absolute(ProjectSettings.globalize_path("res://tests/captures"))
+	Config.mode_demo = true
+	Bibliotheque.charger_exemple()
 	_principal = PRINCIPAL.instantiate()
 	add_child(_principal)
 
@@ -18,6 +20,14 @@ func _ready() -> void:
 	await _scenario("3_liste_snes", "musee", "bureau", "liste_jeux", {"console": "snes"})
 	await _scenario("4_fiche", "musee", "bureau", "fiche_jeu", {"id": "snes/Super Metroid (Europe).zip"})
 	await _scenario("5_parametres", "musee", "bureau", "parametres", {})
+	await _scenario("5b_recherche", "musee", "bureau", "recherche", {"texte": "mario"})
+	Config.affichage = "liste"
+	await _scenario("5c_liste_vue", "musee", "bureau", "liste_jeux", {"console": "snes"})
+	Config.affichage = "grille"
+	_principal.call("_lancer_assistant")
+	await _capturer("5d_assistant")
+	_principal.call("_sur_navigation", "assistant_termine", {})
+	await _capturer("5e_apres_assistant")
 	await _scenario("6_accueil_portable", "oled", "portable", "accueil", {})
 	await _scenario("7_accueil_canape", "canape", "bureau", "accueil", {})
 	await _scenario("8_tactile", "musee", "tactile", "accueil", {})

@@ -1,4 +1,4 @@
-# Rassemble les chaînes passées à tr(), tr_n() et Affichage._t() dans i18n/textes.csv.
+# Rassemble les chaînes passées à tr(), tr_n(), Affichage.nombre() et Affichage._t() dans i18n/textes.csv.
 # Les clés sont les textes français eux-mêmes : la colonne fr les reprend telles quelles.
 # Usage : powershell -File outils\extraire_textes.ps1
 $racine = Split-Path -Parent $PSScriptRoot
@@ -6,6 +6,7 @@ $utf8 = New-Object Text.UTF8Encoding $false
 $motifs = @(
 	'\btr\("((?:[^"\\]|\\.)*)"\)',
 	'\btr_n\("((?:[^"\\]|\\.)*)",\s*"((?:[^"\\]|\\.)*)"',
+	'\bnombre\([^"]*?"((?:[^"\\]|\\.)*)",\s*"((?:[^"\\]|\\.)*)"',
 	'\b_t\("((?:[^"\\]|\\.)*)"\)',
 	'"texte":\s*"((?:[^"\\]|\\.)*)"'
 )

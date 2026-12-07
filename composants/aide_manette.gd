@@ -35,9 +35,9 @@ func rafraichir() -> void:
 
 	var aides: Array
 	if _appareil == "manette":
-		aides = [["A", tr("Valider")], ["B", tr("Retour")]]
+		aides = [["A", tr("Valider")], ["B", tr("Retour")], ["Y", tr("Rechercher")]]
 	else:
-		aides = [[tr("Entrée"), tr("Valider")], [tr("Échap"), tr("Retour")], ["F11", tr("Plein écran")]]
+		aides = [[tr("Entrée"), tr("Valider")], [tr("Échap"), tr("Retour")], ["Ctrl+K", tr("Rechercher")], ["F11", tr("Plein écran")]]
 	for aide: Array in aides:
 		ligne.add_child(_indice(aide[0], aide[1], e))
 
