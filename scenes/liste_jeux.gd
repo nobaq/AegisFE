@@ -322,6 +322,9 @@ func _personnalisation(colonne: VBoxContainer, id: String) -> void:
 	retirer.disabled = not Config.perso_console(id).has("image")
 	actions.add_child(retirer)
 
+	if Config.perso_console(id).has("image"):
+		_reglages_cadrage(reglages, id, e)
+
 	_message_perso = Label.new()
 	_message_perso.theme_type_variation = "TexteSecondaire"
 	_message_perso.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
@@ -366,3 +369,85 @@ func _image_choisie(chemin: String, id: String) -> void:
 	var erreur: String = Config.definir_image_console(id, chemin)
 	if not erreur.is_empty() and _message_perso != null:
 		_message_perso.text = erreur
+
+
+# Cadrage de l'image : ajustement, zoom et déplacement, tout à la manette.
+func _reglages_cadrage(reglages: VBoxContainer, id: String, e: float) -> void:
+	var cadrage: Dictionary = Config.cadrage_console(id)
+	var titre := Label.new()
+	titre.theme_type_variation = "Gras"
+	titre.text = tr("Cadrage de l'image")
+	reglages.add_child(titre)
+
+	var ligne := HFlowContainer.new()
+	ligne.add_theme_constant_override("h_separation", roundi(10 * e))
+	ligne.add_theme_constant_override("v_separation", roundi(10 * e))
+	reglages.add_child(ligne)
+	var ajustements: Array = [["remplir", tr("Remplir"), ""], ["entiere", tr("Image entière"), ""]]
+	_puces(ligne, ajustements, cadrage["ajustement"], "ajustement_",
+		func(valeur: String) -> void: Config.definir_cadrage_console(id, "ajustement", null if valeur == "remplir" else valeur))
+
+	var zoom: float = cadrage["zoom"]
+	var moins: Button = bouton(tr("Zoom −"), "cadrage_zoom_moins", "", _zoomer.bind(id, -0.25))
+	moins.disabled = zoom <= 1.0
+	ligne.add_child(moins)
+	var plus: Button = bouton(tr("Zoom +"), "cadrage_zoom_plus", "", _zoomer.bind(id, 0.25))
+	plus.disabled = zoom >= 3.0
+	ligne.add_child(plus)
+
+	var deplacements := HFlowContainer.new()
+	deplacements.add_theme_constant_override("h_separation", roundi(10 * e))
+	deplacements.add_theme_constant_override("v_separation", roundi(10 * e))
+	reglages.add_child(deplacements)
+	for d: Array in [["gauche", "←", Vector2.LEFT], ["droite", "→", Vector2.RIGHT], ["haut", "↑", Vector2.UP], ["bas", "↓", Vector2.DOWN]]:
+		var b: Button = bouton(d[1], "cadrage_" + d[0], "", _deplacer.bind(id, d[2]))
+		b.tooltip_text = tr("Déplacer l'image")
+		b.custom_minimum_size = Vector2(56, 0) * e
+		b.disabled = _pas_cadrage(id, d[2]) == 0.0
+		deplacements.add_child(b)
+	var recentrer: Button = bouton(tr("Recentrer"), "cadrage_recentrer", "", _recentrer.bind(id))
+	recentrer.disabled = cadrage["zoom"] == 1.0 and cadrage["cadrage_x"] == 0.5 and cadrage["cadrage_y"] == 0.5
+	deplacements.add_child(recentrer)
+
+
+func _zoomer(id: String, pas: float) -> void:
+	var zoom: float = clampf(float(Config.cadrage_console(id)["zoom"]) + pas, 1.0, 3.0)
+	Config.definir_cadrage_console(id, "zoom", null if is_equal_approx(zoom, 1.0) else zoom)
+
+
+func _deplacer(id: String, sens: Vector2) -> void:
+	var pas: float = _pas_cadrage(id, sens)
+	if pas == 0.0:
+		return
+	var cle: String = "cadrage_x" if sens.x != 0.0 else "cadrage_y"
+	var valeur: float = snappedf(clampf(float(Config.cadrage_console(id)[cle]) + pas, 0.0, 1.0), 0.05)
+	Config.definir_cadrage_console(id, cle, null if is_equal_approx(valeur, 0.5) else valeur)
+
+
+# Variation du point visé pour que l'image bouge dans le sens demandé : quand
+# l'image déborde du bandeau, viser plus loin la décale dans l'autre sens.
+# Renvoie 0 si l'image ne peut pas bouger (bord atteint ou aucune marge).
+func _pas_cadrage(id: String, sens: Vector2) -> float:
+	var texture: Texture2D = Plateformes.image(id)
+	if texture == null:
+		return 0.0
+	var cadrage: Dictionary = Config.cadrage_console(id)
+	var bandeau := Vector2(CarteConsole.TAILLE.x, CarteConsole.HAUTEUR_BANDEAU)
+	var taille: Vector2 = texture.get_size()
+	var base: float = minf(bandeau.x / taille.x, bandeau.y / taille.y) if cadrage["ajustement"] == "entiere" \
+		else maxf(bandeau.x / taille.x, bandeau.y / taille.y)
+	var marge: Vector2 = bandeau - taille * base * float(cadrage["zoom"])
+	var horizontal: bool = sens.x != 0.0
+	var libre: float = marge.x if horizontal else marge.y
+	if absf(libre) < 1.0:
+		return 0.0
+	var pas: float = 0.1 * (sens.x if horizontal else sens.y) * signf(libre)
+	var actuel: float = cadrage["cadrage_x"] if horizontal else cadrage["cadrage_y"]
+	if (pas < 0.0 and actuel <= 0.0) or (pas > 0.0 and actuel >= 1.0):
+		return 0.0
+	return pas
+
+
+func _recentrer(id: String) -> void:
+	for cle: String in ["zoom", "cadrage_x", "cadrage_y"]:
+		Config.definir_cadrage_console(id, cle, null)

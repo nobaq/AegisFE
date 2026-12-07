@@ -32,6 +32,7 @@ func configurer(id: String) -> void:
 	bandeau.couleur = Plateformes.couleur(id)
 	bandeau.fond = palette.surface
 	bandeau.image = Plateformes.image(id)
+	bandeau.cadrage = Config.cadrage_console(id)
 	bandeau.rayon_coins = 14 * e
 	bandeau.custom_minimum_size = Vector2(0, HAUTEUR_BANDEAU * e)
 	colonne.add_child(bandeau)

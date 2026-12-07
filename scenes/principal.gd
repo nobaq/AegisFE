@@ -81,6 +81,33 @@ func _process(_delta: float) -> void:
 		_retablir_focus()
 
 
+## Délai au-delà duquel une fermeture bloquée est forcée.
+const DELAI_FERMETURE_MS: int = 4000
+# Statique : le fil de garde doit survivre à la libération de la scène.
+static var _garde_fermeture: Thread = null
+
+
+## Ferme l'appli. Tout est déjà enregistré au fil de l'eau ; un fil de garde
+## force l'arrêt si la fermeture du moteur reste bloquée (fenêtre figée).
+func quitter() -> void:
+	Journal.info("Fermeture demandée")
+	if _garde_fermeture == null:
+		_garde_fermeture = Thread.new()
+		_garde_fermeture.start(_forcer_fermeture.bind(OS.get_process_id()))
+	get_tree().quit()
+
+
+static func _forcer_fermeture(pid: int) -> void:
+	OS.delay_msec(DELAI_FERMETURE_MS)
+	OS.kill(pid)
+
+
+func _notification(what: int) -> void:
+	# Croix de la fenêtre ou Alt+F4 : même chemin que le bouton Quitter.
+	if what == NOTIFICATION_WM_CLOSE_REQUEST:
+		quitter()
+
+
 func _input(event: InputEvent) -> void:
 	_suivre_appareil(event)
 	if event.is_action_pressed("plein_ecran"):
@@ -372,8 +399,7 @@ func _appliquer_apparence() -> void:
 
 func _depuis_barre(entree: String) -> void:
 	if entree == "quitter":
-		Journal.info("Fermeture demandée")
-		get_tree().quit()
+		quitter()
 		return
 	_historique.clear()
 	_fermer_tiroir(false)

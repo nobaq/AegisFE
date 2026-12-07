@@ -187,6 +187,9 @@ func definir_image_console(id: String, source: String) -> String:
 		return tr("Impossible de copier l'image dans %s.") % cible.get_base_dir()
 	var perso: Dictionary = consoles_perso.get(id, {})
 	perso["image"] = relatif
+	# Nouvelle image : le cadrage de la précédente ne lui correspond plus.
+	for cle: String in CLES_CADRAGE:
+		perso.erase(cle)
 	_ranger_perso(id, perso)
 	return ""
 
@@ -194,6 +197,37 @@ func definir_image_console(id: String, source: String) -> String:
 func retirer_image_console(id: String) -> void:
 	var perso: Dictionary = consoles_perso.get(id, {})
 	perso.erase("image")
+	for cle: String in CLES_CADRAGE:
+		perso.erase(cle)
+	_ranger_perso(id, perso)
+
+
+
+## Réglages d'affichage de l'image d'une console.
+const CLES_CADRAGE: Array[String] = ["ajustement", "zoom", "cadrage_x", "cadrage_y"]
+
+
+## Cadrage de l'image : ajustement « remplir » (recadrée) ou « entiere »,
+## zoom (1 à 3) et point visé (0 à 1 sur chaque axe, 0,5 = centre).
+func cadrage_console(id: String) -> Dictionary:
+	var perso: Dictionary = consoles_perso.get(id, {})
+	return {
+		"ajustement": String(perso.get("ajustement", "remplir")),
+		"zoom": clampf(float(perso.get("zoom", 1.0)), 1.0, 3.0),
+		"cadrage_x": clampf(float(perso.get("cadrage_x", 0.5)), 0.0, 1.0),
+		"cadrage_y": clampf(float(perso.get("cadrage_y", 0.5)), 0.0, 1.0),
+	}
+
+
+## Modifie un réglage de cadrage ; une valeur nulle revient au réglage par défaut.
+func definir_cadrage_console(id: String, cle: String, valeur: Variant) -> void:
+	if not cle in CLES_CADRAGE:
+		return
+	var perso: Dictionary = consoles_perso.get(id, {})
+	if valeur == null:
+		perso.erase(cle)
+	else:
+		perso[cle] = valeur
 	_ranger_perso(id, perso)
 
 

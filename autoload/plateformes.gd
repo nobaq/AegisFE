@@ -60,6 +60,8 @@ func image(id: String) -> Texture2D:
 	if relatif.is_empty() or Config.dossier_donnees.is_empty():
 		return null
 	var chemin: String = Config.chemin_donnees(relatif)
+	if not FileAccess.file_exists(chemin):
+		return null
 	var cle: String = "%s@%d" % [chemin, FileAccess.get_modified_time(chemin)]
 	if not _images.has(cle):
 		var img := Image.load_from_file(chemin)
