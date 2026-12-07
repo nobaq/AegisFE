@@ -125,15 +125,18 @@ func _creer_fond() -> void:
 	_fond.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	add_child(_fond)
 	move_child(_fond, 0)
+	# Fond fixe, ancré sur toute la page : il ne bouge pas quand on fait défiler,
+	# et prend sa taille tout seul (pas besoin d'attendre un redimensionnement).
 	_image_fond = TextureRect.new()
+	_image_fond.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
 	_image_fond.expand_mode = TextureRect.EXPAND_IGNORE_SIZE
 	_image_fond.stretch_mode = TextureRect.STRETCH_KEEP_ASPECT_COVERED
 	_image_fond.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	_fond.add_child(_image_fond)
 	# Voile : l'image se fond peu à peu dans la couleur de la page.
 	var degrade := Gradient.new()
-	degrade.offsets = PackedFloat32Array([0.0, 0.4, 0.75, 1.0])
-	degrade.colors = PackedColorArray([Color(p.fond, 0.1), Color(p.fond, 0.45), Color(p.fond, 0.88), Color(p.fond, 1.0)])
+	degrade.offsets = PackedFloat32Array([0.0, 0.45, 1.0])
+	degrade.colors = PackedColorArray([Color(p.fond, 0.15), Color(p.fond, 0.6), Color(p.fond, 0.92)])
 	var texture := GradientTexture2D.new()
 	texture.gradient = degrade
 	texture.fill_from = Vector2(0, 0)
@@ -142,21 +145,11 @@ func _creer_fond() -> void:
 	texture.height = 256
 	_voile_fond = TextureRect.new()
 	_voile_fond.texture = texture
+	_voile_fond.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
 	_voile_fond.expand_mode = TextureRect.EXPAND_IGNORE_SIZE
 	_voile_fond.stretch_mode = TextureRect.STRETCH_SCALE
 	_voile_fond.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	_fond.add_child(_voile_fond)
-	_fond.resized.connect(_placer_fond)
-	# Léger effet de profondeur : l'illustration défile moins vite que la page.
-	(_defilement as ScrollContainer).get_v_scroll_bar().value_changed.connect(func(valeur: float) -> void:
-		_image_fond.position.y = -valeur * 0.35
-		_voile_fond.position.y = -valeur * 0.35)
-
-
-func _placer_fond() -> void:
-	var hauteur: float = maxf(_fond.size.y * 0.92, 640 * echelle())
-	_image_fond.size = Vector2(_fond.size.x, hauteur)
-	_voile_fond.size = Vector2(_fond.size.x, hauteur + 2)
 
 
 # Illustration (fanart), sinon capture d'écran, sinon jaquette (plus discrète).
