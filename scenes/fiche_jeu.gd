@@ -141,6 +141,107 @@ func _construire() -> void:
 	_description(e)
 	_medias(e)
 	_construire_galerie()
+	_lecteur_integre(e)
+
+
+# --- Vidéo sous la galerie ---
+# Lue en boucle et sans le son, comme une vitrine de musée ; le son et le plein
+# écran restent à un bouton.
+
+const HAUTEUR_VIDEO: float = 380.0
+
+var _video: VideoStreamPlayer
+var _cadre_video: AspectRatioContainer
+var _bouton_pause: Button
+var _bouton_son: Button
+
+
+func _lecteur_integre(e: float) -> void:
+	_video = null
+	var relatif: String = String(_fiche["medias"].get("video", ""))
+	if relatif.is_empty():
+		return
+	var chemin: String = Config.chemin_donnees(relatif)
+	titre_section(_colonne, tr("Vidéo"))
+	if not FileAccess.file_exists(chemin):
+		_colonne.add_child(_ligne_texte(tr("Vidéo introuvable : %s") % chemin))
+		return
+	if chemin.get_extension().to_lower() != "ogv":
+		_colonne.add_child(_ligne_texte(tr("Cette vidéo est au format .%s : convertissez-la dans Paramètres › Médias pour la lire ici.") % chemin.get_extension()))
+		var ligne := HBoxContainer.new()
+		_colonne.add_child(ligne)
+		ligne.add_child(bouton(tr("Ouvrir dans le lecteur du système"), "video_externe", "jouer", OS.shell_open.bind(chemin)))
+		return
+
+	var cadre := PanelContainer.new()
+	cadre.theme_type_variation = "Encadre"
+	cadre.size_flags_horizontal = Control.SIZE_SHRINK_BEGIN
+	_colonne.add_child(cadre)
+	_cadre_video = AspectRatioContainer.new()
+	_cadre_video.ratio = 4.0 / 3.0
+	_cadre_video.custom_minimum_size = Vector2(HAUTEUR_VIDEO * 4.0 / 3.0, HAUTEUR_VIDEO) * e
+	cadre.add_child(_cadre_video)
+	_video = VideoStreamPlayer.new()
+	_video.expand = true
+	var flux := VideoStreamTheora.new()
+	flux.file = chemin
+	_video.stream = flux
+	_video.volume_db = -80.0
+	_video.finished.connect(func() -> void: _video.play())
+	_cadre_video.add_child(_video)
+
+	var commandes := HFlowContainer.new()
+	commandes.add_theme_constant_override("h_separation", roundi(12 * e))
+	commandes.add_theme_constant_override("v_separation", roundi(12 * e))
+	_colonne.add_child(commandes)
+	_bouton_pause = bouton(tr("Pause"), "video_pause", "", _basculer_pause)
+	_bouton_son = bouton(tr("Activer le son"), "video_son", "", _basculer_son)
+	commandes.add_child(_bouton_pause)
+	commandes.add_child(_bouton_son)
+	commandes.add_child(bouton(tr("Plein écran"), "video_plein", "jouer", func() -> void:
+		_video.paused = true
+		_actualiser_commandes()
+		_regarder_video()))
+	_video.play()
+	_ajuster_format_video.call_deferred()
+
+
+# La forme réelle n'est connue qu'une fois les premières images décodées.
+func _ajuster_format_video() -> void:
+	for i: int in 30:
+		await get_tree().process_frame
+		if not is_instance_valid(_video):
+			return
+		var texture: Texture2D = _video.get_video_texture()
+		if texture != null and texture.get_height() > 0:
+			var ratio: float = float(texture.get_width()) / texture.get_height()
+			_cadre_video.ratio = ratio
+			_cadre_video.custom_minimum_size.x = HAUTEUR_VIDEO * echelle() * ratio
+			return
+
+
+func _basculer_pause() -> void:
+	_video.paused = not _video.paused
+	_actualiser_commandes()
+
+
+func _basculer_son() -> void:
+	_video.volume_db = 0.0 if _video.volume_db < -40.0 else -80.0
+	_actualiser_commandes()
+
+
+func _actualiser_commandes() -> void:
+	_bouton_pause.text = tr("Lecture") if _video.paused else tr("Pause")
+	_bouton_son.text = tr("Couper le son") if _video.volume_db > -40.0 else tr("Activer le son")
+
+
+func _ligne_texte(texte: String) -> Label:
+	var l := Label.new()
+	l.theme_type_variation = "TexteSecondaire"
+	l.text = texte
+	l.auto_translate_mode = Node.AUTO_TRANSLATE_MODE_DISABLED
+	l.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
+	return l
 
 
 # La jaquette garde sa hauteur et prend la largeur de l'image.
