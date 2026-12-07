@@ -1,0 +1,18 @@
+[gd_resource type="Resource" script_class="Palette" load_steps=2 format=3]
+
+[ext_resource type="Script" path="res://themes/palette.gd" id="1_palette"]
+
+[resource]
+script = ExtResource("1_palette")
+nom = "Mode Canapé"
+fond = Color(0.078431, 0.086275, 0.105882, 1)
+surface = Color(0.105882, 0.117647, 0.145098, 1)
+surface_2 = Color(0.14902, 0.164706, 0.2, 1)
+bordure = Color(0.188235, 0.207843, 0.247059, 1)
+texte = Color(0.94902, 0.92549, 0.886275, 1)
+texte_secondaire = Color(0.690196, 0.662745, 0.619608, 1)
+accent = Color(0.909804, 0.682353, 0.4, 1)
+texte_sur_accent = Color(0.109804, 0.070588, 0.023529, 1)
+anneau_focus = Color(1, 0.811765, 0.541176, 1)
+echelle = 1.2
+marges = 1.35
