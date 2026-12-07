@@ -44,7 +44,7 @@ var ss_mot_de_passe: String = ""
 ## Ce que ScreenScraper doit fournir : élément -> actif. Vidéos (lourdes) désactivées par défaut.
 const SS_ELEMENTS_DEFAUT: Dictionary = {
 	"titre": true, "resume": true, "infos": true,
-	"jaquette": true, "capture": true, "logo": true, "fanart": true, "video": false,
+	"jaquette": true, "capture": true, "titre_ecran": true, "logo": true, "fanart": true, "video": false,
 }
 var ss_elements: Dictionary = SS_ELEMENTS_DEFAUT.duplicate()
 ## Consoles à chercher sur ScreenScraper ; vide = toute la collection.

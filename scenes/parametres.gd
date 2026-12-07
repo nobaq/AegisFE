@@ -428,7 +428,7 @@ func _screenscraper() -> void:
 	var medias: HFlowContainer = _rangee(bloc, e)
 	for element: Array in [
 		[infos, "titre", tr("Titre")], [infos, "resume", tr("Résumé")], [infos, "infos", tr("Année, studio, genre, joueurs")],
-		[medias, "jaquette", tr("Jaquette")], [medias, "capture", tr("Capture d'écran")], [medias, "logo", tr("Logo")],
+		[medias, "jaquette", tr("Jaquette")], [medias, "capture", tr("Capture d'écran")], [medias, "titre_ecran", tr("Écran titre")], [medias, "logo", tr("Logo")],
 		[medias, "fanart", tr("Illustration")], [medias, "video", tr("Vidéo (lourde)")],
 	]:
 		var cle: String = element[1]

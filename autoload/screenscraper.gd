@@ -13,6 +13,7 @@ const REGIONS: Array[String] = ["fr", "eu", "wor", "us", "jp", "ss"]
 const MEDIAS: Array[Dictionary] = [
 	{"type": "box-2D", "cle": "jaquette", "dossier": "jaquettes"},
 	{"type": "ss", "cle": "capture", "dossier": "captures"},
+	{"type": "sstitle", "cle": "titre_ecran", "dossier": "titres"},
 	{"type": "wheel", "cle": "logo", "dossier": "logos"},
 	{"type": "fanart", "cle": "fanart", "dossier": "fanarts"},
 	{"type": "video-normalized", "cle": "video", "dossier": "videos", "video": true},
