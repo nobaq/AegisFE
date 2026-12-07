@@ -6,6 +6,9 @@ var _etat_scan: Label
 var _message: Label
 var _etat_jaquettes: Label
 var _bouton_importer: Button
+var _etat_ss: Label
+var _champ_ss_identifiant: LineEdit
+var _champ_ss_mot_de_passe: LineEdit
 
 
 func titre_page() -> String:
@@ -18,6 +21,8 @@ func _ready() -> void:
 	Bibliotheque.scan_termine.connect(_sur_scan_termine)
 	Scraper.import_progression.connect(_sur_import_progression)
 	Scraper.import_termine.connect(_sur_import_termine)
+	Scraper.ss_progression.connect(_sur_ss_progression)
+	Scraper.ss_termine.connect(_sur_ss_termine)
 	_construire()
 
 
@@ -26,6 +31,7 @@ func _construire() -> void:
 	entete(_colonne, tr("Paramètres"))
 	_bibliotheque()
 	_jaquettes()
+	_screenscraper()
 	_emulateurs_consoles()
 
 	_section(tr("Thème"), tr("Couleurs et taille du texte. Le Mode Canapé agrandit tout pour jouer de loin."),
@@ -286,6 +292,112 @@ func _definir_exe(chemin: String, console: String, profil: String) -> void:
 	Config.definir_executable(console, profil, chemin)
 	_reconstruire("exe_" + console)
 	_message.text = tr("Exécutable enregistré pour %s.") % Lanceur.nom_profil(console, profil)
+
+
+# --- ScreenScraper ---
+
+func _screenscraper() -> void:
+	var bloc: VBoxContainer = _bloc(tr("ScreenScraper"),
+		tr("Titres, résumés en français, jaquettes, captures et vidéos des jeux, récupérés sur ScreenScraper.fr. Une jaquette déjà présente (Artbox ou choisie) est gardée."))
+	var e: float = echelle()
+	var secrets_ok: bool = not String(Config.secrets_screenscraper()["devid"]).is_empty()
+	bloc.add_child(_texte(tr("Identifiants développeur : trouvés dans secrets.cfg.") if secrets_ok
+		else tr("Identifiants développeur manquants : copiez secrets.cfg.exemple sous le nom secrets.cfg, à côté de l'appli, et remplissez-le."),
+		"TexteSecondaire" if secrets_ok else "TexteAccent"))
+
+	var compte := HFlowContainer.new()
+	compte.add_theme_constant_override("h_separation", roundi(14 * e))
+	compte.add_theme_constant_override("v_separation", roundi(14 * e))
+	bloc.add_child(compte)
+	_champ_ss_identifiant = _champ(tr("Identifiant ScreenScraper"), Config.ss_identifiant, "ss_identifiant", false)
+	_champ_ss_mot_de_passe = _champ(tr("Mot de passe"), Config.ss_mot_de_passe, "ss_mot_de_passe", true)
+	compte.add_child(_champ_ss_identifiant)
+	compte.add_child(_champ_ss_mot_de_passe)
+	compte.add_child(bouton(tr("Enregistrer le compte"), "ss_enregistrer", "termine", _enregistrer_compte_ss))
+
+	var actions := HFlowContainer.new()
+	actions.add_theme_constant_override("h_separation", roundi(14 * e))
+	actions.add_theme_constant_override("v_separation", roundi(14 * e))
+	bloc.add_child(actions)
+	if Scraper.ss_en_cours():
+		actions.add_child(bouton(tr("Arrêter"), "ss_arreter", "fermer", _arreter_ss))
+	else:
+		actions.add_child(bouton(tr("Récupérer les infos de la collection"), "ss_lancer", "actualiser", _lancer_ss))
+	var videos: Button = bouton(tr("Vidéos : oui") if Config.ss_videos else tr("Vidéos : non"), "ss_videos", "", _basculer_videos_ss)
+	videos.tooltip_text = tr("Les vidéos pèsent plusieurs Mo par jeu.")
+	actions.add_child(videos)
+
+	_etat_ss = _texte(_resume_ss(), "TexteSecondaire")
+	bloc.add_child(_etat_ss)
+
+
+func _champ(indication: String, valeur: String, cle: String, secret: bool) -> LineEdit:
+	var champ := LineEdit.new()
+	champ.text = valeur
+	champ.placeholder_text = indication
+	champ.tooltip_text = indication
+	champ.secret = secret
+	champ.custom_minimum_size = Vector2(320, 0) * echelle()
+	champ.focus_mode = Control.FOCUS_ALL
+	champ.set_meta("cle", cle)
+	return champ
+
+
+func _resume_ss() -> String:
+	var reconnus: int = 0
+	for console: String in Bibliotheque.consoles():
+		for fiche: Dictionary in Bibliotheque.jeux(console):
+			if fiche.get("screenscraper_id") != null:
+				reconnus += 1
+	var texte: String = tr("%d jeux sur %d reconnus sur ScreenScraper.") % [reconnus, Bibliotheque.nombre_total()]
+	if Scraper.ss_en_cours():
+		texte = tr("Recherche sur ScreenScraper en cours…")
+	elif Scraper.ss_restants() > 0:
+		texte += " " + tr("%d jeux en attente.") % Scraper.ss_restants()
+	var q: Dictionary = Scraper.ss_quotas()
+	if q.get("max", 0) > 0:
+		texte += " " + tr("Quota du jour : %d / %d.") % [q["faites"], q["max"]]
+	return texte
+
+
+func _enregistrer_compte_ss() -> void:
+	Config.definir_compte_screenscraper(_champ_ss_identifiant.text, _champ_ss_mot_de_passe.text)
+	_etat_ss.text = tr("Compte enregistré.")
+
+
+func _lancer_ss() -> void:
+	# Le compte saisi sans « Enregistrer » est pris en compte quand même.
+	if _champ_ss_identifiant.text.strip_edges() != Config.ss_identifiant or _champ_ss_mot_de_passe.text != Config.ss_mot_de_passe:
+		Config.definir_compte_screenscraper(_champ_ss_identifiant.text, _champ_ss_mot_de_passe.text)
+	var erreur: String = Scraper.ss_lancer_collection()
+	if not erreur.is_empty():
+		_etat_ss.text = erreur
+		return
+	_reconstruire("ss_arreter")
+
+
+func _arreter_ss() -> void:
+	Scraper.ss_arreter()
+
+
+func _basculer_videos_ss() -> void:
+	Config.definir_videos_screenscraper(not Config.ss_videos)
+	_reconstruire("ss_videos")
+
+
+func _sur_ss_progression(fait: int, total: int, titre: String) -> void:
+	if _etat_ss == null or not is_instance_valid(_etat_ss):
+		return
+	_etat_ss.text = tr("ScreenScraper : %d sur %d") % [fait, total] + ("" if titre.is_empty() else " · " + titre)
+
+
+func _sur_ss_termine(message: String) -> void:
+	# Le focus reste où il était, sauf sur « Arrêter » qui disparaît.
+	var focus: Control = get_viewport().gui_get_focus_owner() if is_inside_tree() else null
+	var cle: String = String(focus.get_meta("cle", "ss_lancer")) if focus != null else "ss_lancer"
+	_reconstruire("ss_lancer" if cle == "ss_arreter" else cle)
+	if _etat_ss != null and is_instance_valid(_etat_ss):
+		_etat_ss.text = message + " " + _resume_ss()
 
 
 # --- Thème, format, à propos ---

@@ -22,6 +22,8 @@ var _message: Label
 var _message_medias: Label
 var _edition: TextEdit
 var _galerie: Array[Dictionary] = []
+## Jeux proposés par ScreenScraper pour le choix manuel : [{gameid, titre, annee}].
+var _choix_ss: Array = []
 
 # Visionneuse plein écran (images et vidéo).
 var _visionneuse: Control
@@ -65,6 +67,8 @@ func _ready() -> void:
 	if not _fiche["medias"] is Dictionary:
 		_fiche["medias"] = {}
 	Scraper.medias_modifies.connect(_sur_medias)
+	Scraper.ss_jeu_traite.connect(_sur_ss_traite)
+	Scraper.ss_recherche_terminee.connect(_sur_ss_recherche)
 	_construire()
 	_creer_visionneuse()
 
@@ -322,11 +326,75 @@ func _medias(e: float) -> void:
 	else:
 		ligne.add_child(bouton(tr("Regarder la vidéo"), "media_regarder", "jouer", _regarder_video))
 		ligne.add_child(bouton(tr("Retirer la vidéo"), "media_retirer_video", "fermer", Scraper.retirer_video.bind(_fiche["id"])))
+	ligne.add_child(bouton(tr("Chercher sur ScreenScraper"), "ss_identifier", "rechercher", _identifier_ss))
+	ligne.add_child(bouton(tr("Choisir dans une liste…"), "ss_liste", "liste", _rechercher_ss))
 	_message_medias = Label.new()
 	_message_medias.theme_type_variation = "TexteAccent"
 	_message_medias.auto_translate_mode = Node.AUTO_TRANSLATE_MODE_DISABLED
 	_message_medias.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
 	_colonne.add_child(_message_medias)
+	_afficher_choix_ss(e)
+
+
+# --- ScreenScraper : identification et choix manuel ---
+
+func _identifier_ss() -> void:
+	_choix_ss.clear()
+	var erreur: String = Scraper.ss_identifier(_fiche["id"])
+	_message_medias.text = erreur if not erreur.is_empty() else tr("Recherche sur ScreenScraper…")
+
+
+func _rechercher_ss() -> void:
+	var erreur: String = Scraper.ss_rechercher(_fiche["id"], _fiche["titre"])
+	_message_medias.text = erreur if not erreur.is_empty() else tr("Recherche de « %s »…") % _fiche["titre"]
+
+
+func _sur_ss_traite(id: String, erreur: String) -> void:
+	if id != _fiche.get("id", ""):
+		return
+	_reconstruire(_cle_focus_actuelle())
+	if erreur.is_empty():
+		_message_medias.text = tr("Infos et médias récupérés sur ScreenScraper.")
+	elif bool(_fiche.get("ss_introuvable", false)):
+		# Pas reconnu par son fichier : on propose les jeux au titre proche.
+		_message_medias.text = erreur
+		Scraper.ss_rechercher(id, _fiche["titre"])
+	else:
+		_message_medias.text = erreur
+
+
+func _sur_ss_recherche(id: String, resultats: Array, erreur: String) -> void:
+	if id != _fiche.get("id", ""):
+		return
+	_choix_ss = resultats
+	var texte: String = erreur
+	if erreur.is_empty():
+		texte = tr("Choisissez le bon jeu :") if not resultats.is_empty() else tr("Aucun jeu trouvé pour « %s ».") % _fiche["titre"]
+	_reconstruire(_cle_focus_actuelle() if resultats.is_empty() else "ss_choix_0")
+	_message_medias.text = texte
+
+
+func _afficher_choix_ss(e: float) -> void:
+	if _choix_ss.is_empty():
+		return
+	var ligne := HFlowContainer.new()
+	ligne.add_theme_constant_override("h_separation", roundi(12 * e))
+	ligne.add_theme_constant_override("v_separation", roundi(12 * e))
+	_colonne.add_child(ligne)
+	for i: int in mini(_choix_ss.size(), 12):
+		var choix: Dictionary = _choix_ss[i]
+		var texte: String = String(choix["titre"]) + ("" if choix["annee"] == null else " (%d)" % int(choix["annee"]))
+		ligne.add_child(bouton(texte, "ss_choix_%d" % i, "", _choisir_ss.bind(int(choix["gameid"]))))
+	ligne.add_child(bouton(tr("Annuler"), "ss_choix_annuler", "fermer", func() -> void:
+		_choix_ss.clear()
+		_reconstruire("ss_liste")))
+
+
+func _choisir_ss(gameid: int) -> void:
+	_choix_ss.clear()
+	var erreur: String = Scraper.ss_identifier(_fiche["id"], gameid)
+	_reconstruire("ss_identifier")
+	_message_medias.text = erreur if not erreur.is_empty() else tr("Récupération des infos…")
 
 
 func _choisir_jaquette() -> void:
@@ -370,6 +438,11 @@ func _construire_galerie() -> void:
 	_galerie.clear()
 	for annexe: Dictionary in Scraper.annexes_artbox(_fiche):
 		_galerie.append({"chemin": annexe["chemin"], "legende": annexe["legende"], "relatif": ""})
+	# Médias de ScreenScraper : capture, illustration et logo.
+	for paire: Array in [["capture", tr("Capture d'écran")], ["fanart", tr("Illustration")], ["logo", tr("Logo")]]:
+		var media: String = String(_fiche["medias"].get(paire[0], ""))
+		if not media.is_empty() and FileAccess.file_exists(Config.chemin_donnees(media)):
+			_galerie.append({"chemin": Config.chemin_donnees(media), "legende": paire[1], "relatif": ""})
 	for relatif: Variant in _fiche["medias"].get("images", []):
 		_galerie.append({"chemin": Config.chemin_donnees(String(relatif)), "legende": tr("Image ajoutée"), "relatif": String(relatif)})
 	if _galerie.is_empty():
