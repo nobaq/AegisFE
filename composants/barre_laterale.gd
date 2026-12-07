@@ -68,9 +68,27 @@ func reconstruire() -> void:
 	var espace := Control.new()
 	espace.size_flags_vertical = Control.SIZE_EXPAND_FILL
 	colonne.add_child(espace)
-	colonne.add_child(_bouton("quitter", "Quitter", "quitter"))
+	var quitter: Button = _bouton("quitter", "Quitter", "quitter")
+	colonne.add_child(quitter)
 
+	_chainer(_boutons.values() + [quitter])
 	definir_active(active)
+
+
+# Ordre fixe haut/bas entre les entrées : sans lui, Godot choisit l'élément
+# le plus proche à l'écran, et une carte de la page passe avant « Quitter »,
+# isolé en bas de la barre. Les extrémités pointent sur elles-mêmes pour que
+# le focus ne quitte pas la barre par le haut, le bas ou la gauche.
+func _chainer(boutons: Array) -> void:
+	for i: int in boutons.size():
+		var b: Button = boutons[i]
+		var precedent: Button = boutons[i - 1] if i > 0 else b
+		var suivant: Button = boutons[i + 1] if i < boutons.size() - 1 else b
+		b.focus_neighbor_top = b.get_path_to(precedent)
+		b.focus_neighbor_bottom = b.get_path_to(suivant)
+		b.focus_neighbor_left = b.get_path_to(b)
+		b.focus_previous = b.focus_neighbor_top
+		b.focus_next = b.focus_neighbor_bottom
 
 
 func _entete(e: float) -> Control:

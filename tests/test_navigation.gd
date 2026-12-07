@@ -48,6 +48,14 @@ func _parcours(format: String) -> void:
 		await _appuyer("ui_left")
 	if tactile:
 		await _appuyer("ui_cancel")
+	# Toute la barre se descend jusqu'à « Quitter », sans fuir vers la page,
+	# puis se remonte jusqu'à « Accueil » sans en sortir.
+	for i: int in 8:
+		await _appuyer("ui_down")
+	_exiger_entree("Quitter")
+	for i: int in 8:
+		await _appuyer("ui_up")
+	_exiger_entree("Accueil")
 	# Consoles -> liste -> fiche -> retours.
 	await _appuyer("ui_down")
 	await _appuyer("ui_accept")
@@ -93,6 +101,19 @@ func _verifier(contexte: String) -> void:
 	var cle: String = String(focus.get_meta("cle", ""))
 	var texte: String = (focus as Button).text if focus is Button else ""
 	print("ok     %-14s %s %s %s" % [contexte, focus.get_class(), cle, texte])
+
+
+## Vérifie que le focus est sur l'entrée de barre attendue (repérée par son
+## infobulle, présente aussi quand la barre est réduite aux icônes).
+func _exiger_entree(attendue: String) -> void:
+	_etapes += 1
+	var focus: Control = get_viewport().gui_get_focus_owner()
+	var obtenue: String = focus.tooltip_text if focus != null else "(aucun)"
+	if obtenue == attendue:
+		print("ok     entrée attendue : %s" % attendue)
+	else:
+		_echecs += 1
+		print("ÉCHEC  entrée attendue : %s, obtenue : %s" % [attendue, obtenue])
 
 
 func _images(n: int) -> void:
