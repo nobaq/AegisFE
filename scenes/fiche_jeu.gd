@@ -7,7 +7,7 @@ extends Page
 
 const HAUTEUR_JAQUETTE: float = 300.0
 ## Hauteur libre en haut de page, où l'illustration se voit sans rien devant.
-const HAUTEUR_VITRINE: float = 230.0
+const HAUTEUR_VITRINE: float = 80.0
 const LARGEUR_DETAILS: float = 430.0
 const HAUTEUR_VIGNETTE: float = 190.0
 const HAUTEUR_VIDEO: float = 380.0
