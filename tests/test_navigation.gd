@@ -94,7 +94,27 @@ func _parcours(format: String) -> void:
 	# changement de thème à la manette.
 	await _aller_vers_entree("Paramètres")
 	await _appuyer("ui_accept")
-	for i: int in 60:
+	_exiger_prefixe("onglet_")
+	# Chaque onglet s'ouvre à la manette et se parcourt sans perdre le focus.
+	for onglet: String in ["medias", "screenscraper", "emulateurs", "a_propos", "apparence"]:
+		for i: int in 6:
+			if _cle_focus() == "onglet_" + onglet:
+				break
+			await _appuyer("ui_right")
+		_exiger_prefixe("onglet_" + onglet)
+		await _appuyer("ui_accept")
+		_exiger_prefixe("onglet_" + onglet)
+		if onglet != "apparence":
+			for i: int in 8:
+				await _appuyer("ui_down")
+			for i: int in 12:
+				if _cle_focus().begins_with("onglet_"):
+					break
+				await _appuyer("ui_up")
+			# Revenir au premier onglet pour reprendre la recherche vers la droite.
+			for i: int in 6:
+				await _appuyer("ui_left")
+	for i: int in 20:
 		if _cle_focus().begins_with("theme_"):
 			break
 		await _appuyer("ui_down")

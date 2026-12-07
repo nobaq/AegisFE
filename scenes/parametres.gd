@@ -1,14 +1,21 @@
 extends Page
-## Paramètres : bibliothèque, thème, format d'affichage, à propos.
+## Paramètres, en onglets : bibliothèque, médias (jaquettes, vidéos),
+## ScreenScraper, émulateurs, apparence (thème, format), à propos.
+# Seul l'onglet ouvert est construit : les étiquettes des autres n'existent pas,
+# d'où les is_instance_valid() dans les réactions aux signaux.
 
 var _colonne: VBoxContainer
 var _etat_scan: Label
 var _message: Label
 var _etat_jaquettes: Label
 var _bouton_importer: Button
+var _etat_videos: Label
 var _etat_ss: Label
 var _champ_ss_identifiant: LineEdit
 var _champ_ss_mot_de_passe: LineEdit
+## Récupération ScreenScraper : console visée ("" = toutes) et jeux déjà cherchés refaits ou non.
+var _ss_console: String = ""
+var _ss_refaire: bool = false
 
 
 func titre_page() -> String:
@@ -23,31 +30,87 @@ func _ready() -> void:
 	Scraper.import_termine.connect(_sur_import_termine)
 	Scraper.ss_progression.connect(_sur_ss_progression)
 	Scraper.ss_termine.connect(_sur_ss_termine)
+	Scraper.conversion_progression.connect(_sur_conversion_progression)
+	Scraper.conversion_terminee.connect(_sur_conversion_terminee)
 	_construire()
 
 
 func _construire() -> void:
 	vider(_colonne)
 	entete(_colonne, tr("Paramètres"))
-	_bibliotheque()
-	_jaquettes()
-	_screenscraper()
-	_emulateurs_consoles()
-
-	_section(tr("Thème"), tr("Couleurs et taille du texte. Le Mode Canapé agrandit tout pour jouer de loin."),
-		[["musee", tr("Sombre Musée")], ["oled", tr("OLED Noir Pur")], ["canape", tr("Mode Canapé")]],
-		Config.theme_nom, Config.definir_theme, "theme_")
-
-	_section(tr("Format d'affichage"), tr("Automatique choisit selon l'écran. F11 bascule entre plein écran et fenêtre."),
-		[["auto", tr("Automatique")], ["bureau", tr("Bureau / TV")], ["portable", tr("Console portable")], ["tactile", tr("Tactile")]],
-		Config.format, Config.definir_format, "format_")
-
-	_a_propos()
+	_onglets()
+	# Messages communs à tous les onglets (dossier ajouté, exécutable enregistré…).
+	_message = _texte("", "TexteAccent")
+	_colonne.add_child(_message)
+	match _onglet:
+		"bibliotheque":
+			_bibliotheque()
+		"medias":
+			_jaquettes()
+			_videos()
+		"screenscraper":
+			_screenscraper()
+		"emulateurs":
+			_emulateurs_consoles()
+		"apparence":
+			_section(tr("Thème"), tr("Couleurs et taille du texte. Le Mode Canapé agrandit tout pour jouer de loin."),
+				[["musee", tr("Sombre Musée")], ["oled", tr("OLED Noir Pur")], ["canape", tr("Mode Canapé")]],
+				Config.theme_nom, Config.definir_theme, "theme_")
+			_section(tr("Format d'affichage"), tr("Automatique choisit selon l'écran. F11 bascule entre plein écran et fenêtre."),
+				[["auto", tr("Automatique")], ["bureau", tr("Bureau / TV")], ["portable", tr("Console portable")], ["tactile", tr("Tactile")]],
+				Config.format, Config.definir_format, "format_")
+		_:
+			_a_propos()
 
 
 func _reconstruire(cle_focus: String) -> void:
 	_construire()
 	focaliser.call_deferred(cle_focus)
+
+
+# --- Onglets ---
+# Une rubrique à la fois : la page reste courte et la manette n'a pas à tout traverser.
+
+## Onglet ouvert, gardé d'une visite à l'autre.
+static var _onglet: String = "bibliotheque"
+
+
+func _onglets() -> void:
+	var e: float = echelle()
+	var rangee := HFlowContainer.new()
+	rangee.add_theme_constant_override("h_separation", roundi(10 * e))
+	rangee.add_theme_constant_override("v_separation", roundi(10 * e))
+	_colonne.add_child(rangee)
+	var groupe := ButtonGroup.new()
+	for onglet: Array in [
+		["bibliotheque", tr("Bibliothèque")], ["medias", tr("Médias")], ["screenscraper", tr("ScreenScraper")],
+		["emulateurs", tr("Émulateurs")], ["apparence", tr("Apparence")], ["a_propos", tr("À propos")],
+	]:
+		var b: Button = _puce(onglet[1], "onglet_" + onglet[0], onglet[0] == _onglet, _choisir_onglet.bind(onglet[0]))
+		b.button_group = groupe
+		rangee.add_child(b)
+
+
+func _choisir_onglet(onglet: String) -> void:
+	if onglet == _onglet:
+		return
+	_onglet = onglet
+	_reconstruire("onglet_" + onglet)
+
+
+## Puce à bascule (onglet, option, choix) ; « action » est appelée à l'appui.
+func _puce(texte: String, cle: String, active: bool, action: Callable) -> Button:
+	var b := Button.new()
+	b.theme_type_variation = "Puce"
+	b.text = texte
+	b.auto_translate_mode = Node.AUTO_TRANSLATE_MODE_DISABLED
+	b.toggle_mode = true
+	b.button_pressed = active
+	b.focus_mode = Control.FOCUS_ALL
+	b.set_meta("cle", cle)
+	b.pressed.connect(action)
+	Affichage.focus_au_survol(b)
+	return b
 
 
 # --- Bibliothèque ---
@@ -83,8 +146,6 @@ func _bibliotheque() -> void:
 
 	_etat_scan = _texte(_resume_bibliotheque(), "TexteSecondaire")
 	bloc.add_child(_etat_scan)
-	_message = _texte("", "TexteAccent")
-	bloc.add_child(_message)
 
 
 func _resume_bibliotheque() -> String:
@@ -120,12 +181,12 @@ func _retirer(chemin: String) -> void:
 
 
 func _sur_progression(fait: int, total: int, console: String) -> void:
-	if not console.is_empty():
+	if not console.is_empty() and is_instance_valid(_etat_scan):
 		_etat_scan.text = tr("Analyse : %s (%d sur %d)") % [Plateformes.nom(console), fait + 1, total]
 
 
 func _sur_scan_termine(_nb_jeux: int, _nb_consoles: int) -> void:
-	_reconstruire("rescanner")
+	_reconstruire(_cle_focus())
 
 
 # --- BIOS ---
@@ -204,6 +265,8 @@ func _sur_import_progression(fait: int, total: int) -> void:
 
 func _sur_import_termine(trouvees: int, total: int) -> void:
 	# Pas de reconstruction : le focus de la manette reste où il est.
+	if not is_instance_valid(_bouton_importer) or not is_instance_valid(_etat_jaquettes):
+		return
 	_bouton_importer.disabled = Config.dossier_artbox.is_empty()
 	_etat_jaquettes.text = _resume_jaquettes() + " " + tr("(%d nouvelles sur %d cherchées)") % [trouvees, total]
 
@@ -294,41 +357,112 @@ func _definir_exe(chemin: String, console: String, profil: String) -> void:
 	_message.text = tr("Exécutable enregistré pour %s.") % Lanceur.nom_profil(console, profil)
 
 
+# --- Médias : vidéos ---
+
+func _videos() -> void:
+	var bloc: VBoxContainer = _bloc(tr("Vidéos"),
+		tr("Godot ne lit que le format .ogv : avec ffmpeg, AegisFE convertit chaque vidéo pour la lire dans l'appli. Sans lui, les vidéos s'ouvrent dans le lecteur du système."))
+	var e: float = echelle()
+	var ligne := HBoxContainer.new()
+	ligne.add_theme_constant_override("separation", roundi(14 * e))
+	var ffmpeg: String = Config.chemin_ffmpeg()
+	var libelle: Label = _texte(tr("Programme ffmpeg : %s") % (ffmpeg if not ffmpeg.is_empty() else tr("non trouvé")), "")
+	libelle.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	ligne.add_child(bouton(tr("Choisir…"), "ffmpeg_choisir", "dossier", _choisir_ffmpeg))
+	ligne.add_child(libelle)
+	bloc.add_child(ligne)
+
+	var a_convertir: int = Scraper.videos_a_convertir()
+	var convertir: Button = bouton(tr("Convertir les vidéos (%d)") % a_convertir, "videos_convertir", "actualiser", _convertir_videos)
+	convertir.disabled = ffmpeg.is_empty() or a_convertir == 0 or Scraper.conversion_en_cours()
+	_rangee(bloc, e).add_child(convertir)
+	_etat_videos = _texte(tr("Conversion des vidéos en cours…") if Scraper.conversion_en_cours()
+		else tr("%d vidéos à convertir en .ogv.") % a_convertir, "TexteSecondaire")
+	bloc.add_child(_etat_videos)
+
+
+func _choisir_ffmpeg() -> void:
+	var filtres: PackedStringArray = ["ffmpeg.exe ; ffmpeg"] if OS.get_name() == "Windows" else []
+	choisir_fichier(tr("Programme ffmpeg"), Config.chemin_ffmpeg().get_base_dir(), filtres, func(chemin: String) -> void:
+		var erreur: String = Config.definir_ffmpeg(chemin)
+		_reconstruire("ffmpeg_choisir")
+		_message.text = erreur if not erreur.is_empty() else tr("Programme enregistré."))
+
+
+func _convertir_videos() -> void:
+	var erreur: String = Scraper.convertir_videos()
+	_etat_videos.text = erreur if not erreur.is_empty() else tr("Conversion des vidéos en cours…")
+
+
+func _sur_conversion_progression(fait: int, total: int) -> void:
+	if is_instance_valid(_etat_videos):
+		_etat_videos.text = tr("Conversion : %d sur %d") % [fait, total]
+
+
+func _sur_conversion_terminee(converties: int, total: int) -> void:
+	_reconstruire(_cle_focus())
+	_message.text = tr("%d vidéos converties sur %d.") % [converties, total]
+
+
 # --- ScreenScraper ---
 
 func _screenscraper() -> void:
-	var bloc: VBoxContainer = _bloc(tr("ScreenScraper"),
-		tr("Titres, résumés en français, jaquettes, captures et vidéos des jeux, récupérés sur ScreenScraper.fr. Une jaquette déjà présente (Artbox ou choisie) est gardée."))
 	var e: float = echelle()
+	# Compte.
+	var bloc: VBoxContainer = _bloc(tr("Compte"),
+		tr("Titres, résumés en français, jaquettes, captures et vidéos des jeux, récupérés sur ScreenScraper.fr."))
 	var secrets_ok: bool = not String(Config.secrets_screenscraper()["devid"]).is_empty()
 	bloc.add_child(_texte(tr("Identifiants développeur : trouvés dans secrets.cfg.") if secrets_ok
 		else tr("Identifiants développeur manquants : copiez secrets.cfg.exemple sous le nom secrets.cfg, à côté de l'appli, et remplissez-le."),
 		"TexteSecondaire" if secrets_ok else "TexteAccent"))
-
-	var compte := HFlowContainer.new()
-	compte.add_theme_constant_override("h_separation", roundi(14 * e))
-	compte.add_theme_constant_override("v_separation", roundi(14 * e))
-	bloc.add_child(compte)
+	var compte: HFlowContainer = _rangee(bloc, e)
 	_champ_ss_identifiant = _champ(tr("Identifiant ScreenScraper"), Config.ss_identifiant, "ss_identifiant", false)
 	_champ_ss_mot_de_passe = _champ(tr("Mot de passe"), Config.ss_mot_de_passe, "ss_mot_de_passe", true)
 	compte.add_child(_champ_ss_identifiant)
 	compte.add_child(_champ_ss_mot_de_passe)
 	compte.add_child(bouton(tr("Enregistrer le compte"), "ss_enregistrer", "termine", _enregistrer_compte_ss))
 
-	var actions := HFlowContainer.new()
-	actions.add_theme_constant_override("h_separation", roundi(14 * e))
-	actions.add_theme_constant_override("v_separation", roundi(14 * e))
-	bloc.add_child(actions)
+	# Que récupérer ?
+	bloc = _bloc(tr("Que récupérer ?"),
+		tr("Activez ce que ScreenScraper doit fournir. Une jaquette déjà présente (Artbox ou choisie) et une description écrite à la main sont toujours gardées."))
+	var infos: HFlowContainer = _rangee(bloc, e)
+	var medias: HFlowContainer = _rangee(bloc, e)
+	for element: Array in [
+		[infos, "titre", tr("Titre")], [infos, "resume", tr("Résumé")], [infos, "infos", tr("Année, studio, genre, joueurs")],
+		[medias, "jaquette", tr("Jaquette")], [medias, "capture", tr("Capture d'écran")], [medias, "logo", tr("Logo")],
+		[medias, "fanart", tr("Illustration")], [medias, "video", tr("Vidéo (lourde)")],
+	]:
+		var cle: String = element[1]
+		(element[0] as HFlowContainer).add_child(_puce(element[2], "ss_el_" + cle, Config.ss_element(cle), _basculer_element_ss.bind(cle)))
+
+	# Quels jeux ?
+	bloc = _bloc(tr("Quels jeux ?"), tr("Toute la collection ou une seule console. Les jeux déjà cherchés sont passés, sauf si vous demandez de les refaire."))
+	var consoles: HFlowContainer = _rangee(bloc, e)
+	var groupe := ButtonGroup.new()
+	var choix: Array = [["", tr("Toutes les consoles")]]
+	for console: String in Bibliotheque.consoles():
+		if Plateformes.obtenir(console).get("id_screenscraper") != null:
+			choix.append([console, Plateformes.nom(console)])
+	for c: Array in choix:
+		var b: Button = _puce(c[1], "ss_console_" + (c[0] if not c[0].is_empty() else "toutes"), c[0] == _ss_console, _choisir_console_ss.bind(c[0]))
+		b.button_group = groupe
+		consoles.add_child(b)
+	var actions: HFlowContainer = _rangee(bloc, e)
 	if Scraper.ss_en_cours():
 		actions.add_child(bouton(tr("Arrêter"), "ss_arreter", "fermer", _arreter_ss))
 	else:
-		actions.add_child(bouton(tr("Récupérer les infos de la collection"), "ss_lancer", "actualiser", _lancer_ss))
-	var videos: Button = bouton(tr("Vidéos : oui") if Config.ss_videos else tr("Vidéos : non"), "ss_videos", "", _basculer_videos_ss)
-	videos.tooltip_text = tr("Les vidéos pèsent plusieurs Mo par jeu.")
-	actions.add_child(videos)
-
+		actions.add_child(bouton(tr("Lancer la récupération"), "ss_lancer", "actualiser", _lancer_ss))
+	actions.add_child(_puce(tr("Refaire les jeux déjà cherchés"), "ss_refaire", _ss_refaire, func() -> void: _ss_refaire = not _ss_refaire))
 	_etat_ss = _texte(_resume_ss(), "TexteSecondaire")
 	bloc.add_child(_etat_ss)
+
+
+func _rangee(parent: Control, e: float) -> HFlowContainer:
+	var rangee := HFlowContainer.new()
+	rangee.add_theme_constant_override("h_separation", roundi(12 * e))
+	rangee.add_theme_constant_override("v_separation", roundi(12 * e))
+	parent.add_child(rangee)
+	return rangee
 
 
 func _champ(indication: String, valeur: String, cle: String, secret: bool) -> LineEdit:
@@ -365,11 +499,19 @@ func _enregistrer_compte_ss() -> void:
 	_etat_ss.text = tr("Compte enregistré.")
 
 
+func _basculer_element_ss(cle: String) -> void:
+	Config.definir_ss_element(cle, not Config.ss_element(cle))
+
+
+func _choisir_console_ss(console: String) -> void:
+	_ss_console = console
+
+
 func _lancer_ss() -> void:
 	# Le compte saisi sans « Enregistrer » est pris en compte quand même.
 	if _champ_ss_identifiant.text.strip_edges() != Config.ss_identifiant or _champ_ss_mot_de_passe.text != Config.ss_mot_de_passe:
 		Config.definir_compte_screenscraper(_champ_ss_identifiant.text, _champ_ss_mot_de_passe.text)
-	var erreur: String = Scraper.ss_lancer_collection()
+	var erreur: String = Scraper.ss_lancer_collection(_ss_console, _ss_refaire)
 	if not erreur.is_empty():
 		_etat_ss.text = erreur
 		return
@@ -380,24 +522,24 @@ func _arreter_ss() -> void:
 	Scraper.ss_arreter()
 
 
-func _basculer_videos_ss() -> void:
-	Config.definir_videos_screenscraper(not Config.ss_videos)
-	_reconstruire("ss_videos")
-
-
 func _sur_ss_progression(fait: int, total: int, titre: String) -> void:
-	if _etat_ss == null or not is_instance_valid(_etat_ss):
+	if not is_instance_valid(_etat_ss):
 		return
 	_etat_ss.text = tr("ScreenScraper : %d sur %d") % [fait, total] + ("" if titre.is_empty() else " · " + titre)
 
 
 func _sur_ss_termine(message: String) -> void:
 	# Le focus reste où il était, sauf sur « Arrêter » qui disparaît.
-	var focus: Control = get_viewport().gui_get_focus_owner() if is_inside_tree() else null
-	var cle: String = String(focus.get_meta("cle", "ss_lancer")) if focus != null else "ss_lancer"
+	var cle: String = _cle_focus()
 	_reconstruire("ss_lancer" if cle == "ss_arreter" else cle)
-	if _etat_ss != null and is_instance_valid(_etat_ss):
+	if is_instance_valid(_etat_ss) and _onglet == "screenscraper":
 		_etat_ss.text = message + " " + _resume_ss()
+
+
+## Clé du contrôle qui a le focus, pour le lui rendre après reconstruction.
+func _cle_focus() -> String:
+	var focus: Control = get_viewport().gui_get_focus_owner() if is_inside_tree() else null
+	return String(focus.get_meta("cle", "")) if focus != null and is_ancestor_of(focus) else ""
 
 
 # --- Thème, format, à propos ---
