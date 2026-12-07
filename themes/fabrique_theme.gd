@@ -18,10 +18,14 @@ static func construire(p: Palette, format: String) -> Theme:
 	var marge_v: float = (18.0 if format == "tactile" else 12.0) * e
 	var marge_h: float = 18.0 * e
 
-	var police_titre: Font = _police(POLICE_TITRE)
-	var police_texte: Font = _police(POLICE_TEXTE)
+	# Polices variables : on fixe la graisse voulue pour chaque usage.
+	var police_titre: Font = _police(POLICE_TITRE, 600)
+	var police_texte: Font = _police(POLICE_TEXTE, 400)
+	var police_bouton: Font = _police(POLICE_TEXTE, 500)
 	if police_texte != null:
 		t.default_font = police_texte
+	if police_bouton != null:
+		t.set_font("font", "Button", police_bouton)
 	t.default_font_size = roundi(TAILLE_TEXTE * e)
 
 	_fonds(t, p)
@@ -228,7 +232,11 @@ static func _anneau(p: Palette, rayon: int, epaisseur: int = 4, debord: int = 4)
 	return b
 
 
-static func _police(chemin: String) -> Font:
-	if ResourceLoader.exists(chemin):
-		return load(chemin)
-	return null
+static func _police(chemin: String, graisse: int) -> Font:
+	if not ResourceLoader.exists(chemin):
+		return null
+	var variation := FontVariation.new()
+	variation.base_font = load(chemin)
+	var tag_graisse: int = TextServerManager.get_primary_interface().name_to_tag("wght")
+	variation.variation_opentype = {tag_graisse: graisse}
+	return variation
