@@ -1,19 +1,36 @@
 extends Page
 ## Fiche d'un jeu : jaquette, informations, actions (jouer, favori, émulateur,
-## statut), résumé et statistiques.
+## statut), description, médias (jaquette, images, vidéo) et galerie.
 # Paramètres : {"id": identifiant du jeu}.
 
-const LARGEUR_JAQUETTE: float = 320.0
 const HAUTEUR_JAQUETTE: float = 430.0
+const HAUTEUR_VIGNETTE: float = 190.0
 const STATUTS: Array[String] = ["jamais", "en-cours", "termine"]
+const FILTRES_IMAGES: PackedStringArray = ["*.png, *.jpg, *.jpeg, *.webp, *.bmp ; Images"]
+const FILTRES_VIDEOS: PackedStringArray = ["*.ogv, *.mp4, *.mkv, *.webm, *.avi, *.mov ; Vidéos"]
 
 var _fiche: Dictionary = {}
 var _console: String = ""
+var _colonne: VBoxContainer
+var _defilement: Control
+var _jaquette: PanelContainer
 var _bouton_jouer: Button
 var _bouton_favori: Button
 var _bouton_coeur: Button
 var _bouton_statut: Button
 var _message: Label
+var _message_medias: Label
+var _edition: TextEdit
+var _galerie: Array[Dictionary] = []
+
+# Visionneuse plein écran (images et vidéo).
+var _visionneuse: Control
+var _vue: TextureRect
+var _lecteur: VideoStreamPlayer
+var _legende: Label
+var _bouton_fermer: Button
+var _bouton_retirer: Button
+var _index_vue: int = 0
 
 
 func titre_page() -> String:
@@ -26,25 +43,45 @@ func controle_initial() -> Control:
 	return super()
 
 
+func gerer_retour() -> bool:
+	if _visionneuse != null and _visionneuse.visible:
+		_fermer_visionneuse()
+		return true
+	if _edition != null:
+		_annuler_description()
+		return true
+	return false
+
+
 func _ready() -> void:
 	_fiche = Bibliotheque.jeu(parametres.get("id", ""))
-	var colonne: VBoxContainer = creer_colonne()
+	_colonne = creer_colonne()
+	_defilement = get_child(get_child_count() - 1)
 	if _fiche.is_empty():
-		entete(colonne, tr("Jeu introuvable"))
-		colonne.add_child(bouton(tr("Retour"), "retour", "retour", demander.bind("retour", {})))
+		entete(_colonne, tr("Jeu introuvable"))
+		_colonne.add_child(bouton(tr("Retour"), "retour", "retour", demander.bind("retour", {})))
 		return
-
-	var e: float = echelle()
 	_console = Bibliotheque.console_de(_fiche["id"])
+	if not _fiche["medias"] is Dictionary:
+		_fiche["medias"] = {}
+	Scraper.medias_modifies.connect(_sur_medias)
+	_construire()
+	_creer_visionneuse()
+
+
+func _construire() -> void:
+	vider(_colonne)
+	_edition = null
+	var e: float = echelle()
 
 	var corps := HBoxContainer.new()
 	corps.add_theme_constant_override("separation", roundi(44 * e))
-	colonne.add_child(corps)
+	_colonne.add_child(corps)
 
-	var jaquette: PanelContainer = Affichage.jaquette(_fiche, _console,
-		Vector2(LARGEUR_JAQUETTE, HAUTEUR_JAQUETTE) * e, e)
-	jaquette.size_flags_vertical = Control.SIZE_SHRINK_BEGIN
-	corps.add_child(jaquette)
+	var ratio: float = Bibliotheque.ratio_jaquette(_fiche)
+	_jaquette = Affichage.jaquette(_fiche, _console, Vector2(HAUTEUR_JAQUETTE * ratio, HAUTEUR_JAQUETTE) * e, e, _ajuster_jaquette)
+	_jaquette.size_flags_vertical = Control.SIZE_SHRINK_BEGIN
+	corps.add_child(_jaquette)
 
 	var infos := VBoxContainer.new()
 	infos.size_flags_horizontal = Control.SIZE_EXPAND_FILL
@@ -85,14 +122,6 @@ func _ready() -> void:
 	infos.add_child(_message)
 	_verifier_emulateur()
 
-	if not String(_fiche["resume"]).is_empty():
-		var resume := Label.new()
-		resume.text = _fiche["resume"]
-		resume.auto_translate_mode = Node.AUTO_TRANSLATE_MODE_DISABLED
-		resume.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
-		resume.custom_minimum_size = Vector2(320, 0) * e
-		infos.add_child(resume)
-
 	statistiques(infos, [
 		["recents", tr("Temps de jeu"), Affichage.duree(_fiche["temps_jeu_s"]), ""],
 		["accueil", tr("Dernière session"), Affichage.date(_fiche["derniere_session"]), ""],
@@ -105,6 +134,18 @@ func _ready() -> void:
 	fichier.autowrap_mode = TextServer.AUTOWRAP_ARBITRARY
 	infos.add_child(fichier)
 
+	_description(e)
+	_medias(e)
+	_construire_galerie()
+
+
+# La jaquette garde sa hauteur et prend la largeur de l'image.
+func _ajuster_jaquette(ratio: float) -> void:
+	if is_instance_valid(_jaquette):
+		_jaquette.custom_minimum_size.x = HAUTEUR_JAQUETTE * echelle() * ratio
+
+
+# --- Actions principales ---
 
 func _actions(e: float) -> Control:
 	var ligne := HFlowContainer.new()
@@ -208,6 +249,303 @@ func _verifier_emulateur() -> void:
 	elif Config.mode_demo:
 		_message.text = ""
 	elif Lanceur.trouver_executable(_console, profil).is_empty():
-		_message.text = tr("%s est introuvable : ajoutez son dossier dans les Paramètres (Émulateurs), ou indiquez l'exécutable avec « Choisir l'exécutable… ».") % Lanceur.nom_profil(_console, profil)
+		_message.text = tr("%s est introuvable : indiquez l'exécutable avec « Choisir l'exécutable… ».") % Lanceur.nom_profil(_console, profil)
 	else:
 		_message.text = ""
+
+
+# --- Description ---
+
+func _description(e: float) -> void:
+	titre_section(_colonne, tr("Description"))
+	var resume: String = String(_fiche["resume"])
+	var texte := Label.new()
+	texte.text = resume if not resume.is_empty() else tr("Aucune description pour l'instant.")
+	if resume.is_empty():
+		texte.theme_type_variation = "TexteSecondaire"
+	texte.auto_translate_mode = Node.AUTO_TRANSLATE_MODE_DISABLED
+	texte.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
+	texte.custom_minimum_size = Vector2(320, 0) * e
+	_colonne.add_child(texte)
+	var modifier: Button = bouton(tr("Modifier la description"), "description", "", _modifier_description.bind(texte))
+	modifier.size_flags_horizontal = Control.SIZE_SHRINK_BEGIN
+	_colonne.add_child(modifier)
+
+
+func _modifier_description(texte: Label) -> void:
+	var e: float = echelle()
+	var parent: Node = texte.get_parent()
+	var rang: int = texte.get_index()
+	var modifier: Node = parent.get_child(rang + 1)
+	texte.hide()
+	modifier.hide()
+	_edition = TextEdit.new()
+	_edition.text = String(_fiche["resume"])
+	_edition.placeholder_text = tr("Écrivez ici la description du jeu…")
+	_edition.wrap_mode = TextEdit.LINE_WRAPPING_BOUNDARY
+	_edition.custom_minimum_size = Vector2(0, 220) * e
+	_edition.set_meta("cle", "description_texte")
+	parent.add_child(_edition)
+	parent.move_child(_edition, rang + 2)
+	var ligne := HBoxContainer.new()
+	ligne.add_theme_constant_override("separation", roundi(12 * e))
+	ligne.add_child(bouton(tr("Enregistrer"), "description_enregistrer", "", _enregistrer_description))
+	ligne.add_child(bouton(tr("Annuler"), "description_annuler", "", _annuler_description))
+	parent.add_child(ligne)
+	parent.move_child(ligne, rang + 3)
+	_edition.grab_focus()
+
+
+func _enregistrer_description() -> void:
+	Bibliotheque.definir_resume(_fiche["id"], _edition.text)
+	_reconstruire("description")
+
+
+func _annuler_description() -> void:
+	_reconstruire("description")
+
+
+# --- Médias ---
+
+func _medias(e: float) -> void:
+	titre_section(_colonne, tr("Médias"))
+	var ligne := HFlowContainer.new()
+	ligne.add_theme_constant_override("h_separation", roundi(12 * e))
+	ligne.add_theme_constant_override("v_separation", roundi(12 * e))
+	_colonne.add_child(ligne)
+	var a_jaquette: bool = not String(_fiche["medias"].get("jaquette", "")).is_empty()
+	ligne.add_child(bouton(tr("Changer la jaquette…") if a_jaquette else tr("Ajouter une jaquette…"), "media_jaquette", "dossier", _choisir_jaquette))
+	ligne.add_child(bouton(tr("Ajouter des images…"), "media_images", "dossier", _choisir_images))
+	var video: String = String(_fiche["medias"].get("video", ""))
+	if video.is_empty():
+		ligne.add_child(bouton(tr("Ajouter une vidéo…"), "media_video", "dossier", _choisir_video))
+	else:
+		ligne.add_child(bouton(tr("Regarder la vidéo"), "media_regarder", "jouer", _regarder_video))
+		ligne.add_child(bouton(tr("Retirer la vidéo"), "media_retirer_video", "fermer", Scraper.retirer_video.bind(_fiche["id"])))
+	_message_medias = Label.new()
+	_message_medias.theme_type_variation = "TexteAccent"
+	_message_medias.auto_translate_mode = Node.AUTO_TRANSLATE_MODE_DISABLED
+	_message_medias.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
+	_colonne.add_child(_message_medias)
+
+
+func _choisir_jaquette() -> void:
+	choisir_fichier(tr("Jaquette de %s") % _fiche["titre"], Config.dossier_artbox, FILTRES_IMAGES, func(chemin: String) -> void:
+		_message_medias.text = tr("Préparation de la jaquette…")
+		Scraper.definir_jaquette(_fiche["id"], chemin))
+
+
+func _choisir_images() -> void:
+	choisir_fichiers(tr("Images de %s") % _fiche["titre"], Config.dossier_artbox, FILTRES_IMAGES, func(chemins: PackedStringArray) -> void:
+		_message_medias.text = tr("Ajout des images…")
+		Scraper.ajouter_images(_fiche["id"], chemins))
+
+
+func _choisir_video() -> void:
+	choisir_fichier(tr("Vidéo de %s") % _fiche["titre"], "", FILTRES_VIDEOS, func(chemin: String) -> void:
+		_message_medias.text = tr("Copie de la vidéo…")
+		Scraper.definir_video(_fiche["id"], chemin))
+
+
+func _sur_medias(id: String, erreur: String) -> void:
+	if id != _fiche.get("id", ""):
+		return
+	_reconstruire(_cle_focus_actuelle())
+	_message_medias.text = erreur
+
+
+func _cle_focus_actuelle() -> String:
+	var focus: Control = get_viewport().gui_get_focus_owner()
+	return String(focus.get_meta("cle", "")) if focus != null and is_ancestor_of(focus) else ""
+
+
+func _reconstruire(cle: String) -> void:
+	_construire()
+	focaliser.call_deferred(cle)
+
+
+# --- Galerie : Artbox (face, dos, tranche, disque, manuel) puis images ajoutées ---
+
+func _construire_galerie() -> void:
+	_galerie.clear()
+	for annexe: Dictionary in Scraper.annexes_artbox(_fiche):
+		_galerie.append({"chemin": annexe["chemin"], "legende": annexe["legende"], "relatif": ""})
+	for relatif: Variant in _fiche["medias"].get("images", []):
+		_galerie.append({"chemin": Config.chemin_donnees(String(relatif)), "legende": tr("Image ajoutée"), "relatif": String(relatif)})
+	if _galerie.is_empty():
+		return
+	var vignettes: Array[Control] = []
+	for i: int in _galerie.size():
+		vignettes.append(_vignette(i))
+	etagere(_colonne, tr("Images (%d)") % _galerie.size(), vignettes)
+
+
+func _vignette(i: int) -> Control:
+	var e: float = echelle()
+	var carte := Button.new()
+	carte.theme_type_variation = "Carte"
+	carte.focus_mode = Control.FOCUS_ALL
+	carte.set_meta("cle", "image_%d" % i)
+	carte.tooltip_text = _galerie[i]["legende"]
+	carte.custom_minimum_size = Vector2(HAUTEUR_VIGNETTE * 0.75 + 16, HAUTEUR_VIGNETTE + 48) * e
+	var colonne := VBoxContainer.new()
+	colonne.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT, Control.PRESET_MODE_MINSIZE, roundi(8 * e))
+	colonne.add_theme_constant_override("separation", roundi(6 * e))
+	carte.add_child(colonne)
+	var image := TextureRect.new()
+	image.expand_mode = TextureRect.EXPAND_IGNORE_SIZE
+	image.stretch_mode = TextureRect.STRETCH_KEEP_ASPECT_CENTERED
+	image.custom_minimum_size = Vector2(0, HAUTEUR_VIGNETTE * e)
+	colonne.add_child(image)
+	var legende := Label.new()
+	legende.theme_type_variation = "TexteSecondaire"
+	legende.text = _galerie[i]["legende"]
+	legende.auto_translate_mode = Node.AUTO_TRANSLATE_MODE_DISABLED
+	legende.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
+	legende.text_overrun_behavior = TextServer.OVERRUN_TRIM_ELLIPSIS
+	colonne.add_child(legende)
+	Scraper.texture_fichier(_galerie[i]["chemin"], roundi(HAUTEUR_VIGNETTE * 2), func(tex: Texture2D) -> void:
+		if tex == null or not is_instance_valid(carte):
+			return
+		image.texture = tex
+		# La vignette prend la forme de l'image.
+		carte.custom_minimum_size.x = maxf(HAUTEUR_VIGNETTE * e * tex.get_width() / tex.get_height(), 110 * e) + 16 * e
+	)
+	Affichage.ignorer_souris(colonne)
+	Affichage.animer_focus(carte)
+	Affichage.focus_au_survol(carte)
+	carte.pressed.connect(_ouvrir_image.bind(i))
+	return carte
+
+
+# --- Visionneuse ---
+
+func _creer_visionneuse() -> void:
+	var e: float = echelle()
+	_visionneuse = Control.new()
+	_visionneuse.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
+	_visionneuse.hide()
+	add_child(_visionneuse)
+	var fond := ColorRect.new()
+	fond.color = Color(0, 0, 0, 0.94)
+	fond.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
+	_visionneuse.add_child(fond)
+
+	var marge := MarginContainer.new()
+	marge.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
+	for cote: String in ["left", "top", "right", "bottom"]:
+		marge.add_theme_constant_override("margin_" + cote, roundi(28 * e))
+	_visionneuse.add_child(marge)
+	var rangee := HBoxContainer.new()
+	rangee.add_theme_constant_override("separation", roundi(24 * e))
+	marge.add_child(rangee)
+
+	var centre := VBoxContainer.new()
+	centre.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	centre.add_theme_constant_override("separation", roundi(12 * e))
+	rangee.add_child(centre)
+	_vue = TextureRect.new()
+	_vue.expand_mode = TextureRect.EXPAND_IGNORE_SIZE
+	_vue.stretch_mode = TextureRect.STRETCH_KEEP_ASPECT_CENTERED
+	_vue.size_flags_vertical = Control.SIZE_EXPAND_FILL
+	centre.add_child(_vue)
+	_lecteur = VideoStreamPlayer.new()
+	_lecteur.expand = true
+	_lecteur.size_flags_vertical = Control.SIZE_EXPAND_FILL
+	_lecteur.hide()
+	centre.add_child(_lecteur)
+	_legende = Label.new()
+	_legende.theme_type_variation = "TexteSecondaire"
+	_legende.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
+	_legende.auto_translate_mode = Node.AUTO_TRANSLATE_MODE_DISABLED
+	centre.add_child(_legende)
+
+	# Boutons en colonne : gauche / droite restent libres pour changer d'image.
+	var boutons := VBoxContainer.new()
+	boutons.add_theme_constant_override("separation", roundi(12 * e))
+	boutons.size_flags_vertical = Control.SIZE_SHRINK_CENTER
+	rangee.add_child(boutons)
+	_bouton_fermer = bouton(tr("Fermer"), "vue_fermer", "fermer", _fermer_visionneuse)
+	boutons.add_child(_bouton_fermer)
+	boutons.add_child(bouton(tr("Précédente"), "vue_precedente", "retour", _image_voisine.bind(-1)))
+	boutons.add_child(bouton(tr("Suivante"), "vue_suivante", "jouer", _image_voisine.bind(1)))
+	_bouton_retirer = bouton(tr("Retirer cette image"), "vue_retirer", "fermer", _retirer_image_vue)
+	boutons.add_child(_bouton_retirer)
+
+
+func _input(event: InputEvent) -> void:
+	if _visionneuse == null or not _visionneuse.visible or _lecteur.visible:
+		return
+	if event.is_action_pressed("ui_left"):
+		_image_voisine(-1)
+		get_viewport().set_input_as_handled()
+	elif event.is_action_pressed("ui_right"):
+		_image_voisine(1)
+		get_viewport().set_input_as_handled()
+
+
+func _ouvrir_image(i: int) -> void:
+	_lecteur.stop()
+	_lecteur.hide()
+	_vue.show()
+	_defilement.hide()
+	_visionneuse.show()
+	_afficher_image(i)
+	_bouton_fermer.grab_focus()
+
+
+func _afficher_image(i: int) -> void:
+	_index_vue = posmod(i, _galerie.size())
+	var element: Dictionary = _galerie[_index_vue]
+	_legende.text = "%d / %d · %s" % [_index_vue + 1, _galerie.size(), element["legende"]]
+	_bouton_retirer.visible = not String(element["relatif"]).is_empty()
+	_vue.texture = null
+	var index: int = _index_vue
+	Scraper.texture_fichier(element["chemin"], 2160, func(tex: Texture2D) -> void:
+		if is_instance_valid(_vue) and index == _index_vue:
+			_vue.texture = tex
+	)
+
+
+func _image_voisine(sens: int) -> void:
+	if not _galerie.is_empty() and not _lecteur.visible:
+		_afficher_image(_index_vue + sens)
+
+
+func _retirer_image_vue() -> void:
+	var relatif: String = _galerie[_index_vue]["relatif"]
+	_fermer_visionneuse()
+	Scraper.retirer_image(_fiche["id"], relatif)
+
+
+func _fermer_visionneuse() -> void:
+	var video: bool = _lecteur.visible
+	_lecteur.stop()
+	_lecteur.hide()
+	_visionneuse.hide()
+	_defilement.show()
+	focaliser.call_deferred("media_regarder" if video else "image_%d" % _index_vue)
+
+
+# Godot ne lit nativement que l'Ogg Theora (.ogv) ; les autres formats
+# s'ouvrent dans le lecteur vidéo du système.
+func _regarder_video() -> void:
+	var chemin: String = Config.chemin_donnees(String(_fiche["medias"].get("video", "")))
+	if not FileAccess.file_exists(chemin):
+		_message_medias.text = tr("Vidéo introuvable : %s") % chemin
+		return
+	if chemin.get_extension().to_lower() != "ogv":
+		OS.shell_open(chemin)
+		_message_medias.text = tr("La vidéo s'ouvre dans votre lecteur habituel (la lecture dans AegisFE accepte le format .ogv).")
+		return
+	var flux := VideoStreamTheora.new()
+	flux.file = chemin
+	_lecteur.stream = flux
+	_vue.hide()
+	_lecteur.show()
+	_bouton_retirer.hide()
+	_legende.text = _fiche["titre"]
+	_defilement.hide()
+	_visionneuse.show()
+	_lecteur.play()
+	_bouton_fermer.grab_focus()

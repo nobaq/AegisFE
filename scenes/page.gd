@@ -90,6 +90,25 @@ func choisir_fichier(titre: String, depart: String, filtres: PackedStringArray, 
 	dialogue.popup_centered_ratio(0.7)
 
 
+## Sélecteur de plusieurs fichiers ; « rappel » reçoit un PackedStringArray.
+func choisir_fichiers(titre: String, depart: String, filtres: PackedStringArray, rappel: Callable) -> void:
+	var dialogue := FileDialog.new()
+	dialogue.file_mode = FileDialog.FILE_MODE_OPEN_FILES
+	dialogue.access = FileDialog.ACCESS_FILESYSTEM
+	dialogue.use_native_dialog = true
+	dialogue.title = titre
+	dialogue.filters = filtres
+	if not depart.is_empty() and DirAccess.dir_exists_absolute(depart):
+		dialogue.current_dir = depart
+	dialogue.files_selected.connect(func(fichiers: PackedStringArray) -> void:
+		dialogue.queue_free()
+		rappel.call(fichiers)
+	)
+	dialogue.canceled.connect(dialogue.queue_free)
+	add_child(dialogue)
+	dialogue.popup_centered_ratio(0.7)
+
+
 ## Retire tous les enfants d'un conteneur, immédiatement.
 func vider(conteneur: Node) -> void:
 	for enfant: Node in conteneur.get_children():
@@ -99,6 +118,9 @@ func vider(conteneur: Node) -> void:
 
 ## Rend le focus à l'élément de clé donnée, sinon au premier élément focalisable.
 func focaliser(cle: String) -> void:
+	# Appel différé : la page a pu quitter l'arbre entre-temps.
+	if not is_inside_tree():
+		return
 	var cible: Control = controle_pour_cle(cle)
 	if cible == null:
 		cible = controle_initial()
