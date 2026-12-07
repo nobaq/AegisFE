@@ -32,7 +32,7 @@ func configurer(fiche: Dictionary) -> void:
 	marge.add_child(colonne)
 
 	var largeur_jaquette: float = (LARGEUR - 20.0) * e
-	colonne.add_child(Affichage.jaquette_repli(fiche["titre"], console, Vector2(largeur_jaquette, HAUTEUR_JAQUETTE * e), e))
+	colonne.add_child(Affichage.jaquette(fiche, console, Vector2(largeur_jaquette, HAUTEUR_JAQUETTE * e), e))
 
 	var titre := Label.new()
 	titre.text = fiche["titre"]

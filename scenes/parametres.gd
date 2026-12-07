@@ -4,6 +4,8 @@ extends Page
 var _colonne: VBoxContainer
 var _etat_scan: Label
 var _message: Label
+var _etat_jaquettes: Label
+var _bouton_importer: Button
 
 
 func titre_page() -> String:
@@ -14,6 +16,8 @@ func _ready() -> void:
 	_colonne = creer_colonne()
 	Bibliotheque.scan_progression.connect(_sur_progression)
 	Bibliotheque.scan_termine.connect(_sur_scan_termine)
+	Scraper.import_progression.connect(_sur_import_progression)
+	Scraper.import_termine.connect(_sur_import_termine)
 	_construire()
 
 
@@ -22,6 +26,7 @@ func _construire() -> void:
 	entete(_colonne, tr("Paramètres"))
 	_bibliotheque()
 	_emulateurs()
+	_jaquettes()
 	_emulateurs_consoles()
 
 	_section(tr("Thème"), tr("Couleurs et taille du texte. Le Mode Canapé agrandit tout pour jouer de loin."),
@@ -175,6 +180,74 @@ func _definir_bios(chemin: String) -> void:
 	var erreur: String = Config.definir_dossier_bios(chemin)
 	_reconstruire("outils_bios")
 	_message.text = erreur if not erreur.is_empty() else tr("Dossier enregistré.")
+
+
+# --- Jaquettes locales ---
+
+func _jaquettes() -> void:
+	var bloc: VBoxContainer = _bloc(tr("Jaquettes"),
+		tr("AegisFE reprend les jaquettes de votre dossier Artbox (un dossier par console, comme pour les ROMs) et en garde une copie réduite. L'Artbox n'est jamais modifié."))
+	var e: float = echelle()
+	var ligne := HBoxContainer.new()
+	ligne.add_theme_constant_override("separation", roundi(14 * e))
+	var valeur: String = Config.dossier_artbox if not Config.dossier_artbox.is_empty() else tr("non choisi")
+	var libelle: Label = _texte(tr("Dossier Artbox : %s") % valeur, "")
+	libelle.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	ligne.add_child(bouton(tr("Choisir…"), "artbox_choisir", "dossier", _choisir_artbox))
+	ligne.add_child(libelle)
+	bloc.add_child(ligne)
+
+	var actions := HFlowContainer.new()
+	actions.add_theme_constant_override("h_separation", roundi(14 * e))
+	actions.add_theme_constant_override("v_separation", roundi(14 * e))
+	bloc.add_child(actions)
+	var detecte: String = Scraper.artbox_detecte()
+	if Config.dossier_artbox.is_empty() and not detecte.is_empty():
+		actions.add_child(bouton(tr("Utiliser %s") % detecte, "artbox_detecte", "dossier", _definir_artbox.bind(detecte)))
+	_bouton_importer = bouton(tr("Importer les jaquettes"), "artbox_importer", "actualiser", _importer_jaquettes)
+	_bouton_importer.disabled = Config.dossier_artbox.is_empty() or Scraper.import_en_cours()
+	actions.add_child(_bouton_importer)
+
+	_etat_jaquettes = _texte(_resume_jaquettes(), "TexteSecondaire")
+	bloc.add_child(_etat_jaquettes)
+
+
+func _resume_jaquettes() -> String:
+	if Scraper.import_en_cours():
+		return tr("Import des jaquettes en cours…")
+	return tr("%d jeux sur %d ont une jaquette.") % [Bibliotheque.compter_medias("jaquette"), Bibliotheque.nombre_total()]
+
+
+func _choisir_artbox() -> void:
+	var depart: String = Config.dossier_artbox if not Config.dossier_artbox.is_empty() else Scraper.artbox_detecte()
+	choisir_dossier(tr("Dossier Artbox"), depart, _definir_artbox)
+
+
+func _definir_artbox(chemin: String) -> void:
+	var erreur: String = Config.definir_dossier_artbox(chemin)
+	if erreur.is_empty():
+		Scraper.importer_artbox()
+	_reconstruire("artbox_importer")
+	if not erreur.is_empty():
+		_message.text = erreur
+
+
+func _importer_jaquettes() -> void:
+	if not Scraper.importer_artbox():
+		_etat_jaquettes.text = _resume_jaquettes() + " " + tr("Rien de nouveau à importer.")
+		return
+	_etat_jaquettes.text = _resume_jaquettes()
+
+
+func _sur_import_progression(fait: int, total: int) -> void:
+	if _etat_jaquettes != null and is_instance_valid(_etat_jaquettes):
+		_etat_jaquettes.text = tr("Import des jaquettes : %d sur %d") % [fait, total]
+
+
+func _sur_import_termine(trouvees: int, total: int) -> void:
+	# Pas de reconstruction : le focus de la manette reste où il est.
+	_bouton_importer.disabled = Config.dossier_artbox.is_empty()
+	_etat_jaquettes.text = _resume_jaquettes() + " " + tr("(%d nouvelles sur %d cherchées)") % [trouvees, total]
 
 
 # --- Émulateur de chaque console ---

@@ -357,3 +357,32 @@ func compter_consoles(dossier: String) -> int:
 		if not Plateformes.id_pour_dossier(nom).is_empty():
 			n += 1
 	return n
+
+
+# --- Médias ---
+
+## Associe des médias aux jeux, par lot : {id: {type: chemin relatif aux données}}.
+## Chaque console touchée n'est enregistrée qu'une fois.
+func definir_medias(lot: Dictionary) -> void:
+	var touchees: Dictionary = {}
+	for id: String in lot:
+		var fiche: Dictionary = jeu(id)
+		if fiche.is_empty():
+			continue
+		if not fiche["medias"] is Dictionary:
+			fiche["medias"] = {}
+		fiche["medias"].merge(lot[id], true)
+		touchees[console_de(id)] = true
+	for console: String in touchees:
+		_enregistrer_console(console)
+	if not touchees.is_empty():
+		bibliotheque_changee.emit()
+
+
+## Nombre de jeux qui ont un média de ce type.
+func compter_medias(type: String) -> int:
+	var n: int = 0
+	for fiche: Dictionary in _par_id.values():
+		if fiche["medias"] is Dictionary and not String(fiche["medias"].get(type, "")).is_empty():
+			n += 1
+	return n

@@ -41,7 +41,7 @@ func _ready() -> void:
 	corps.add_theme_constant_override("separation", roundi(44 * e))
 	colonne.add_child(corps)
 
-	var jaquette: PanelContainer = Affichage.jaquette_repli(_fiche["titre"], _console,
+	var jaquette: PanelContainer = Affichage.jaquette(_fiche, _console,
 		Vector2(LARGEUR_JAQUETTE, HAUTEUR_JAQUETTE) * e, e)
 	jaquette.size_flags_vertical = Control.SIZE_SHRINK_BEGIN
 	corps.add_child(jaquette)

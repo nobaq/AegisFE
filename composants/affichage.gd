@@ -45,7 +45,7 @@ static func joueurs(valeur: String) -> String:
 	return _t("%s joueurs") % valeur
 
 
-## Jaquette de repli tant que les médias ne sont pas récupérés (étape V4) :
+## Jaquette de repli tant qu'aucune image n'est disponible :
 ## un aplat aux couleurs de la console, avec le titre et le nom de la console.
 static func jaquette_repli(titre: String, console: String, taille: Vector2, e: float) -> PanelContainer:
 	var couleur: Color = Plateformes.couleur(console)
@@ -82,6 +82,35 @@ static func jaquette_repli(titre: String, console: String, taille: Vector2, e: f
 	colonne.add_child(plateforme)
 
 	ignorer_souris(cadre)
+	return cadre
+
+
+## Jaquette d'un jeu : l'aplat de repli s'affiche aussitôt, puis l'image le
+## remplace dès qu'elle est décodée (en arrière-plan).
+static func jaquette(fiche: Dictionary, console: String, taille: Vector2, e: float) -> PanelContainer:
+	var cadre: PanelContainer = jaquette_repli(fiche["titre"], console, taille, e)
+	var medias: Variant = fiche.get("medias", {})
+	var relatif: String = String(medias.get("jaquette", "")) if medias is Dictionary else ""
+	if relatif.is_empty():
+		return cadre
+	Scraper.texture(relatif, func(tex: Texture2D) -> void:
+		# La carte a pu être détruite entre-temps (filtre changé, page quittée).
+		if tex == null or not is_instance_valid(cadre):
+			return
+		for enfant: Node in cadre.get_children():
+			(enfant as Control).hide()
+		var fond := StyleBoxFlat.new()
+		fond.bg_color = Plateformes.couleur(console).darkened(0.78)
+		fond.set_corner_radius_all(roundi(10 * e))
+		fond.anti_aliasing = true
+		cadre.add_theme_stylebox_override("panel", fond)
+		var image := TextureRect.new()
+		image.texture = tex
+		image.expand_mode = TextureRect.EXPAND_IGNORE_SIZE
+		image.stretch_mode = TextureRect.STRETCH_KEEP_ASPECT_CENTERED
+		image.mouse_filter = Control.MOUSE_FILTER_IGNORE
+		cadre.add_child(image)
+	)
 	return cadre
 
 

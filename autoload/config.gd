@@ -29,6 +29,8 @@ var dossier_donnees: String = ""
 var dossiers_emulateurs: PackedStringArray = []
 ## Dossier des BIOS ({bios}).
 var dossier_bios: String = ""
+## Dossier de jaquettes locales (Artbox : <console>/covers/<nom du jeu>.<ext>).
+var dossier_artbox: String = ""
 ## Exécutables trouvés ou choisis : "console/profil" -> chemin complet.
 var executables: Dictionary = {}
 ## Émulateur choisi pour chaque console : id -> profil (sinon le défaut du profil JSON).
@@ -140,6 +142,17 @@ func definir_dossier_bios(chemin: String) -> String:
 		return tr("Dossier introuvable : %s") % chemin
 	dossier_bios = propre
 	Journal.info("Dossier des BIOS : %s" % propre)
+	enregistrer()
+	return ""
+
+
+## Dossier Artbox des jaquettes locales. Renvoie une erreur ou "".
+func definir_dossier_artbox(chemin: String) -> String:
+	var propre: String = Fichiers.normaliser_chemin(chemin)
+	if not propre.is_empty() and not DirAccess.dir_exists_absolute(propre):
+		return tr("Dossier introuvable : %s") % chemin
+	dossier_artbox = propre
+	Journal.info("Dossier des jaquettes : %s" % propre)
 	enregistrer()
 	return ""
 
@@ -317,6 +330,7 @@ func enregistrer() -> void:
 		"dossiers_roms": Array(dossiers_roms),
 		"dossiers_emulateurs": Array(dossiers_emulateurs),
 		"dossier_bios": dossier_bios,
+		"dossier_artbox": dossier_artbox,
 		"executables": executables,
 		"emulateurs_consoles": emulateurs_consoles,
 		"consoles_perso": consoles_perso,
@@ -378,6 +392,7 @@ func _charger() -> void:
 	if not ancien.is_empty() and not ancien in dossiers_emulateurs:
 		dossiers_emulateurs.append(ancien)
 	dossier_bios = String(d.get("dossier_bios", ""))
+	dossier_artbox = String(d.get("dossier_artbox", ""))
 	if d.get("executables") is Dictionary:
 		executables = d["executables"]
 	if d.get("emulateurs_consoles") is Dictionary:
