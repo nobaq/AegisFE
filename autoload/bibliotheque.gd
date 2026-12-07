@@ -82,6 +82,40 @@ func recents(limite: int = 20) -> Array[Dictionary]:
 	return liste.slice(0, limite)
 
 
+## Jeux d'un statut donné (jamais, en-cours, termine), par ordre alphabétique.
+func par_statut(statut: String) -> Array[Dictionary]:
+	var liste: Array[Dictionary] = []
+	for fiche: Dictionary in _par_id.values():
+		if fiche["statut"] == statut:
+			liste.append(fiche)
+	liste.sort_custom(trier_par_titre)
+	return liste
+
+
+func compter_statut(statut: String) -> int:
+	var n: int = 0
+	for fiche: Dictionary in _par_id.values():
+		if fiche["statut"] == statut:
+			n += 1
+	return n
+
+
+func compter_favoris() -> int:
+	var n: int = 0
+	for fiche: Dictionary in _par_id.values():
+		if fiche["favori"]:
+			n += 1
+	return n
+
+
+## Temps de jeu cumulé de toute la bibliothèque, en secondes.
+func temps_total() -> int:
+	var total: int = 0
+	for fiche: Dictionary in _par_id.values():
+		total += int(fiche["temps_jeu_s"])
+	return total
+
+
 ## Tous les mots doivent apparaître (titre, fichier, console), sans tenir
 ## compte des accents ni de la casse. Les titres qui commencent par le premier
 ## mot passent devant.
@@ -130,6 +164,38 @@ func basculer_favori(id: String) -> bool:
 	return fiche["favori"]
 
 
+## Choisit l'émulateur d'un jeu ("" = celui de la console par défaut).
+func definir_coeur(id: String, profil: String) -> void:
+	var fiche: Dictionary = jeu(id)
+	if fiche.is_empty():
+		return
+	fiche["coeur"] = null if profil.is_empty() else profil
+	_enregistrer_console(console_de(id))
+	jeu_modifie.emit(id)
+
+
+## Fin d'une partie : cumule la durée, date la session, passe « jamais » à « en cours ».
+func enregistrer_session(id: String, duree_s: int) -> void:
+	var fiche: Dictionary = jeu(id)
+	if fiche.is_empty():
+		return
+	fiche["temps_jeu_s"] = int(fiche["temps_jeu_s"]) + maxi(duree_s, 0)
+	fiche["derniere_session"] = Time.get_datetime_string_from_system()
+	if fiche["statut"] == "jamais":
+		fiche["statut"] = "en-cours"
+	_enregistrer_console(console_de(id))
+	jeu_modifie.emit(id)
+
+
+func definir_statut(id: String, statut: String) -> void:
+	var fiche: Dictionary = jeu(id)
+	if fiche.is_empty() or not statut in ["jamais", "en-cours", "termine"]:
+		return
+	fiche["statut"] = statut
+	_enregistrer_console(console_de(id))
+	jeu_modifie.emit(id)
+
+
 # --- Chargement et scan ---
 
 ## Charge les fiches enregistrées du dossier de données.
@@ -152,7 +218,7 @@ func charger() -> void:
 
 ## Bibliothèque de démonstration (tests et captures).
 func charger_exemple() -> void:
-	var donnees: Variant = Fichiers.lire_json(ProjectSettings.globalize_path(CHEMIN_EXEMPLE))
+	var donnees: Variant = Fichiers.lire_json(CHEMIN_EXEMPLE)
 	if not donnees is Dictionary:
 		Journal.erreur("Données d'exemple illisibles : %s" % CHEMIN_EXEMPLE)
 		return

@@ -41,8 +41,18 @@ func couleur_famille(famille: String) -> Color:
 	return _couleurs.get(famille, COULEUR_DEFAUT)
 
 
+## Couleur propre à la console si le catalogue en donne une, sinon celle de sa famille.
 func couleur(id: String) -> Color:
-	return couleur_famille(obtenir(id).get("famille", "Autres"))
+	var p: Dictionary = obtenir(id)
+	if p.has("couleur"):
+		return Color(String(p["couleur"]))
+	return couleur_famille(p.get("famille", "Autres"))
+
+
+## Sigle affiché en grand sur les cartes (SNES, PS, MD…).
+func sigle(id: String) -> String:
+	var p: Dictionary = obtenir(id)
+	return p.get("sigle", String(p.get("court", id)).to_upper())
 
 
 func _charger() -> void:

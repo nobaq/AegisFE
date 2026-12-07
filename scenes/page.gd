@@ -7,6 +7,8 @@ signal navigation_demandee(page: String, parametres: Dictionary)
 
 const CARTE_JEU: PackedScene = preload("res://composants/carte_jeu.tscn")
 const CARTE_CONSOLE: PackedScene = preload("res://composants/carte_console.tscn")
+## Largeur maximale du contenu, avant mise à l'échelle.
+const LARGEUR_MAX: float = 1500.0
 
 ## Renseigné par le cadre avant l'ajout à l'arbre.
 var parametres: Dictionary = {}
@@ -127,14 +129,88 @@ func creer_colonne() -> VBoxContainer:
 	var m: int = roundi(44 * p.echelle * p.marges)
 	marge.add_theme_constant_override("margin_left", m)
 	marge.add_theme_constant_override("margin_right", m)
-	marge.add_theme_constant_override("margin_top", roundi(36 * p.echelle * p.marges))
+	marge.add_theme_constant_override("margin_top", roundi(24 * p.echelle * p.marges))
 	marge.add_theme_constant_override("margin_bottom", roundi(36 * p.echelle * p.marges))
 	defilement.add_child(marge)
+	# Sur grand écran, le contenu reste une colonne centrée de largeur lisible.
+	defilement.resized.connect(func() -> void:
+		var libre: float = defilement.size.x - LARGEUR_MAX * p.echelle
+		var cote: int = maxi(m, roundi(libre / 2.0))
+		marge.add_theme_constant_override("margin_left", cote)
+		marge.add_theme_constant_override("margin_right", cote)
+	)
 
 	var colonne := VBoxContainer.new()
-	colonne.add_theme_constant_override("separation", roundi(28 * p.echelle))
+	colonne.add_theme_constant_override("separation", roundi(26 * p.echelle))
 	marge.add_child(colonne)
 	return colonne
+
+
+## Rangée de cartes de statistiques : [icone, surtitre, chiffre, légende].
+func statistiques(colonne: VBoxContainer, cartes: Array) -> void:
+	var e: float = echelle()
+	var p: Palette = Config.palette()
+	var grille_stats := GridContainer.new()
+	grille_stats.columns = 4 if Config.format_effectif() == "bureau" else 2
+	grille_stats.add_theme_constant_override("h_separation", roundi(16 * e))
+	grille_stats.add_theme_constant_override("v_separation", roundi(16 * e))
+	colonne.add_child(grille_stats)
+	for donnees: Array in cartes:
+		var carte := PanelContainer.new()
+		carte.theme_type_variation = "CarteStat"
+		carte.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+		grille_stats.add_child(carte)
+		var ligne := HBoxContainer.new()
+		ligne.add_theme_constant_override("separation", roundi(16 * e))
+		carte.add_child(ligne)
+
+		var pastille := PanelContainer.new()
+		pastille.theme_type_variation = "PastilleIcone"
+		pastille.size_flags_vertical = Control.SIZE_SHRINK_CENTER
+		var icone := TextureRect.new()
+		icone.texture = load("res://icones/%s.svg" % donnees[0])
+		icone.expand_mode = TextureRect.EXPAND_IGNORE_SIZE
+		icone.stretch_mode = TextureRect.STRETCH_KEEP_ASPECT_CENTERED
+		icone.custom_minimum_size = Vector2(22, 22) * e
+		icone.modulate = p.accent
+		pastille.add_child(icone)
+		ligne.add_child(pastille)
+
+		var textes := VBoxContainer.new()
+		textes.add_theme_constant_override("separation", 0)
+		ligne.add_child(textes)
+		var surtitre := Label.new()
+		surtitre.theme_type_variation = "Surtitre"
+		surtitre.text = String(donnees[1]).to_upper()
+		surtitre.auto_translate_mode = Node.AUTO_TRANSLATE_MODE_DISABLED
+		textes.add_child(surtitre)
+		var valeur := HBoxContainer.new()
+		valeur.add_theme_constant_override("separation", roundi(8 * e))
+		textes.add_child(valeur)
+		var chiffre := Label.new()
+		chiffre.theme_type_variation = "Chiffre"
+		chiffre.text = donnees[2]
+		chiffre.auto_translate_mode = Node.AUTO_TRANSLATE_MODE_DISABLED
+		valeur.add_child(chiffre)
+		var legende := Label.new()
+		legende.theme_type_variation = "TexteSecondaire"
+		legende.text = donnees[3]
+		legende.auto_translate_mode = Node.AUTO_TRANSLATE_MODE_DISABLED
+		legende.size_flags_vertical = Control.SIZE_SHRINK_END
+		legende.add_theme_constant_override("line_spacing", 0)
+		valeur.add_child(legende)
+
+
+## Les quatre chiffres de la collection, communs à l'accueil et aux consoles.
+func statistiques_collection(colonne: VBoxContainer) -> void:
+	var heures: int = floori(Bibliotheque.temps_total() / 3600.0)
+	statistiques(colonne, [
+		["jeux", tr("Jeux au total"), str(Bibliotheque.nombre_total()),
+			Affichage.nombre(Bibliotheque.consoles().size(), "sur %d console", "sur %d consoles")],
+		["recents", tr("Temps de jeu"), tr("%d h") % heures, tr("au total")],
+		["decouvrir", tr("À découvrir"), str(Bibliotheque.compter_statut("jamais")), tr("jamais lancés")],
+		["termine", tr("Terminés"), str(Bibliotheque.compter_statut("termine")), tr("belles victoires")],
+	])
 
 
 func entete(colonne: VBoxContainer, titre: String, sous_titre: String = "") -> void:
@@ -164,7 +240,7 @@ func etagere(colonne: VBoxContainer, titre: String, cartes: Array[Control]) -> v
 	libelle.theme_type_variation = "SousTitre"
 	libelle.text = titre
 	libelle.auto_translate_mode = Node.AUTO_TRANSLATE_MODE_DISABLED
-	libelle.add_theme_font_size_override("font_size", roundi(26 * e))
+	libelle.add_theme_font_size_override("font_size", roundi(22 * e))
 	colonne.add_child(libelle)
 
 	var defilement := ScrollContainer.new()

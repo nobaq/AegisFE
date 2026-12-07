@@ -174,6 +174,8 @@ Anneau de focus
 #FFCF8A
 Le Mode Canapé agrandit aussi toute la typographie d'environ 20 % et élargit les marges.
 Couleurs par famille : Nintendo #E8625A, PlayStation #6B97F2, SEGA #3DBDAE, Arcade #BC8CEB.
+Chaque console peut aussi avoir sa propre couleur et un sigle (SNES, PS, MD…) dans data/plateformes.json ; la couleur de famille sert de repli.
+Disposition (maquette V3) : barre latérale en sections Espace / Ma collection / Plateformes avec compteurs, barre haute (devise, champ Rechercher, bouton Thème), cartes de statistiques, cartes de consoles à bandeau en dégradé.
 Scraping ScreenScraper
 Identification : empreintes + nom + taille + id de console via jeuInfos. Repli sur jeuRecherche avec choix manuel. Sinon, titre tiré du nom de fichier nettoyé.
 Langue : résumé et genre en fr, sinon en. Régions des titres et médias : fr, eu, wor, us, jp, dans cet ordre.

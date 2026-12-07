@@ -43,8 +43,11 @@ func _ready() -> void:
 				_titre = tr("Favoris")
 				_source = Bibliotheque.favoris()
 			"recents":
-				_titre = tr("Récents")
+				_titre = tr("Récemment joués")
 				_source = Bibliotheque.recents(200)
+			"a_terminer":
+				_titre = tr("À terminer")
+				_source = Bibliotheque.par_statut("en-cours")
 		sous_titre = Affichage.nombre(_source.size(), "%d jeu", "%d jeux")
 
 	entete(colonne, _titre, sous_titre)
