@@ -32,6 +32,59 @@ func demander(page: String, params: Dictionary = {}) -> void:
 	navigation_demandee.emit(page, params)
 
 
+## Appelé sur B / Échap avant la navigation du cadre. Vrai si la page l'a traité.
+func gerer_retour() -> bool:
+	return false
+
+
+## Bouton standard, repérable par sa clé pour rendre le focus après reconstruction.
+func bouton(texte: String, cle: String, icone: String, action: Callable) -> Button:
+	var b := Button.new()
+	b.text = texte
+	b.auto_translate_mode = Node.AUTO_TRANSLATE_MODE_DISABLED
+	if not icone.is_empty():
+		b.icon = load("res://icones/%s.svg" % icone)
+	b.focus_mode = Control.FOCUS_ALL
+	b.set_meta("cle", cle)
+	b.pressed.connect(action)
+	Affichage.focus_au_survol(b)
+	return b
+
+
+## Sélecteur de dossier du système (souris et clavier) ; « rappel » reçoit le chemin choisi.
+func choisir_dossier(titre: String, depart: String, rappel: Callable) -> void:
+	var dialogue := FileDialog.new()
+	dialogue.file_mode = FileDialog.FILE_MODE_OPEN_DIR
+	dialogue.access = FileDialog.ACCESS_FILESYSTEM
+	dialogue.use_native_dialog = true
+	dialogue.title = titre
+	if not depart.is_empty() and DirAccess.dir_exists_absolute(depart):
+		dialogue.current_dir = depart
+	dialogue.dir_selected.connect(func(dossier: String) -> void:
+		dialogue.queue_free()
+		rappel.call(dossier)
+	)
+	dialogue.canceled.connect(dialogue.queue_free)
+	add_child(dialogue)
+	dialogue.popup_centered_ratio(0.7)
+
+
+## Retire tous les enfants d'un conteneur, immédiatement.
+func vider(conteneur: Node) -> void:
+	for enfant: Node in conteneur.get_children():
+		conteneur.remove_child(enfant)
+		enfant.queue_free()
+
+
+## Rend le focus à l'élément de clé donnée, sinon au premier élément focalisable.
+func focaliser(cle: String) -> void:
+	var cible: Control = controle_pour_cle(cle)
+	if cible == null:
+		cible = controle_initial()
+	if cible != null:
+		cible.grab_focus()
+
+
 static func premier_focusable(noeud: Node) -> Control:
 	for enfant: Node in noeud.get_children():
 		if enfant is Control:

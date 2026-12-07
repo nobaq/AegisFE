@@ -1,4 +1,4 @@
-extends Control
+﻿extends Control
 ## Cadre de l'appli : barre latérale, zone des pages, aide des touches.
 # Gère la pile de navigation, les trois formats d'affichage, et garantit
 # que le focus n'est jamais perdu (indispensable à la manette).
@@ -9,7 +9,11 @@ const SCENES: Dictionary = {
 	"liste_jeux": preload("res://scenes/liste_jeux.tscn"),
 	"fiche_jeu": preload("res://scenes/fiche_jeu.tscn"),
 	"parametres": preload("res://scenes/parametres.tscn"),
+	"recherche": preload("res://scenes/recherche.tscn"),
+	"assistant": preload("res://scenes/assistant.tscn"),
 }
+# Pages qui affichent la bibliothèque : rechargées quand elle change (fin de scan).
+const PAGES_BIBLIOTHEQUE: Array[String] = ["accueil", "consoles", "liste_jeux", "recherche"]
 const SCENE_BARRE: PackedScene = preload("res://composants/barre_laterale.tscn")
 const SCENE_AIDE: PackedScene = preload("res://composants/aide_manette.tscn")
 const TAILLE_FENETRE: Vector2i = Vector2i(1280, 720)
@@ -30,6 +34,8 @@ var _zone: Control
 var _barre: BarreLaterale
 var _aide: AideManette
 var _tiroir: Control
+# Assistant de premier lancement : pas de barre latérale, pas d'échappatoire.
+var _mode_assistant: bool = false
 
 
 func _ready() -> void:
@@ -37,8 +43,12 @@ func _ready() -> void:
 	Config.theme_change.connect(_sur_apparence)
 	Config.format_change.connect(_sur_apparence)
 	get_viewport().gui_focus_changed.connect(_sur_focus)
+	Bibliotheque.bibliotheque_changee.connect(_sur_bibliotheque)
 	_appliquer_apparence()
-	_ouvrir({"page": "accueil", "parametres": {}}, "")
+	if Config.est_configure():
+		_ouvrir({"page": "accueil", "parametres": {}}, "")
+	else:
+		_lancer_assistant()
 	Journal.info("Interface prête (format %s)" % _format)
 
 
@@ -61,14 +71,21 @@ func _input(event: InputEvent) -> void:
 	if _tiroir.visible:
 		_garder_dans_tiroir(event, focus)
 		return
-	if _format == "tactile":
+	if event.is_action_pressed("recherche") and not _mode_assistant:
+		get_viewport().set_input_as_handled()
+		if _actuelle.get("page", "") != "recherche":
+			_depuis_barre("rechercher")
+		return
+	if _format == "tactile" or _mode_assistant:
 		return
 
 	# Passage barre latérale <-> page : on revient là où on était.
 	if event.is_action_pressed("ui_right", true) and _barre.is_ancestor_of(focus):
 		get_viewport().set_input_as_handled()
 		_entrer_dans_page()
-	elif event.is_action_pressed("ui_left", true) and _page != null and _page.is_ancestor_of(focus):
+	# Dans un champ de saisie, la flèche gauche déplace le curseur, sauf en début de texte.
+	elif event.is_action_pressed("ui_left", true) and _page != null and _page.is_ancestor_of(focus) \
+			and not (focus is LineEdit and (focus as LineEdit).caret_column > 0):
 		var voisin: Control = focus.find_valid_focus_neighbor(SIDE_LEFT)
 		if voisin == null or not _page.is_ancestor_of(voisin):
 			get_viewport().set_input_as_handled()
@@ -81,6 +98,10 @@ func _unhandled_input(event: InputEvent) -> void:
 	get_viewport().set_input_as_handled()
 	if _tiroir.visible:
 		_fermer_tiroir()
+		return
+	if _page != null and _page.gerer_retour():
+		return
+	if _mode_assistant:
 		return
 	if _retour():
 		return
@@ -178,7 +199,8 @@ func _appliquer_apparence() -> void:
 	_aide.rafraichir()
 	_aide.visible = not tactile
 
-	_barre_haute.visible = tactile
+	_barre_haute.visible = tactile and not _mode_assistant
+	_barre.visible = not _mode_assistant
 	var m: int = roundi(12 * p.echelle)
 	for cote: String in ["left", "top", "right", "bottom"]:
 		_barre_haute.add_theme_constant_override("margin_" + cote, m)
@@ -209,6 +231,8 @@ func _depuis_barre(entree: String) -> void:
 	_historique.clear()
 	_fermer_tiroir(false)
 	match entree:
+		"rechercher":
+			_ouvrir({"page": "recherche", "parametres": {}}, "")
 		"favoris", "recents":
 			_ouvrir({"page": "liste_jeux", "parametres": {"collection": entree}}, "")
 		_:
@@ -219,6 +243,14 @@ func _sur_navigation(page: String, params: Dictionary) -> void:
 	if page == "retour":
 		if not _retour():
 			_focus_navigation()
+		return
+	if page == "assistant":
+		_lancer_assistant()
+		return
+	if page == "assistant_termine":
+		_mode_assistant = false
+		_appliquer_apparence()
+		_depuis_barre("accueil")
 		return
 	# On mémorise l'élément focalisé pour le retrouver au retour.
 	_actuelle["cle_focus"] = _cle_de(get_viewport().gui_get_focus_owner())
@@ -261,6 +293,10 @@ func _entree_barre(entree: Dictionary) -> String:
 			return params.get("collection", "consoles")
 		"fiche_jeu":
 			return _barre.active
+		"recherche":
+			return "rechercher"
+		"assistant":
+			return "parametres"
 		_:
 			return entree["page"]
 
@@ -301,6 +337,11 @@ func _retablir_focus() -> void:
 
 
 func _focus_navigation() -> void:
+	if _mode_assistant:
+		var initial: Control = _page.controle_initial() if _page != null else null
+		if initial != null:
+			initial.grab_focus()
+		return
 	if _format == "tactile":
 		_bouton_menu.grab_focus()
 	else:
@@ -331,6 +372,23 @@ func _cle_de(c: Control) -> String:
 			return String(noeud.get_meta("cle"))
 		noeud = noeud.get_parent()
 	return ""
+
+
+func _lancer_assistant() -> void:
+	_mode_assistant = true
+	_historique.clear()
+	_fermer_tiroir(false)
+	_appliquer_apparence()
+	_ouvrir({"page": "assistant", "parametres": {}}, "")
+
+
+# Fin de scan : les pages qui montrent des jeux se redessinent, focus conservé.
+func _sur_bibliotheque() -> void:
+	if _mode_assistant or _actuelle.is_empty() or not _actuelle["page"] in PAGES_BIBLIOTHEQUE:
+		return
+	var focus: Control = get_viewport().gui_get_focus_owner()
+	var dans_page: bool = focus != null and _page != null and _page.is_ancestor_of(focus)
+	_ouvrir(_actuelle, _cle_de(focus), dans_page)
 
 
 # --- Tiroir (format tactile) ---
