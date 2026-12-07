@@ -88,12 +88,13 @@ func _parcours(format: String) -> void:
 		await _aller_vers_entree("Mega Drive")
 		await _appuyer("ui_accept")
 		await _appuyer("ui_cancel")
-	# Paramètres : descente jusqu'aux thèmes, sans appuyer sur les boutons de
+	# Paramètres : descente jusqu'aux thèmes, à travers les dossiers et l'émulateur de
+	# chaque console, sans appuyer sur les boutons de
 	# dossiers (ils ouvriraient le sélecteur de fichiers du système), puis
 	# changement de thème à la manette.
 	await _aller_vers_entree("Paramètres")
 	await _appuyer("ui_accept")
-	for i: int in 8:
+	for i: int in 60:
 		if _cle_focus().begins_with("theme_"):
 			break
 		await _appuyer("ui_down")

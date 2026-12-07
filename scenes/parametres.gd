@@ -22,6 +22,7 @@ func _construire() -> void:
 	entete(_colonne, tr("Paramètres"))
 	_bibliotheque()
 	_emulateurs()
+	_emulateurs_consoles()
 
 	_section(tr("Thème"), tr("Couleurs et taille du texte. Le Mode Canapé agrandit tout pour jouer de loin."),
 		[["musee", tr("Sombre Musée")], ["oled", tr("OLED Noir Pur")], ["canape", tr("Mode Canapé")]],
@@ -174,6 +175,86 @@ func _definir_bios(chemin: String) -> void:
 	var erreur: String = Config.definir_dossier_bios(chemin)
 	_reconstruire("outils_bios")
 	_message.text = erreur if not erreur.is_empty() else tr("Dossier enregistré.")
+
+
+# --- Émulateur de chaque console ---
+
+func _emulateurs_consoles() -> void:
+	var consoles: Array[String] = Bibliotheque.consoles()
+	if consoles.is_empty():
+		return
+	var bloc: VBoxContainer = _bloc(tr("Émulateur de chaque console"),
+		tr("Choisissez l'émulateur utilisé par défaut ; chaque jeu peut encore en changer depuis sa fiche."))
+	var e: float = echelle()
+	for console: String in consoles:
+		var cadre := PanelContainer.new()
+		cadre.theme_type_variation = "Encadre"
+		bloc.add_child(cadre)
+		var contenu := VBoxContainer.new()
+		contenu.add_theme_constant_override("separation", roundi(10 * e))
+		cadre.add_child(contenu)
+
+		var nom: Label = _texte(Plateformes.nom(console), "Gras")
+		nom.add_theme_color_override("font_color", Plateformes.couleur(console).lightened(0.25))
+		contenu.add_child(nom)
+
+		var profils: PackedStringArray = Lanceur.profils(console)
+		if profils.is_empty():
+			contenu.add_child(_texte(tr("Aucun émulateur prévu pour cette console."), "TexteSecondaire"))
+			continue
+		var actuel: String = Lanceur.profil_par_defaut(console)
+		var puces := HFlowContainer.new()
+		puces.add_theme_constant_override("h_separation", roundi(10 * e))
+		puces.add_theme_constant_override("v_separation", roundi(10 * e))
+		contenu.add_child(puces)
+		var groupe := ButtonGroup.new()
+		for profil: String in profils:
+			var b := Button.new()
+			b.theme_type_variation = "Puce"
+			b.text = Lanceur.nom_profil(console, profil)
+			b.auto_translate_mode = Node.AUTO_TRANSLATE_MODE_DISABLED
+			b.toggle_mode = true
+			b.button_group = groupe
+			b.button_pressed = profil == actuel
+			b.focus_mode = Control.FOCUS_ALL
+			b.set_meta("cle", "emu_%s_%s" % [console, profil])
+			b.pressed.connect(_choisir_emulateur.bind(console, profil))
+			Affichage.focus_au_survol(b)
+			puces.add_child(b)
+
+		# Où se trouve l'émulateur choisi ; bouton d'abord, pour rester dans l'axe à la manette.
+		var ligne := HBoxContainer.new()
+		ligne.add_theme_constant_override("separation", roundi(14 * e))
+		contenu.add_child(ligne)
+		ligne.add_child(bouton(tr("Choisir l'exécutable…"), "exe_" + console, "dossier", _choisir_exe.bind(console, actuel)))
+		var exe: String = Lanceur.trouver_executable(console, actuel)
+		var etat: Label
+		if exe.is_empty():
+			etat = _texte(tr("Introuvable : ajoutez son dossier ci-dessus ou choisissez l'exécutable."), "TexteAccent")
+		else:
+			etat = _texte(exe, "TexteSecondaire")
+		etat.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+		etat.size_flags_vertical = Control.SIZE_SHRINK_CENTER
+		ligne.add_child(etat)
+
+
+func _choisir_emulateur(console: String, profil: String) -> void:
+	Config.definir_emulateur_console(console, profil)
+	_reconstruire("emu_%s_%s" % [console, profil])
+
+
+func _choisir_exe(console: String, profil: String) -> void:
+	var actuel: String = Lanceur.trouver_executable(console, profil)
+	var depart: String = actuel.get_base_dir() if not actuel.is_empty() \
+		else (Config.dossiers_emulateurs[0] if not Config.dossiers_emulateurs.is_empty() else "")
+	var filtres: PackedStringArray = ["*.exe ; " + tr("Programmes")] if Lanceur.systeme() == "windows" else []
+	choisir_fichier(tr("Exécutable de %s") % Lanceur.nom_profil(console, profil), depart, filtres, _definir_exe.bind(console, profil))
+
+
+func _definir_exe(chemin: String, console: String, profil: String) -> void:
+	Config.definir_executable(console, profil, chemin)
+	_reconstruire("exe_" + console)
+	_message.text = tr("Exécutable enregistré pour %s.") % Lanceur.nom_profil(console, profil)
 
 
 # --- Thème, format, à propos ---

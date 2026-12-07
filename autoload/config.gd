@@ -31,6 +31,8 @@ var dossiers_emulateurs: PackedStringArray = []
 var dossier_bios: String = ""
 ## Exécutables trouvés ou choisis : "console/profil" -> chemin complet.
 var executables: Dictionary = {}
+## Émulateur choisi pour chaque console : id -> profil (sinon le défaut du profil JSON).
+var emulateurs_consoles: Dictionary = {}
 ## Apparence propre à chaque console : id -> {"couleur": "#rrggbb", "image": chemin relatif aux données}.
 var consoles_perso: Dictionary = {}
 var portable: bool = false
@@ -168,6 +170,20 @@ func retirer_dossier_emulateurs(chemin: String) -> void:
 		enregistrer()
 
 
+## Émulateur choisi pour une console dans les Paramètres, ou "".
+func emulateur_console(console: String) -> String:
+	return String(emulateurs_consoles.get(console, ""))
+
+
+func definir_emulateur_console(console: String, profil: String) -> void:
+	if profil.is_empty():
+		emulateurs_consoles.erase(console)
+	else:
+		emulateurs_consoles[console] = profil
+	Journal.info("Émulateur de %s : %s" % [console, profil if not profil.is_empty() else "par défaut"])
+	enregistrer()
+
+
 ## Exécutable mémorisé pour un profil d'émulateur, ou "".
 func executable(console: String, profil: String) -> String:
 	return String(executables.get("%s/%s" % [console, profil], ""))
@@ -302,6 +318,7 @@ func enregistrer() -> void:
 		"dossiers_emulateurs": Array(dossiers_emulateurs),
 		"dossier_bios": dossier_bios,
 		"executables": executables,
+		"emulateurs_consoles": emulateurs_consoles,
 		"consoles_perso": consoles_perso,
 	}
 	if not Fichiers.ecrire_json(chemin_donnees("config.json"), donnees):
@@ -363,6 +380,8 @@ func _charger() -> void:
 	dossier_bios = String(d.get("dossier_bios", ""))
 	if d.get("executables") is Dictionary:
 		executables = d["executables"]
+	if d.get("emulateurs_consoles") is Dictionary:
+		emulateurs_consoles = d["emulateurs_consoles"]
 	if d.get("consoles_perso") is Dictionary:
 		consoles_perso = d["consoles_perso"]
 	Journal.info("Réglages chargés depuis %s" % dossier_donnees)

@@ -66,6 +66,10 @@ func nom_profil(console: String, profil: String) -> String:
 
 func profil_par_defaut(console: String) -> String:
 	var c: Dictionary = _consoles.get(console, {})
+	# Le choix fait dans les Paramètres prime sur le défaut du fichier de profils.
+	var choisi: String = Config.emulateur_console(console)
+	if c.get("profils", {}).has(choisi):
+		return choisi
 	var defaut: String = c.get("defaut", "")
 	if c.get("profils", {}).has(defaut):
 		return defaut
