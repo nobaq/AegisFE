@@ -1,0 +1,12 @@
+# Cache de l'éditeur Godot
+.godot/
+
+# Secrets : jamais dans le dépôt
+secrets.cfg
+export_credentials.cfg
+*.keystore
+*.jks
+
+# Exports (ils vont dans H:\Studio\Exports)
+/build/
+/android/build/
