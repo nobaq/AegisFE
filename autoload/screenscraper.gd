@@ -1,0 +1,195 @@
+class_name ScreenScraper
+extends RefCounted
+## Construction des adresses de l'API ScreenScraper et lecture de ses réponses.
+# Aucune dépendance au réseau ni à l'arbre de scènes : testable avec des
+# réponses factices (tests/test_screenscraper.tscn).
+
+const API: String = "https://api.screenscraper.fr/api2/"
+const LOGICIEL: String = "AegisFE"
+## Ordre de préférence des langues (résumé, genre) et des régions (titres, médias).
+const LANGUES: Array[String] = ["fr", "en"]
+const REGIONS: Array[String] = ["fr", "eu", "wor", "us", "jp", "ss"]
+## Médias demandés : type ScreenScraper -> clé dans la fiche et dossier de rangement.
+const MEDIAS: Array[Dictionary] = [
+	{"type": "box-2D", "cle": "jaquette", "dossier": "jaquettes"},
+	{"type": "ss", "cle": "capture", "dossier": "captures"},
+	{"type": "wheel", "cle": "logo", "dossier": "logos"},
+	{"type": "fanart", "cle": "fanart", "dossier": "fanarts"},
+	{"type": "video-normalized", "cle": "video", "dossier": "videos", "video": true},
+]
+
+
+## Adresse d'un service de l'API (« jeuInfos.php »…) avec les identifiants.
+static func adresse(service: String, secrets: Dictionary, identifiant: String, mot_de_passe: String, parametres: Dictionary) -> String:
+	var tout: Dictionary = {
+		"devid": secrets.get("devid", ""),
+		"devpassword": secrets.get("devpassword", ""),
+		"softname": LOGICIEL,
+		"output": "json",
+		"ssid": identifiant,
+		"sspassword": mot_de_passe,
+	}
+	tout.merge(parametres, true)
+	var morceaux: PackedStringArray = []
+	for cle: String in tout:
+		morceaux.append("%s=%s" % [cle, String(str(tout[cle])).uri_encode()])
+	return API + service + "?" + "&".join(morceaux)
+
+
+## Lit le JSON renvoyé par l'API ; {} s'il est illisible.
+static func lire(corps: PackedByteArray) -> Dictionary:
+	var json := JSON.new()
+	if json.parse(corps.get_string_from_utf8()) != OK or not json.data is Dictionary:
+		return {}
+	return json.data
+
+
+## Quotas du compte : {"faites", "max", "threads"} (0 si inconnu).
+static func quotas(reponse: Dictionary) -> Dictionary:
+	var utilisateur: Variant = reponse.get("response", {}).get("ssuser", {})
+	if not utilisateur is Dictionary:
+		return {"faites": 0, "max": 0, "threads": 1}
+	return {
+		"faites": int(utilisateur.get("requeststoday", 0)),
+		"max": int(utilisateur.get("maxrequestsperday", 0)),
+		"threads": maxi(1, int(utilisateur.get("maxthreads", 1))),
+	}
+
+
+## Fiche ScreenScraper d'un jeu -> {"infos": {...pour la fiche...}, "medias": [{cle, dossier, url, format}]}.
+static func analyser_jeu(jeu: Dictionary, avec_videos: bool) -> Dictionary:
+	var infos: Dictionary = {
+		"screenscraper_id": int(jeu.get("id", 0)) if str(jeu.get("id", "")).is_valid_int() else null,
+		"titre": texte_region(jeu.get("noms", [])),
+		"resume": texte_langue(jeu.get("synopsis", [])),
+		"genre": _genre(jeu.get("genres", [])),
+		"joueurs": _texte(jeu.get("joueurs", {})),
+		"annee": _annee(jeu.get("dates", [])),
+	}
+	var studio: String = _texte(jeu.get("developpeur", {}))
+	infos["studio"] = studio if not studio.is_empty() else _texte(jeu.get("editeur", {}))
+	var medias: Array[Dictionary] = []
+	var liste: Variant = jeu.get("medias", [])
+	for voulu: Dictionary in MEDIAS:
+		if voulu.get("video", false) and not avec_videos:
+			continue
+		var choisi: Dictionary = _meilleur_media(liste, voulu["type"])
+		if not choisi.is_empty():
+			medias.append({
+				"cle": voulu["cle"],
+				"dossier": voulu["dossier"],
+				"url": String(choisi.get("url", "")),
+				"format": String(choisi.get("format", "png")).to_lower(),
+			})
+	return {"infos": infos, "medias": medias}
+
+
+## Résultats de jeuRecherche -> [{gameid, titre, annee}], sans les entrées vides.
+static func analyser_recherche(reponse: Dictionary) -> Array[Dictionary]:
+	var resultats: Array[Dictionary] = []
+	var jeux: Variant = reponse.get("response", {}).get("jeux", [])
+	if not jeux is Array:
+		return resultats
+	for jeu: Variant in jeux:
+		if not jeu is Dictionary or not str(jeu.get("id", "")).is_valid_int():
+			continue
+		resultats.append({
+			"gameid": int(jeu["id"]),
+			"titre": texte_region(jeu.get("noms", [])),
+			"annee": _annee(jeu.get("dates", [])),
+		})
+	return resultats
+
+
+## Message clair pour un code de réponse HTTP de l'API.
+static func message_erreur(code: int) -> String:
+	match code:
+		400:
+			return _t("ScreenScraper n'a pas compris la demande.")
+		401:
+			return _t("L'API ScreenScraper est fermée aux non-membres en ce moment (serveurs chargés). Réessayez plus tard.")
+		403:
+			return _t("Identifiants refusés par ScreenScraper : vérifiez secrets.cfg et votre compte dans les Paramètres.")
+		404:
+			return _t("Jeu introuvable sur ScreenScraper.")
+		423:
+			return _t("L'API ScreenScraper est fermée pour le moment. Réessayez plus tard.")
+		426:
+			return _t("Cette version d'AegisFE est refusée par ScreenScraper.")
+		429:
+			return _t("Trop de demandes simultanées : AegisFE ralentit.")
+		430:
+			return _t("Quota quotidien ScreenScraper atteint. La suite reprendra demain.")
+		431:
+			return _t("Trop de jeux non reconnus aujourd'hui : ScreenScraper bloque jusqu'à demain.")
+	return _t("Erreur ScreenScraper (code %d).") % code
+
+
+## Le texte dans la meilleure région : fr, eu, wor, us, jp…, sinon le premier.
+static func texte_region(liste: Variant) -> String:
+	return _choisir(liste, "region", REGIONS)
+
+
+## Le texte dans la meilleure langue : fr, sinon en, sinon le premier.
+static func texte_langue(liste: Variant) -> String:
+	return _choisir(liste, "langue", LANGUES)
+
+
+static func _choisir(liste: Variant, champ: String, ordre: Array[String]) -> String:
+	if not liste is Array or (liste as Array).is_empty():
+		return ""
+	for voulu: String in ordre:
+		for entree: Variant in liste:
+			if entree is Dictionary and String(entree.get(champ, "")) == voulu:
+				return String(entree.get("text", "")).strip_edges()
+	var premier: Variant = liste[0]
+	return String(premier.get("text", "")).strip_edges() if premier is Dictionary else ""
+
+
+static func _texte(valeur: Variant) -> String:
+	return String(valeur.get("text", "")).strip_edges() if valeur is Dictionary else ""
+
+
+# Le genre principal s'il est indiqué, sinon le premier.
+static func _genre(genres: Variant) -> String:
+	if not genres is Array or (genres as Array).is_empty():
+		return ""
+	var choisi: Variant = genres[0]
+	for g: Variant in genres:
+		if g is Dictionary and str(g.get("principale", "")) == "1":
+			choisi = g
+			break
+	return texte_langue(choisi.get("noms", [])) if choisi is Dictionary else ""
+
+
+# Année de sortie la plus ancienne (« 1994-04-18 » ou « 1994 »).
+static func _annee(dates: Variant) -> Variant:
+	var annee: int = 0
+	if dates is Array:
+		for d: Variant in dates:
+			var texte: String = _texte(d)
+			if texte.length() >= 4 and texte.left(4).is_valid_int():
+				var a: int = texte.left(4).to_int()
+				if a > 1950 and (annee == 0 or a < annee):
+					annee = a
+	return annee if annee > 0 else null
+
+
+static func _meilleur_media(liste: Variant, type: String) -> Dictionary:
+	if not liste is Array:
+		return {}
+	var candidats: Array[Dictionary] = []
+	for m: Variant in liste:
+		if m is Dictionary and String(m.get("type", "")) == type and not String(m.get("url", "")).is_empty():
+			candidats.append(m)
+	if candidats.is_empty():
+		return {}
+	for region: String in REGIONS:
+		for m: Dictionary in candidats:
+			if String(m.get("region", "")) == region:
+				return m
+	return candidats[0]
+
+
+static func _t(texte: String) -> String:
+	return String(TranslationServer.translate(texte))

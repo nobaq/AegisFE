@@ -448,5 +448,43 @@ func definir_resume(id: String, texte: String) -> void:
 	if fiche.is_empty():
 		return
 	fiche["resume"] = texte.strip_edges()
+	# Une description écrite à la main n'est plus remplacée par ScreenScraper.
+	fiche["resume_modifie"] = true
 	_enregistrer_console(console_de(id))
 	jeu_modifie.emit(id)
+
+
+## Informations reçues de ScreenScraper (titre, année, studio…) et médias
+## téléchargés. Enregistré un peu plus tard, en une fois ; « annoncer » redessine
+## les pages tout de suite (jeu isolé) plutôt qu'à la fin d'une série.
+func definir_infos(id: String, infos: Dictionary, medias: Dictionary, annoncer: bool) -> void:
+	var fiche: Dictionary = jeu(id)
+	if fiche.is_empty():
+		return
+	for cle: String in infos:
+		if cle == "resume" and bool(fiche.get("resume_modifie", false)):
+			continue
+		var valeur: Variant = infos[cle]
+		# Une info absente sur ScreenScraper ne doit pas effacer celle qu'on avait.
+		if valeur == null or (valeur is String and String(valeur).is_empty()):
+			continue
+		fiche[cle] = valeur
+	if not fiche["medias"] is Dictionary:
+		fiche["medias"] = {}
+	fiche["medias"].merge(medias, true)
+	var console: String = console_de(id)
+	_cles_recherche[id] = _cle_recherche(console, fiche)
+	_ratios_console.erase(console)
+	if _consoles_a_enregistrer.is_empty():
+		_enregistrer_en_attente.call_deferred()
+	_consoles_a_enregistrer[console] = true
+	jeu_modifie.emit(id)
+	if annoncer:
+		annoncer_changement()
+
+
+## Retri des listes et pages redessinées après une série de modifications.
+func annoncer_changement() -> void:
+	for console: String in _jeux_par_console:
+		(_jeux_par_console[console] as Array[Dictionary]).sort_custom(trier_par_titre)
+	bibliotheque_changee.emit()

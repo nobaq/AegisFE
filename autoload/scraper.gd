@@ -27,6 +27,7 @@ var _taches_images: Dictionary = {}
 func _ready() -> void:
 	# Nouveaux jeux trouvés : on leur cherche une jaquette dans la foulée.
 	Bibliotheque.scan_termine.connect(func(_j: int, _c: int) -> void: importer_artbox())
+	_ss_installer()
 
 
 # --- Import de l'Artbox ---
@@ -467,3 +468,435 @@ func _indexer_annexes(dossier: String) -> Dictionary:
 			var ib: int = ordre.find(b[0])
 			return ia < ib if ia != ib else String(a[1]) < String(b[1]))
 	return {"groupes": groupes, "souple": souple}
+
+
+# --- ScreenScraper ---
+# Une seule file, un jeu à la fois : toujours sous la limite « maxthreads » du
+# compte. La file est enregistrée à chaque jeu et reprise au démarrage ; elle
+# s'arrête net au quota du jour. Un média déjà en cache n'est jamais retéléchargé.
+
+signal ss_progression(fait: int, total: int, titre: String)
+signal ss_termine(message: String)
+## Un jeu vient d'être traité (« erreur » vide s'il a été reconnu).
+signal ss_jeu_traite(id: String, erreur: String)
+signal ss_recherche_terminee(id: String, resultats: Array, erreur: String)
+
+const FICHIER_FILE_SS: String = "screenscraper_file.json"
+## Au-delà, pas d'empreinte (trop longue à calculer) : nom et taille suffisent.
+const TAILLE_MAX_EMPREINTE: int = 128 * 1024 * 1024
+const PAUSE_TROP_DE_DEMANDES: float = 5.0
+## Pendant une série, les pages sont redessinées tous les N jeux seulement.
+const ANNONCE_TOUS_LES: int = 50
+
+var _ss_file: Array[String] = []
+var _ss_choix: Dictionary = {}
+var _ss_isoles: Dictionary = {}
+var _ss_actif: bool = false
+var _ss_total: int = 0
+var _ss_fait: int = 0
+var _ss_reconnus: int = 0
+var _ss_courant: Dictionary = {}
+var _ss_quotas: Dictionary = {}
+var _ss_http: HTTPRequest
+var _ss_http_media: HTTPRequest
+var _ss_http_recherche: HTTPRequest
+var _ss_tache: int = -1
+var _ss_tache_finale: int = -1
+
+
+func _ss_installer() -> void:
+	_ss_http = _nouvelle_requete(60.0, _sur_reponse_ss)
+	_ss_http_media = _nouvelle_requete(600.0, _sur_media_ss)
+	_ss_http_recherche = _nouvelle_requete(60.0, _sur_recherche_ss)
+	# Laisse l'interface démarrer avant de reprendre une file inachevée.
+	get_tree().create_timer(3.0).timeout.connect(_ss_reprendre)
+
+
+func _nouvelle_requete(delai: float, rappel: Callable) -> HTTPRequest:
+	var requete := HTTPRequest.new()
+	requete.timeout = delai
+	requete.use_threads = true
+	requete.request_completed.connect(rappel)
+	add_child(requete)
+	return requete
+
+
+## "" si ScreenScraper est utilisable, sinon ce qu'il manque.
+func ss_pret() -> String:
+	if Config.mode_demo or Config.dossier_donnees.is_empty():
+		return tr("Choisissez d'abord un dossier de données.")
+	if String(Config.secrets_screenscraper()["devid"]).is_empty():
+		return tr("Identifiants développeur manquants : copiez secrets.cfg.exemple sous le nom secrets.cfg, à côté de l'appli, et remplissez-le.")
+	if Config.ss_identifiant.is_empty() or Config.ss_mot_de_passe.is_empty():
+		return tr("Saisissez votre compte ScreenScraper dans les Paramètres.")
+	return ""
+
+
+func ss_en_cours() -> bool:
+	return _ss_actif
+
+
+func ss_restants() -> int:
+	return _ss_file.size()
+
+
+## Quotas connus du compte : {"faites", "max", "threads"} ({} avant la première réponse).
+func ss_quotas() -> Dictionary:
+	return _ss_quotas
+
+
+## Met en file tous les jeux pas encore reconnus (d'une console, ou de toutes).
+## Renvoie une erreur ou "".
+func ss_lancer_collection(console: String = "") -> String:
+	var erreur: String = ss_pret()
+	if not erreur.is_empty():
+		return erreur
+	var ajoutes: int = 0
+	for c: String in Bibliotheque.consoles():
+		if not console.is_empty() and c != console:
+			continue
+		if Plateformes.obtenir(c).get("id_screenscraper") == null:
+			continue
+		for fiche: Dictionary in Bibliotheque.jeux(c):
+			if fiche.get("screenscraper_id") != null or bool(fiche.get("ss_introuvable", false)):
+				continue
+			if not fiche["id"] in _ss_file:
+				_ss_file.append(fiche["id"])
+				ajoutes += 1
+	if ajoutes == 0 and _ss_file.is_empty():
+		return tr("Tous les jeux ont déjà été cherchés sur ScreenScraper.")
+	_ss_demarrer()
+	return ""
+
+
+## Cherche un seul jeu tout de suite ; « gameid » (choix manuel) force la fiche ScreenScraper.
+func ss_identifier(id: String, gameid: int = 0) -> String:
+	var erreur: String = ss_pret()
+	if not erreur.is_empty():
+		return erreur
+	_ss_file.erase(id)
+	_ss_file.push_front(id)
+	_ss_isoles[id] = true
+	if gameid > 0:
+		_ss_choix[id] = gameid
+	_ss_demarrer()
+	return ""
+
+
+## Arrête la file et l'oublie (un arrêt dû au quota, lui, la garde pour plus tard).
+func ss_arreter() -> void:
+	if not _ss_actif:
+		return
+	_ss_http.cancel_request()
+	_ss_http_media.cancel_request()
+	_ss_file.clear()
+	_ss_courant = {}
+	_ss_finir(tr("Arrêté : %d jeux reconnus sur %d.") % [_ss_reconnus, _ss_fait])
+
+
+## Recherche par titre pour le choix manuel ; réponse par ss_recherche_terminee.
+func ss_rechercher(id: String, texte: String) -> String:
+	var erreur: String = ss_pret()
+	if not erreur.is_empty():
+		return erreur
+	var systeme: Variant = Plateformes.obtenir(Bibliotheque.console_de(id)).get("id_screenscraper")
+	var parametres: Dictionary = {"recherche": texte.strip_edges()}
+	if systeme != null:
+		parametres["systemeid"] = int(systeme)
+	_ss_http_recherche.cancel_request()
+	_ss_http_recherche.set_meta("id", id)
+	if _ss_http_recherche.request(_ss_adresse("jeuRecherche.php", parametres)) != OK:
+		return tr("Connexion à ScreenScraper impossible.")
+	return ""
+
+
+func _ss_adresse(service: String, parametres: Dictionary) -> String:
+	return ScreenScraper.adresse(service, Config.secrets_screenscraper(), Config.ss_identifiant, Config.ss_mot_de_passe, parametres)
+
+
+func _ss_reprendre() -> void:
+	var donnees: Variant = Fichiers.lire_json(Config.chemin_donnees(FICHIER_FILE_SS)) if not Config.dossier_donnees.is_empty() else null
+	if not donnees is Dictionary or not ss_pret().is_empty():
+		return
+	for id: Variant in donnees.get("file", []):
+		if not Bibliotheque.jeu(String(id)).is_empty() and not String(id) in _ss_file:
+			_ss_file.append(String(id))
+	if not _ss_file.is_empty():
+		Journal.info("ScreenScraper : reprise de la file (%d jeux)" % _ss_file.size())
+		_ss_demarrer()
+
+
+func _ss_demarrer() -> void:
+	_ss_sauver_file()
+	if _ss_actif:
+		_ss_total = _ss_fait + _ss_file.size() + (0 if _ss_courant.is_empty() else 1)
+		return
+	_ss_actif = true
+	_ss_fait = 0
+	_ss_reconnus = 0
+	_ss_total = _ss_file.size()
+	Journal.info("ScreenScraper : %d jeux à chercher" % _ss_total)
+	_ss_suivant()
+
+
+func _ss_sauver_file() -> void:
+	if Config.mode_demo or Config.dossier_donnees.is_empty():
+		return
+	var chemin: String = Config.chemin_donnees(FICHIER_FILE_SS)
+	if _ss_file.is_empty():
+		if FileAccess.file_exists(chemin):
+			DirAccess.remove_absolute(chemin)
+		return
+	Fichiers.ecrire_json(chemin, {"file": _ss_file})
+
+
+func _ss_suivant() -> void:
+	if not _ss_actif:
+		return
+	if _ss_file.is_empty():
+		_ss_finir(tr("Terminé : %d jeux reconnus sur %d.") % [_ss_reconnus, _ss_fait])
+		return
+	var id: String = _ss_file.pop_front()
+	_ss_sauver_file()
+	var fiche: Dictionary = Bibliotheque.jeu(id)
+	if fiche.is_empty():
+		_ss_suivant.call_deferred()
+		return
+	_ss_courant = {"id": id, "console": Bibliotheque.console_de(id), "base": _base_media(fiche), "infos": {}, "medias": {}, "a_telecharger": []}
+	ss_progression.emit(_ss_fait, _ss_total, String(fiche["titre"]))
+	# Empreinte calculée hors du fil principal : une ROM peut peser des gigaoctets.
+	_ss_tache = WorkerThreadPool.add_task(_ss_empreinte.bind(id, _chemin_rom(fiche)), false, "Empreinte ScreenScraper")
+
+
+# Fichier à identifier : le premier disque pour une liste .m3u.
+func _chemin_rom(fiche: Dictionary) -> String:
+	var chemin: String = fiche.get("chemin", "")
+	var fichier: String = fiche["fichier"]
+	var disques: Array = fiche.get("disques", [])
+	if fichier.get_extension().to_lower() == "m3u" and not disques.is_empty() and chemin.ends_with(fichier):
+		return chemin.left(chemin.length() - fichier.length()).path_join(String(disques[0]))
+	return chemin
+
+
+func _ss_empreinte(id: String, chemin: String) -> void:
+	var taille: int = 0
+	var md5: String = ""
+	var f := FileAccess.open(chemin, FileAccess.READ) if FileAccess.file_exists(chemin) else null
+	if f != null:
+		taille = f.get_length()
+		if taille <= TAILLE_MAX_EMPREINTE:
+			var ctx := HashingContext.new()
+			ctx.start(HashingContext.HASH_MD5)
+			while f.get_position() < taille:
+				ctx.update(f.get_buffer(1024 * 1024))
+			md5 = ctx.finish().hex_encode()
+		f.close()
+	_ss_demander.call_deferred(id, chemin.get_file(), taille, md5)
+
+
+func _ss_demander(id: String, nom: String, taille: int, md5: String) -> void:
+	WorkerThreadPool.wait_for_task_completion(_ss_tache)
+	if not _ss_actif or _ss_courant.get("id", "") != id:
+		return
+	var systeme: Variant = Plateformes.obtenir(_ss_courant["console"]).get("id_screenscraper")
+	if systeme == null:
+		_ss_jeu_fini(tr("Console inconnue de ScreenScraper."))
+		return
+	var parametres: Dictionary = {"systemeid": int(systeme)}
+	if _ss_choix.has(id):
+		parametres["gameid"] = _ss_choix[id]
+	else:
+		parametres["romtype"] = "rom"
+		parametres["romnom"] = nom
+		if taille > 0:
+			parametres["romtaille"] = taille
+		if not md5.is_empty():
+			parametres["md5"] = md5
+	if _ss_http.request(_ss_adresse("jeuInfos.php", parametres)) != OK:
+		_ss_interrompre(tr("Connexion à ScreenScraper impossible."))
+
+
+func _sur_reponse_ss(resultat: int, code: int, _entetes: PackedStringArray, corps: PackedByteArray) -> void:
+	if not _ss_actif or _ss_courant.is_empty():
+		return
+	var id: String = _ss_courant["id"]
+	if resultat != HTTPRequest.RESULT_SUCCESS:
+		_ss_interrompre(tr("Connexion à ScreenScraper impossible : vérifiez la connexion Internet."))
+		return
+	match code:
+		200:
+			var reponse: Dictionary = ScreenScraper.lire(corps)
+			var q: Dictionary = ScreenScraper.quotas(reponse)
+			if q["max"] > 0:
+				_ss_quotas = q
+			var jeu: Variant = reponse.get("response", {}).get("jeu", null)
+			if not jeu is Dictionary or (jeu as Dictionary).is_empty():
+				_ss_introuvable()
+				return
+			_ss_preparer(ScreenScraper.analyser_jeu(jeu, Config.ss_videos))
+		404:
+			_ss_introuvable()
+		429:
+			# Trop de demandes à la fois : on patiente puis on reprend le même jeu.
+			_ss_file.push_front(id)
+			_ss_courant = {}
+			get_tree().create_timer(PAUSE_TROP_DE_DEMANDES).timeout.connect(_ss_suivant)
+		401, 403, 423, 426, 430, 431:
+			_ss_interrompre(ScreenScraper.message_erreur(code))
+		_:
+			Journal.erreur("ScreenScraper : code %d pour %s" % [code, id])
+			_ss_jeu_fini(ScreenScraper.message_erreur(code))
+
+
+func _ss_introuvable() -> void:
+	_ss_courant["infos"] = {"ss_introuvable": true}
+	_ss_jeu_fini(ScreenScraper.message_erreur(404))
+
+
+# Infos reçues : on prépare les médias manquants (ceux déjà en cache sont gardés).
+func _ss_preparer(analyse: Dictionary) -> void:
+	var infos: Dictionary = analyse["infos"]
+	infos["ss_introuvable"] = false
+	_ss_courant["infos"] = infos
+	var fiche: Dictionary = Bibliotheque.jeu(_ss_courant["id"])
+	var actuels: Dictionary = fiche["medias"] if fiche["medias"] is Dictionary else {}
+	for m: Dictionary in analyse["medias"]:
+		var cle: String = m["cle"]
+		var existant: String = String(actuels.get(cle, ""))
+		if not existant.is_empty() and FileAccess.file_exists(Config.chemin_donnees(existant)):
+			continue
+		var dossier: String = "medias/%s/%s/" % [_ss_courant["console"], m["dossier"]]
+		if cle == "jaquette":
+			# Réduite en WebP comme celles de l'Artbox ; l'original n'est qu'un passage.
+			m["relatif"] = dossier + _ss_courant["base"] + ".webp"
+			m["telecharge"] = dossier + _ss_courant["base"] + ".source." + m["format"]
+		else:
+			m["relatif"] = dossier + _ss_courant["base"] + "." + m["format"]
+			m["telecharge"] = m["relatif"]
+		if cle != "jaquette" and FileAccess.file_exists(Config.chemin_donnees(m["relatif"])):
+			_ss_courant["medias"][cle] = m["relatif"]
+			continue
+		_ss_courant["a_telecharger"].append(m)
+	_ss_telecharger_suivant()
+
+
+func _ss_telecharger_suivant() -> void:
+	if not _ss_actif or _ss_courant.is_empty():
+		return
+	var restants: Array = _ss_courant["a_telecharger"]
+	if restants.is_empty():
+		_ss_finaliser()
+		return
+	var m: Dictionary = restants[0]
+	var cible: String = Config.chemin_donnees(m["telecharge"])
+	DirAccess.make_dir_recursive_absolute(cible.get_base_dir())
+	_ss_http_media.download_file = cible + ".part"
+	if _ss_http_media.request(m["url"]) != OK:
+		restants.pop_front()
+		_ss_telecharger_suivant.call_deferred()
+
+
+func _sur_media_ss(resultat: int, code: int, _entetes: PackedStringArray, _corps: PackedByteArray) -> void:
+	if not _ss_actif or _ss_courant.is_empty() or (_ss_courant["a_telecharger"] as Array).is_empty():
+		return
+	var m: Dictionary = (_ss_courant["a_telecharger"] as Array).pop_front()
+	var cible: String = Config.chemin_donnees(m["telecharge"])
+	var partiel: String = cible + ".part"
+	# Un média absent est parfois renvoyé comme un court texte (« NOMEDIA ») : écarté.
+	var taille: int = 0
+	if FileAccess.file_exists(partiel):
+		var f := FileAccess.open(partiel, FileAccess.READ)
+		if f != null:
+			taille = f.get_length()
+			f.close()
+	var valide: bool = resultat == HTTPRequest.RESULT_SUCCESS and code == 200 and taille > 512
+	if valide:
+		if FileAccess.file_exists(cible):
+			DirAccess.remove_absolute(cible)
+		DirAccess.rename_absolute(partiel, cible)
+		if m["cle"] == "jaquette":
+			_ss_courant["jaquette_source"] = m
+		else:
+			_ss_courant["medias"][m["cle"]] = m["relatif"]
+	else:
+		if FileAccess.file_exists(partiel):
+			DirAccess.remove_absolute(partiel)
+		Journal.erreur("ScreenScraper : média %s non téléchargé (code %d)" % [m["cle"], code])
+	_ss_telecharger_suivant()
+
+
+# Réduction de la jaquette hors du fil principal, puis fin du jeu.
+func _ss_finaliser() -> void:
+	if not _ss_courant.has("jaquette_source"):
+		_ss_jeu_fini("")
+		return
+	var m: Dictionary = _ss_courant["jaquette_source"]
+	var source: String = Config.chemin_donnees(m["telecharge"])
+	var cible: String = Config.chemin_donnees(m["relatif"])
+	var id: String = _ss_courant["id"]
+	_ss_tache_finale = WorkerThreadPool.add_task(func() -> void:
+		var ratio: float = _reduire(source, cible)
+		DirAccess.remove_absolute(source)
+		_ss_jaquette_reduite.call_deferred(id, m["relatif"], ratio)
+	, false, "Jaquette ScreenScraper")
+
+
+func _ss_jaquette_reduite(id: String, relatif: String, ratio: float) -> void:
+	WorkerThreadPool.wait_for_task_completion(_ss_tache_finale)
+	if _ss_courant.get("id", "") != id:
+		return
+	if ratio > 0.0:
+		_oublier_texture(Config.chemin_donnees(relatif))
+		_ss_courant["medias"]["jaquette"] = relatif
+		_ss_courant["medias"]["ratio"] = snappedf(ratio, 0.001)
+	_ss_jeu_fini("")
+
+
+func _ss_jeu_fini(erreur: String) -> void:
+	var id: String = _ss_courant["id"]
+	var isole: bool = _ss_isoles.has(id)
+	_ss_isoles.erase(id)
+	_ss_choix.erase(id)
+	Bibliotheque.definir_infos(id, _ss_courant["infos"], _ss_courant["medias"], isole)
+	_ss_fait += 1
+	if erreur.is_empty():
+		_ss_reconnus += 1
+	_ss_courant = {}
+	ss_jeu_traite.emit(id, erreur)
+	ss_progression.emit(_ss_fait, _ss_total, "")
+	if not isole and _ss_fait % ANNONCE_TOUS_LES == 0:
+		Bibliotheque.annoncer_changement()
+	if _ss_quotas.get("max", 0) > 0 and _ss_quotas["faites"] + 1 >= _ss_quotas["max"]:
+		_ss_interrompre(ScreenScraper.message_erreur(430))
+		return
+	_ss_suivant()
+
+
+# Arrêt sans perdre la file : le jeu en cours y retourne, en tête.
+func _ss_interrompre(message: String) -> void:
+	if not _ss_courant.is_empty():
+		var id: String = _ss_courant["id"]
+		_ss_file.push_front(id)
+		if _ss_isoles.has(id):
+			ss_jeu_traite.emit(id, message)
+		_ss_courant = {}
+	_ss_http_media.cancel_request()
+	_ss_finir(message)
+
+
+func _ss_finir(message: String) -> void:
+	_ss_actif = false
+	_ss_sauver_file()
+	Bibliotheque.annoncer_changement()
+	Journal.info("ScreenScraper : %s" % message)
+	ss_termine.emit(message)
+
+
+func _sur_recherche_ss(resultat: int, code: int, _entetes: PackedStringArray, corps: PackedByteArray) -> void:
+	var id: String = String(_ss_http_recherche.get_meta("id", ""))
+	if resultat != HTTPRequest.RESULT_SUCCESS:
+		ss_recherche_terminee.emit(id, [], tr("Connexion à ScreenScraper impossible : vérifiez la connexion Internet."))
+	elif code != 200:
+		ss_recherche_terminee.emit(id, [], ScreenScraper.message_erreur(code))
+	else:
+		ss_recherche_terminee.emit(id, ScreenScraper.analyser_recherche(ScreenScraper.lire(corps)), "")

@@ -38,6 +38,11 @@ var emulateurs_consoles: Dictionary = {}
 ## Apparence propre à chaque console : id -> {"couleur": "#rrggbb", "image": chemin relatif aux données}.
 var consoles_perso: Dictionary = {}
 var portable: bool = false
+## Compte membre ScreenScraper (saisi dans les Paramètres, jamais dans le dépôt).
+var ss_identifiant: String = ""
+var ss_mot_de_passe: String = ""
+## Télécharger aussi les vidéos (lourdes : désactivé par défaut).
+var ss_videos: bool = false
 ## Bibliothèque d'exemple, rien n'est enregistré (tests, captures).
 var mode_demo: bool = false
 
@@ -319,6 +324,34 @@ func definir_dossier_donnees(chemin: String) -> String:
 	return ""
 
 
+## Compte membre ScreenScraper.
+func definir_compte_screenscraper(identifiant: String, mot_de_passe: String) -> void:
+	ss_identifiant = identifiant.strip_edges()
+	ss_mot_de_passe = mot_de_passe
+	enregistrer()
+
+
+func definir_videos_screenscraper(actif: bool) -> void:
+	ss_videos = actif
+	enregistrer()
+
+
+## Identifiants développeur ScreenScraper, lus dans secrets.cfg (à côté de
+## l'appli, sinon dans le dossier de données) : {"devid", "devpassword"}, vides s'ils manquent.
+func secrets_screenscraper() -> Dictionary:
+	for dossier: String in [dossier_base(), dossier_donnees]:
+		if dossier.is_empty():
+			continue
+		var fichier := ConfigFile.new()
+		if fichier.load(dossier.path_join("secrets.cfg")) != OK:
+			continue
+		var devid: String = String(fichier.get_value("screenscraper", "devid", "")).strip_edges()
+		var devpassword: String = String(fichier.get_value("screenscraper", "devpassword", "")).strip_edges()
+		if not devid.is_empty() and not devpassword.is_empty():
+			return {"devid": devid, "devpassword": devpassword}
+	return {"devid": "", "devpassword": ""}
+
+
 func enregistrer() -> void:
 	if mode_demo or dossier_donnees.is_empty():
 		return
@@ -334,6 +367,7 @@ func enregistrer() -> void:
 		"executables": executables,
 		"emulateurs_consoles": emulateurs_consoles,
 		"consoles_perso": consoles_perso,
+		"screenscraper": {"identifiant": ss_identifiant, "mot_de_passe": ss_mot_de_passe, "videos": ss_videos},
 	}
 	if not Fichiers.ecrire_json(chemin_donnees("config.json"), donnees):
 		Journal.erreur("Impossible d'enregistrer les réglages dans %s" % chemin_donnees())
@@ -399,6 +433,10 @@ func _charger() -> void:
 		emulateurs_consoles = d["emulateurs_consoles"]
 	if d.get("consoles_perso") is Dictionary:
 		consoles_perso = d["consoles_perso"]
+	if d.get("screenscraper") is Dictionary:
+		ss_identifiant = String(d["screenscraper"].get("identifiant", ""))
+		ss_mot_de_passe = String(d["screenscraper"].get("mot_de_passe", ""))
+		ss_videos = bool(d["screenscraper"].get("videos", false))
 	Journal.info("Réglages chargés depuis %s" % dossier_donnees)
 
 
