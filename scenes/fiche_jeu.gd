@@ -5,7 +5,10 @@ extends Page
 ## médias, ScreenScraper, description) sont regroupés dans le menu Options.
 # Paramètres : {"id": identifiant du jeu}.
 
-const HAUTEUR_JAQUETTE: float = 430.0
+const HAUTEUR_JAQUETTE: float = 300.0
+## Hauteur libre en haut de page, où l'illustration se voit sans rien devant.
+const HAUTEUR_VITRINE: float = 230.0
+const LARGEUR_DETAILS: float = 430.0
 const HAUTEUR_VIGNETTE: float = 190.0
 const HAUTEUR_VIDEO: float = 380.0
 const STATUTS: Array[String] = ["jamais", "en-cours", "termine"]
@@ -21,7 +24,14 @@ var _bouton_jouer: Button
 var _bouton_favori: Button
 var _bouton_statut: Button
 var _message: Label
-var _ligne_technique: Label
+var _valeur_emulateur: Label
+var _actions_haut: Control
+## Colonne de droite : description, images, vidéo.
+var _contenu: VBoxContainer
+# Grand fond illustré (fanart, sinon capture, sinon jaquette), fondu dans la page.
+var _fond: Control
+var _image_fond: TextureRect
+var _voile_fond: TextureRect
 var _edition: TextEdit
 var _galerie: Array[Dictionary] = []
 ## Jeux proposés par ScreenScraper pour le choix manuel : [{gameid, titre, annee}].
@@ -85,16 +95,116 @@ func _ready() -> void:
 	Scraper.medias_modifies.connect(_sur_medias)
 	Scraper.ss_jeu_traite.connect(_sur_ss_traite)
 	Scraper.ss_recherche_terminee.connect(_sur_ss_recherche)
+	_creer_fond()
 	_construire()
 	_creer_options()
 	_creer_visionneuse()
+	get_viewport().gui_focus_changed.connect(_sur_focus)
+
+
+# Le défilement ne suit le focus que jusqu'aux boutons : sur eux, on remonte tout
+# en haut pour revoir l'illustration et le titre.
+func _sur_focus(focus: Control) -> void:
+	if is_instance_valid(_actions_haut) and _actions_haut.is_ancestor_of(focus):
+		_remonter.call_deferred()
+
+
+func _remonter() -> void:
+	var defilement: ScrollContainer = _defilement as ScrollContainer
+	if defilement != null and defilement.scroll_vertical > 0:
+		create_tween().tween_property(defilement, "scroll_vertical", 0, 0.18)
+
+
+# --- Grand fond illustré ---
+
+func _creer_fond() -> void:
+	var p: Palette = Config.palette()
+	_fond = Control.new()
+	_fond.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
+	_fond.clip_contents = true
+	_fond.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	add_child(_fond)
+	move_child(_fond, 0)
+	_image_fond = TextureRect.new()
+	_image_fond.expand_mode = TextureRect.EXPAND_IGNORE_SIZE
+	_image_fond.stretch_mode = TextureRect.STRETCH_KEEP_ASPECT_COVERED
+	_image_fond.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	_fond.add_child(_image_fond)
+	# Voile : l'image se fond peu à peu dans la couleur de la page.
+	var degrade := Gradient.new()
+	degrade.offsets = PackedFloat32Array([0.0, 0.4, 0.75, 1.0])
+	degrade.colors = PackedColorArray([Color(p.fond, 0.1), Color(p.fond, 0.45), Color(p.fond, 0.88), Color(p.fond, 1.0)])
+	var texture := GradientTexture2D.new()
+	texture.gradient = degrade
+	texture.fill_from = Vector2(0, 0)
+	texture.fill_to = Vector2(0, 1)
+	texture.width = 4
+	texture.height = 256
+	_voile_fond = TextureRect.new()
+	_voile_fond.texture = texture
+	_voile_fond.expand_mode = TextureRect.EXPAND_IGNORE_SIZE
+	_voile_fond.stretch_mode = TextureRect.STRETCH_SCALE
+	_voile_fond.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	_fond.add_child(_voile_fond)
+	_fond.resized.connect(_placer_fond)
+	# Léger effet de profondeur : l'illustration défile moins vite que la page.
+	(_defilement as ScrollContainer).get_v_scroll_bar().value_changed.connect(func(valeur: float) -> void:
+		_image_fond.position.y = -valeur * 0.35
+		_voile_fond.position.y = -valeur * 0.35)
+
+
+func _placer_fond() -> void:
+	var hauteur: float = maxf(_fond.size.y * 0.92, 640 * echelle())
+	_image_fond.size = Vector2(_fond.size.x, hauteur)
+	_voile_fond.size = Vector2(_fond.size.x, hauteur + 2)
+
+
+# Illustration (fanart), sinon capture d'écran, sinon jaquette (plus discrète).
+func _charger_fond() -> void:
+	var medias: Dictionary = _fiche["medias"]
+	for cle: String in ["fanart", "capture", "jaquette"]:
+		var relatif: String = String(medias.get(cle, ""))
+		if relatif.is_empty() or not FileAccess.file_exists(Config.chemin_donnees(relatif)):
+			continue
+		var opacite: float = 0.35 if cle == "jaquette" else 1.0
+		Scraper.texture(relatif, func(tex: Texture2D) -> void:
+			if is_instance_valid(_image_fond) and tex != null:
+				_image_fond.texture = tex
+				_image_fond.modulate.a = opacite)
+		return
+	# Rien à montrer : un halo à la couleur de la console.
+	var degrade := Gradient.new()
+	degrade.colors = PackedColorArray([Plateformes.couleur(_console).darkened(0.45), Color(Plateformes.couleur(_console), 0.0)])
+	var halo := GradientTexture2D.new()
+	halo.gradient = degrade
+	halo.fill = GradientTexture2D.FILL_RADIAL
+	halo.fill_from = Vector2(0.3, 0.0)
+	halo.fill_to = Vector2(1.0, 1.0)
+	_image_fond.texture = halo
+	_image_fond.modulate.a = 1.0
 
 
 func _construire() -> void:
 	vider(_colonne)
 	_edition = null
 	var e: float = echelle()
+	_charger_fond()
 	_en_tete(e)
+	# Dessous : Détails à gauche, Description, images et vidéo à droite
+	# (l'une sous l'autre sur les écrans étroits).
+	var large: bool = Config.format_effectif() == "bureau"
+	var corps: BoxContainer = HBoxContainer.new() if large else VBoxContainer.new()
+	corps.add_theme_constant_override("separation", roundi((56 if large else 30) * e))
+	_colonne.add_child(corps)
+	var gauche := VBoxContainer.new()
+	gauche.add_theme_constant_override("separation", roundi(14 * e))
+	gauche.custom_minimum_size.x = (LARGEUR_DETAILS * e) if large else 0.0
+	corps.add_child(gauche)
+	_details(gauche, e)
+	_contenu = VBoxContainer.new()
+	_contenu.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	_contenu.add_theme_constant_override("separation", roundi(22 * e))
+	corps.add_child(_contenu)
 	_description(e)
 	_construire_galerie()
 	_lecteur_integre(e)
@@ -127,49 +237,91 @@ func _rangee(e: float) -> HFlowContainer:
 	return rangee
 
 
-# --- En-tête : jaquette, titre, infos, actions ---
+# --- En-tête : sur le grand fond illustré, jaquette, titre et actions ---
 
 func _en_tete(e: float) -> void:
+	# L'illustration du jeu occupe le haut de la page ; le titre se pose dessus, plus bas.
+	var vide := Control.new()
+	vide.custom_minimum_size.y = HAUTEUR_VITRINE * e
+	_colonne.add_child(vide)
+
 	var corps := HBoxContainer.new()
-	corps.add_theme_constant_override("separation", roundi(44 * e))
+	corps.add_theme_constant_override("separation", roundi(36 * e))
 	_colonne.add_child(corps)
 
 	var ratio: float = Bibliotheque.ratio_jaquette(_fiche)
 	_jaquette = Affichage.jaquette(_fiche, _console, Vector2(HAUTEUR_JAQUETTE * ratio, HAUTEUR_JAQUETTE) * e, e, _ajuster_jaquette)
-	_jaquette.size_flags_vertical = Control.SIZE_SHRINK_BEGIN
+	_jaquette.size_flags_vertical = Control.SIZE_SHRINK_END
 	corps.add_child(_jaquette)
 
 	var infos := VBoxContainer.new()
 	infos.size_flags_horizontal = Control.SIZE_EXPAND_FILL
-	infos.add_theme_constant_override("separation", roundi(14 * e))
+	infos.size_flags_vertical = Control.SIZE_SHRINK_END
+	infos.add_theme_constant_override("separation", roundi(12 * e))
 	corps.add_child(infos)
 
 	var nom_console: Label = _texte(Plateformes.nom(_console).to_upper(), "Surtitre")
-	nom_console.add_theme_color_override("font_color", Plateformes.couleur(_console).lightened(0.2))
+	nom_console.add_theme_color_override("font_color", Plateformes.couleur(_console).lightened(0.3))
 	infos.add_child(nom_console)
-	infos.add_child(_texte(_fiche["titre"], "Titre"))
+	var titre: Label = _texte(_fiche["titre"], "Titre")
+	titre.add_theme_font_size_override("font_size", roundi(60 * e))
+	_ombre(titre)
+	infos.add_child(titre)
 
-	var details: PackedStringArray = []
-	for morceau: String in [Affichage.annee(_fiche["annee"]), _fiche["studio"], _fiche["genre"], Affichage.joueurs(_fiche["joueurs"])]:
-		if not morceau.is_empty() and morceau != "—":
-			details.append(morceau)
-	if not details.is_empty():
-		infos.add_child(_texte(" · ".join(details), "TexteSecondaire"))
-
-	infos.add_child(_actions(e))
+	_actions_haut = _actions(e)
+	infos.add_child(_actions_haut)
 	_message = _texte("", "TexteAccent")
 	infos.add_child(_message)
 	_afficher_choix_ss(infos, e)
-
-	statistiques(infos, [
-		["recents", tr("Temps de jeu"), Affichage.duree(_fiche["temps_jeu_s"]), ""],
-		["accueil", tr("Dernière session"), Affichage.date(_fiche["derniere_session"]), ""],
-	])
-	_ligne_technique = _texte("", "TexteSecondaire")
-	_ligne_technique.autowrap_mode = TextServer.AUTOWRAP_ARBITRARY
-	infos.add_child(_ligne_technique)
-	_actualiser_technique()
 	_verifier_emulateur()
+
+
+# Le texte reste lisible quelle que soit l'illustration derrière.
+func _ombre(label: Label) -> void:
+	label.add_theme_color_override("font_shadow_color", Color(0, 0, 0, 0.75))
+	label.add_theme_constant_override("shadow_offset_x", 0)
+	label.add_theme_constant_override("shadow_offset_y", roundi(2 * echelle()))
+	label.add_theme_constant_override("shadow_outline_size", roundi(10 * echelle()))
+
+
+# --- Détails (colonne de gauche) ---
+
+func _details(parent: VBoxContainer, e: float) -> void:
+	titre_section(parent, tr("Détails"))
+	var grille := GridContainer.new()
+	grille.columns = 2
+	grille.add_theme_constant_override("h_separation", roundi(22 * e))
+	grille.add_theme_constant_override("v_separation", roundi(10 * e))
+	parent.add_child(grille)
+	_detail(grille, tr("Temps de jeu"), Affichage.duree(_fiche["temps_jeu_s"]))
+	_detail(grille, tr("Dernière session"), Affichage.date(_fiche["derniere_session"]))
+	_detail(grille, tr("Console"), Plateformes.nom(_console))
+	_detail(grille, tr("Sortie"), Affichage.annee(_fiche["annee"]))
+	_detail(grille, tr("Genre"), String(_fiche["genre"]))
+	_detail(grille, tr("Studio"), String(_fiche["studio"]))
+	_detail(grille, tr("Joueurs"), Affichage.joueurs(_fiche["joueurs"]))
+	_valeur_emulateur = _detail(grille, tr("Émulateur"), _nom_emulateur_court())
+	var fichier: Label = _detail(grille, tr("Fichier"), String(_fiche["fichier"]))
+	fichier.autowrap_mode = TextServer.AUTOWRAP_ARBITRARY
+
+
+## Ajoute une ligne « libellé  valeur » ; une valeur vide s'affiche « — ».
+func _detail(grille: GridContainer, libelle: String, valeur: String) -> Label:
+	var gauche: Label = _texte(libelle, "TexteSecondaire")
+	gauche.autowrap_mode = TextServer.AUTOWRAP_OFF
+	gauche.size_flags_vertical = Control.SIZE_SHRINK_BEGIN
+	grille.add_child(gauche)
+	var droite: Label = _texte(valeur if not valeur.strip_edges().is_empty() else "—", "")
+	droite.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	grille.add_child(droite)
+	return droite
+
+
+func _nom_emulateur_court() -> String:
+	if Lanceur.profils(_console).is_empty():
+		return tr("Aucun émulateur prévu")
+	var nom: String = Lanceur.nom_profil(_console, Lanceur.profil_du_jeu(_fiche))
+	return tr("%s (par défaut)") % nom if _fiche["coeur"] == null else nom
 
 
 # La jaquette garde sa hauteur et prend la largeur de l'image.
@@ -221,12 +373,9 @@ func _actualiser_statut() -> void:
 	_bouton_statut.text = tr("Statut : %s") % Affichage.statut(_fiche["statut"])
 
 
-# Fichier et émulateur, en petit sous les statistiques.
 func _actualiser_technique() -> void:
-	var morceaux: PackedStringArray = [tr("Fichier : %s") % _fiche["fichier"]]
-	if not Lanceur.profils(_console).is_empty():
-		morceaux.append(_nom_emulateur())
-	_ligne_technique.text = "  ·  ".join(morceaux)
+	if is_instance_valid(_valeur_emulateur):
+		_valeur_emulateur.text = _nom_emulateur_court()
 
 
 func _nom_emulateur() -> String:
@@ -252,18 +401,18 @@ func _verifier_emulateur() -> void:
 # --- Description ---
 
 func _description(e: float) -> void:
-	titre_section(_colonne, tr("Description"))
+	titre_section(_contenu, tr("Description"))
 	var resume: String = String(_fiche["resume"])
 	var texte: Label = _texte(resume if not resume.is_empty() else tr("Aucune description pour l'instant. Options › Modifier la description pour en écrire une."),
 		"" if not resume.is_empty() else "TexteSecondaire")
 	texte.custom_minimum_size = Vector2(320, 0) * e
 	texte.set_meta("cle", "description_texte_lu")
-	_colonne.add_child(texte)
+	_contenu.add_child(texte)
 
 
 func _modifier_description() -> void:
 	var e: float = echelle()
-	var texte: Control = _chercher_cle(_colonne, "description_texte_lu")
+	var texte: Control = _chercher_cle(_contenu, "description_texte_lu")
 	if texte == null:
 		return
 	var parent: Node = texte.get_parent()
@@ -525,7 +674,7 @@ func _construire_galerie() -> void:
 	var vignettes: Array[Control] = []
 	for i: int in _galerie.size():
 		vignettes.append(_vignette(i))
-	etagere(_colonne, tr("Images (%d)") % _galerie.size(), vignettes)
+	etagere(_contenu, tr("Images (%d)") % _galerie.size(), vignettes)
 
 
 func _vignette(i: int) -> Control:
@@ -574,21 +723,21 @@ func _lecteur_integre(e: float) -> void:
 	if relatif.is_empty():
 		return
 	var chemin: String = Config.chemin_donnees(relatif)
-	titre_section(_colonne, tr("Vidéo"))
+	titre_section(_contenu, tr("Vidéo"))
 	if not FileAccess.file_exists(chemin):
-		_colonne.add_child(_texte(tr("Vidéo introuvable : %s") % chemin, "TexteSecondaire"))
+		_contenu.add_child(_texte(tr("Vidéo introuvable : %s") % chemin, "TexteSecondaire"))
 		return
 	if chemin.get_extension().to_lower() != "ogv":
-		_colonne.add_child(_texte(tr("Cette vidéo est au format .%s : convertissez-la dans Paramètres › Médias pour la lire ici.") % chemin.get_extension(), "TexteSecondaire"))
+		_contenu.add_child(_texte(tr("Cette vidéo est au format .%s : convertissez-la dans Paramètres › Médias pour la lire ici.") % chemin.get_extension(), "TexteSecondaire"))
 		var ligne := HBoxContainer.new()
-		_colonne.add_child(ligne)
+		_contenu.add_child(ligne)
 		ligne.add_child(bouton(tr("Ouvrir dans le lecteur du système"), "video_externe", "jouer", OS.shell_open.bind(chemin)))
 		return
 
 	var cadre := PanelContainer.new()
 	cadre.theme_type_variation = "Encadre"
 	cadre.size_flags_horizontal = Control.SIZE_SHRINK_BEGIN
-	_colonne.add_child(cadre)
+	_contenu.add_child(cadre)
 	_cadre_video = AspectRatioContainer.new()
 	_cadre_video.ratio = 4.0 / 3.0
 	_cadre_video.custom_minimum_size = Vector2(HAUTEUR_VIDEO * 4.0 / 3.0, HAUTEUR_VIDEO) * e
@@ -603,7 +752,7 @@ func _lecteur_integre(e: float) -> void:
 	_cadre_video.add_child(_video)
 
 	var commandes: HFlowContainer = _rangee(e)
-	_colonne.add_child(commandes)
+	_contenu.add_child(commandes)
 	_bouton_pause = bouton(tr("Pause"), "video_pause", "", _basculer_pause)
 	_bouton_son = bouton(tr("Activer le son"), "video_son", "", _basculer_son)
 	commandes.add_child(_bouton_pause)
