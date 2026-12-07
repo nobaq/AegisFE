@@ -555,13 +555,13 @@ func ss_quotas() -> Dictionary:
 ## Renvoie une erreur ou "".
 ## « refaire » reprend aussi les jeux déjà cherchés (utile après avoir changé
 ## ce qu'on veut récupérer) ; les médias déjà en cache ne sont pas retéléchargés.
-func ss_lancer_collection(console: String = "", refaire: bool = false) -> String:
+func ss_lancer_collection(consoles: PackedStringArray = [], refaire: bool = false) -> String:
 	var erreur: String = ss_pret()
 	if not erreur.is_empty():
 		return erreur
 	var ajoutes: int = 0
 	for c: String in Bibliotheque.consoles():
-		if not console.is_empty() and c != console:
+		if not consoles.is_empty() and not consoles.has(c):
 			continue
 		if Plateformes.obtenir(c).get("id_screenscraper") == null:
 			continue

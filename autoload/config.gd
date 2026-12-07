@@ -47,6 +47,8 @@ const SS_ELEMENTS_DEFAUT: Dictionary = {
 	"jaquette": true, "capture": true, "logo": true, "fanart": true, "video": false,
 }
 var ss_elements: Dictionary = SS_ELEMENTS_DEFAUT.duplicate()
+## Consoles à chercher sur ScreenScraper ; vide = toute la collection.
+var ss_consoles: PackedStringArray = []
 ## Programme ffmpeg qui convertit les vidéos en .ogv, le seul format que Godot lit seul.
 var ffmpeg: String = ""
 ## Bibliothèque d'exemple, rien n'est enregistré (tests, captures).
@@ -346,6 +348,17 @@ func definir_ss_element(cle: String, actif: bool) -> void:
 	enregistrer()
 
 
+## Ajoute ou retire une console du choix ; « » revient à toute la collection.
+func basculer_ss_console(console: String) -> void:
+	if console.is_empty():
+		ss_consoles.clear()
+	elif ss_consoles.has(console):
+		ss_consoles.remove_at(ss_consoles.find(console))
+	else:
+		ss_consoles.append(console)
+	enregistrer()
+
+
 ## Programme ffmpeg. Renvoie une erreur ou "".
 func definir_ffmpeg(chemin: String) -> String:
 	var propre: String = Fichiers.normaliser_chemin(chemin)
@@ -398,7 +411,7 @@ func enregistrer() -> void:
 		"executables": executables,
 		"emulateurs_consoles": emulateurs_consoles,
 		"consoles_perso": consoles_perso,
-		"screenscraper": {"identifiant": ss_identifiant, "mot_de_passe": ss_mot_de_passe, "elements": ss_elements},
+		"screenscraper": {"identifiant": ss_identifiant, "mot_de_passe": ss_mot_de_passe, "elements": ss_elements, "consoles": ss_consoles},
 		"ffmpeg": ffmpeg,
 	}
 	if not Fichiers.ecrire_json(chemin_donnees("config.json"), donnees):
@@ -473,6 +486,8 @@ func _charger() -> void:
 		elif d["screenscraper"].has("videos"):
 			# Anciens réglages : seule l'option vidéo existait.
 			ss_elements["video"] = bool(d["screenscraper"]["videos"])
+		if d["screenscraper"].get("consoles") is Array:
+			ss_consoles = PackedStringArray(d["screenscraper"]["consoles"])
 	ffmpeg = String(d.get("ffmpeg", ""))
 	Journal.info("Réglages chargés depuis %s" % dossier_donnees)
 

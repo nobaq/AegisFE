@@ -14,7 +14,6 @@ var _etat_ss: Label
 var _champ_ss_identifiant: LineEdit
 var _champ_ss_mot_de_passe: LineEdit
 ## Récupération ScreenScraper : console visée ("" = toutes) et jeux déjà cherchés refaits ou non.
-var _ss_console: String = ""
 var _ss_refaire: bool = false
 
 
@@ -436,17 +435,16 @@ func _screenscraper() -> void:
 		(element[0] as HFlowContainer).add_child(_puce(element[2], "ss_el_" + cle, Config.ss_element(cle), _basculer_element_ss.bind(cle)))
 
 	# Quels jeux ?
-	bloc = _bloc(tr("Quels jeux ?"), tr("Toute la collection ou une seule console. Les jeux déjà cherchés sont passés, sauf si vous demandez de les refaire."))
+	bloc = _bloc(tr("Quels jeux ?"), tr("Toute la collection, ou seulement les consoles cochées (plusieurs possibles). Les jeux déjà cherchés sont passés, sauf si vous demandez de les refaire."))
 	var consoles: HFlowContainer = _rangee(bloc, e)
-	var groupe := ButtonGroup.new()
 	var choix: Array = [["", tr("Toutes les consoles")]]
 	for console: String in Bibliotheque.consoles():
 		if Plateformes.obtenir(console).get("id_screenscraper") != null:
-			choix.append([console, Plateformes.nom(console)])
+			var n: int = Bibliotheque.jeux(console).size()
+			choix.append([console, "%s (%d)" % [Plateformes.nom(console), n]])
 	for c: Array in choix:
-		var b: Button = _puce(c[1], "ss_console_" + (c[0] if not c[0].is_empty() else "toutes"), c[0] == _ss_console, _choisir_console_ss.bind(c[0]))
-		b.button_group = groupe
-		consoles.add_child(b)
+		var active: bool = Config.ss_consoles.is_empty() if c[0].is_empty() else Config.ss_consoles.has(c[0])
+		consoles.add_child(_puce(c[1], "ss_console_" + (c[0] if not c[0].is_empty() else "toutes"), active, _choisir_console_ss.bind(c[0])))
 	var actions: HFlowContainer = _rangee(bloc, e)
 	if Scraper.ss_en_cours():
 		actions.add_child(bouton(tr("Arrêter"), "ss_arreter", "fermer", _arreter_ss))
@@ -504,14 +502,16 @@ func _basculer_element_ss(cle: String) -> void:
 
 
 func _choisir_console_ss(console: String) -> void:
-	_ss_console = console
+	Config.basculer_ss_console(console)
+	# Les puces se redessinent : « Toutes » et les consoles s'excluent.
+	_reconstruire("ss_console_" + (console if not console.is_empty() else "toutes"))
 
 
 func _lancer_ss() -> void:
 	# Le compte saisi sans « Enregistrer » est pris en compte quand même.
 	if _champ_ss_identifiant.text.strip_edges() != Config.ss_identifiant or _champ_ss_mot_de_passe.text != Config.ss_mot_de_passe:
 		Config.definir_compte_screenscraper(_champ_ss_identifiant.text, _champ_ss_mot_de_passe.text)
-	var erreur: String = Scraper.ss_lancer_collection(_ss_console, _ss_refaire)
+	var erreur: String = Scraper.ss_lancer_collection(Config.ss_consoles, _ss_refaire)
 	if not erreur.is_empty():
 		_etat_ss.text = erreur
 		return
