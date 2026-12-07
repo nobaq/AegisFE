@@ -7,6 +7,9 @@ const COULEUR_DEFAUT: Color = Color(0.604, 0.627, 0.667)
 var _plateformes: Array[Dictionary] = []
 var _par_id: Dictionary = {}
 var _couleurs: Dictionary = {}
+# Nom de dossier en minuscules -> id de console. Lu par le fil du scan :
+# rempli une fois au démarrage, jamais modifié ensuite.
+var _par_dossier: Dictionary = {}
 
 
 func _ready() -> void:
@@ -23,6 +26,15 @@ func obtenir(id: String) -> Dictionary:
 
 func nom(id: String) -> String:
 	return obtenir(id).get("nom", id)
+
+
+## Console correspondant à un nom de dossier de ROMs (« megadrive », « Switch 2 »…), ou "".
+func id_pour_dossier(nom_dossier: String) -> String:
+	return _par_dossier.get(nom_dossier.to_lower(), "")
+
+
+func extensions(id: String) -> PackedStringArray:
+	return PackedStringArray(obtenir(id).get("extensions", []))
 
 
 func couleur_famille(famille: String) -> Color:
@@ -46,4 +58,6 @@ func _charger() -> void:
 			var p: Dictionary = brut
 			_plateformes.append(p)
 			_par_id[p["id"]] = p
+			for dossier: Variant in p.get("dossiers", [p["id"]]):
+				_par_dossier[String(dossier).to_lower()] = p["id"]
 	Journal.info("%d consoles au catalogue" % _plateformes.size())

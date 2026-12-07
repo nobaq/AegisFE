@@ -1,0 +1,275 @@
+class_name AnalyseRoms
+extends RefCounted
+## Analyse des dossiers de ROMs, en lecture seule : on ne modifie,
+## ne déplace ni ne renomme jamais rien. Utilisée par Bibliotheque
+## depuis un fil secondaire (pas d'accès à l'arbre de scènes).
+
+# Assez pour « console/Jeu/disques », sans descendre dans des arborescences sans fin.
+const PROFONDEUR_MAX: int = 3
+
+# Sous-dossiers qui ne contiennent jamais de jeux : médias d'autres frontends,
+# fichiers d'émulateurs installés à côté des ROMs (MAME, RetroArch…).
+const DOSSIERS_IGNORES: Array = [
+	"media", "images", "videos", "manuals", "snap", "snaps", "screenshots", "covers",
+	"boxart", "wheel", "marquees", "fanart", "titles", "downloaded_media", "thumbnails",
+	"plugins", "hlsl", "bgfx", "artwork", "docs", "language", "hash", "ctrlr", "ini",
+	"samples", "cheats", "cheat", "cfg", "nvram", "saves", "savestates", "states",
+	"shaders", "cores", "bios", "system", "save", "memcards",
+]
+
+# Une image de disque (.cue, .ccd…) possède les pistes de même nom à côté d'elle,
+# même quand elle les référence sous un autre nom.
+const DESCRIPTEURS: Array = ["cue", "ccd", "gdi", "toc"]
+const PISTES: Array = ["bin", "img", "sub", "sbi", "raw", "iso"]
+
+const ACCENTS: Dictionary = {
+	"à": "a", "â": "a", "ä": "a", "á": "a", "ã": "a", "å": "a",
+	"é": "e", "è": "e", "ê": "e", "ë": "e",
+	"î": "i", "ï": "i", "í": "i", "ì": "i",
+	"ô": "o", "ö": "o", "ó": "o", "ò": "o", "õ": "o", "ø": "o",
+	"û": "u", "ü": "u", "ú": "u", "ù": "u",
+	"ç": "c", "ñ": "n", "ÿ": "y", "ō": "o", "ū": "u",
+	"œ": "oe", "æ": "ae", "ß": "ss",
+}
+
+var _re_etiquettes := RegEx.create_from_string("\\s*[\\(\\[][^\\)\\]]*[\\)\\]]")
+var _re_espaces := RegEx.create_from_string("\\s+")
+# « (Disc 1) », « [CD2] », « Disque 1 sur 2 », ou un dossier « CD1 ».
+var _re_disque := RegEx.create_from_string("(?i)(?<![a-z0-9])(?:[\\(\\[]\\s*)?(?:disc|disque|disk|cd)\\s*_?\\d+(?:\\s*(?:of|sur|/)\\s*\\d+)?(?:\\s*[\\)\\]])?(?![a-z0-9])")
+# Étiquettes de version et de format collées au nom (« v1.0 », « NTSC », « NSP »).
+var _re_version := RegEx.create_from_string("(?i)(?<![a-z0-9])(?:v\\d+(?:\\.\\d+)+|ntsc|pal|nsp|xci|nsz|xcz)(?![a-z0-9])")
+var _re_autour_barre := RegEx.create_from_string("\\s*/+\\s*")
+var _re_avant_point := RegEx.create_from_string("\\s+(?=\\.[^./]+$)")
+var _re_article := RegEx.create_from_string("^(.+?), (The|A|An|Le|La|Les|L'|Un|Une|Der|Die|Das|El|Il)((?:\\s+-\\s+|\\s*:\\s*).*)?$")
+var _re_cue := RegEx.create_from_string("(?im)^\\s*FILE\\s+(?:\"([^\"]+)\"|(\\S+))")
+var _re_gdi := RegEx.create_from_string("(?m)^\\s*\\d+\\s+\\d+\\s+\\d+\\s+\\d+\\s+(?:\"([^\"]+)\"|(\\S+))")
+
+
+## Analyse toutes les racines. « anciennes » (id -> fiche) permet de conserver
+## favoris, temps de jeu et titres déjà connus. « progression » reçoit
+## (fait, total, console) ; elle peut être un Callable vide.
+func analyser(racines: PackedStringArray, anciennes: Dictionary, progression: Callable) -> Dictionary:
+	var taches: Array = []
+	var ignores: PackedStringArray = []
+	for racine: String in racines:
+		if not DirAccess.dir_exists_absolute(racine):
+			ignores.append("%s (introuvable)" % racine)
+			continue
+		for nom: String in DirAccess.get_directories_at(racine):
+			var id: String = Plateformes.id_pour_dossier(nom)
+			if id.is_empty():
+				if not nom.begins_with("."):
+					ignores.append(racine.path_join(nom))
+			else:
+				taches.append([id, racine.path_join(nom)])
+
+	var consoles: Dictionary = {}
+	for i: int in taches.size():
+		var id: String = taches[i][0]
+		var dossier: String = taches[i][1]
+		if progression.is_valid():
+			progression.call(i, taches.size(), id)
+		var liste: Array = consoles.get(id, [])
+		for entree: Dictionary in analyser_console(id, dossier):
+			liste.append(_fiche(id, dossier, entree, anciennes))
+		consoles[id] = liste
+	if progression.is_valid():
+		progression.call(taches.size(), taches.size(), "")
+	return {"consoles": consoles, "ignores": ignores}
+
+
+## Jeux d'un dossier de console : [{fichier, disques, titre}], chemins relatifs au dossier.
+func analyser_console(id: String, dossier: String) -> Array[Dictionary]:
+	var extensions: Dictionary = {"m3u": true}
+	for ext: String in Plateformes.extensions(id):
+		extensions[ext.to_lower()] = true
+	var fichiers: Array[String] = []
+	_lister(dossier, "", 0, extensions, fichiers)
+
+	# Fichiers référencés par un .m3u, .cue ou .gdi : ce sont des morceaux
+	# d'un jeu, pas des jeux à part (les .bin d'un .cue, les disques d'un .m3u).
+	var consommes: Dictionary = {}
+	var listes_m3u: Dictionary = {}
+	for f: String in fichiers:
+		var ext: String = f.get_extension().to_lower()
+		var references: Array[String] = []
+		match ext:
+			"m3u":
+				references = _lire_m3u(dossier, f)
+				listes_m3u[f] = references
+			"cue":
+				references = _lire_references(dossier, f, _re_cue)
+			"gdi":
+				references = _lire_references(dossier, f, _re_gdi)
+		for r: String in references:
+			consommes[r.to_lower()] = true
+
+	# Pistes qui portent le nom de leur descripteur (« Jeu.cue » + « Jeu.bin »).
+	var par_nom: Dictionary = {}
+	for f: String in fichiers:
+		var base: String = f.get_basename().to_lower()
+		if not par_nom.has(base):
+			par_nom[base] = []
+		par_nom[base].append(f)
+	for f: String in fichiers:
+		if DESCRIPTEURS.has(f.get_extension().to_lower()):
+			for voisin: String in par_nom[f.get_basename().to_lower()]:
+				if PISTES.has(voisin.get_extension().to_lower()):
+					consommes[voisin.to_lower()] = true
+
+	var entrees: Array[Dictionary] = []
+	for f: String in listes_m3u:
+		if not consommes.has(f.to_lower()):
+			entrees.append({"fichier": f, "disques": listes_m3u[f], "titre": titre_depuis_fichier(f)})
+
+	# Disques sans .m3u : « Jeu (Disc 1) », « Jeu (Disc 2) » deviennent un seul jeu.
+	var groupes: Dictionary = {}
+	var ordre: Array[String] = []
+	for f: String in fichiers:
+		if listes_m3u.has(f) or consommes.has(f.to_lower()):
+			continue
+		var cle: String = _cle_groupe(f)
+		if not groupes.has(cle):
+			groupes[cle] = []
+			ordre.append(cle)
+		groupes[cle].append(f)
+	# Un même jeu présent en plusieurs formats (« Jeu.chd » et « Jeu.cue ») :
+	# on garde le format préféré, dans l'ordre des extensions du catalogue.
+	var priorite: Dictionary = {}
+	var rang: int = 0
+	for ext: String in Plateformes.extensions(id):
+		priorite[ext.to_lower()] = rang
+		rang += 1
+	for cle: String in ordre:
+		var groupe: Array = groupes[cle]
+		var meilleure: String = ""
+		for f: String in groupe:
+			var ext: String = f.get_extension().to_lower()
+			if meilleure.is_empty() or priorite.get(ext, 99) < priorite.get(meilleure, 99):
+				meilleure = ext
+		var disques: Array = groupe.filter(func(f: String) -> bool: return f.get_extension().to_lower() == meilleure)
+		disques.sort_custom(func(a: String, b: String) -> bool: return a.naturalnocasecmp_to(b) < 0)
+		entrees.append({
+			"fichier": disques[0],
+			"disques": disques if disques.size() > 1 else [],
+			"titre": titre_depuis_fichier(disques[0]),
+		})
+	return entrees
+
+
+## Titre lisible tiré du nom de fichier : sans extension, sans étiquettes
+## (Europe), [!]…, avec l'article remis devant (« Legend of Zelda, The »).
+func titre_depuis_fichier(chemin: String) -> String:
+	var nom: String = chemin.get_file().get_basename().replace("_", " ")
+	nom = _re_disque.sub(nom, "", true)
+	nom = _re_etiquettes.sub(nom, "", true)
+	nom = _re_version.sub(nom, "", true)
+	nom = _re_espaces.sub(nom, " ", true).strip_edges()
+	var m: RegExMatch = _re_article.search(nom)
+	if m != null:
+		var article: String = m.get_string(2)
+		var liaison: String = "" if article.ends_with("'") else " "
+		nom = article + liaison + m.get_string(1) + m.get_string(3)
+	nom = nom.replace(" - ", " : ")
+	if nom.is_empty():
+		return chemin.get_file()
+	# « tarzan » -> « Tarzan » ; on ne touche pas aux titres déjà en casse mixte.
+	if nom == nom.to_lower():
+		nom = nom.left(1).to_upper() + nom.substr(1)
+	return nom
+
+
+## Fiche complète avec tous les champs prévus, valeurs par défaut comprises.
+static func fiche_vide(console: String, fichier: String) -> Dictionary:
+	return {
+		"id": "%s/%s" % [console, fichier],
+		"fichier": fichier,
+		"chemin": "",
+		"titre": fichier.get_file().get_basename(),
+		"annee": null,
+		"studio": "",
+		"genre": "",
+		"joueurs": "",
+		"resume": "",
+		"medias": {},
+		"disques": [],
+		"favori": false,
+		"statut": "jamais",
+		"temps_jeu_s": 0,
+		"derniere_session": null,
+		"coeur": null,
+		"screenscraper_id": null,
+		"crc32": null,
+	}
+
+
+## Texte simplifié pour la recherche : minuscules, sans accents ni ponctuation.
+static func normaliser(texte: String) -> String:
+	var resultat: PackedStringArray = []
+	for c: String in texte.to_lower():
+		var lettre: String = ACCENTS.get(c, c)
+		if (lettre >= "a" and lettre <= "z") or (lettre >= "0" and lettre <= "9") or lettre.length() > 1:
+			resultat.append(lettre)
+		else:
+			resultat.append(" ")
+	return " ".join("".join(resultat).split(" ", false))
+
+
+func _fiche(console: String, dossier: String, entree: Dictionary, anciennes: Dictionary) -> Dictionary:
+	var fichier: String = entree["fichier"]
+	var id: String = "%s/%s" % [console, fichier]
+	var fiche: Dictionary
+	if anciennes.has(id):
+		# Jeu déjà connu : on garde tout (favori, temps, titre scrapé…).
+		fiche = fiche_vide(console, fichier)
+		fiche.merge(anciennes[id], true)
+	else:
+		fiche = fiche_vide(console, fichier)
+		fiche["titre"] = entree["titre"]
+	fiche["chemin"] = dossier.path_join(fichier)
+	fiche["disques"] = entree["disques"]
+	return fiche
+
+
+# Clé commune à tous les disques d'un même jeu : le chemin sans « (Disc 1) »,
+# « CD2 »…, espaces et barres remis d'aplomb.
+func _cle_groupe(fichier: String) -> String:
+	var cle: String = _re_disque.sub(fichier, "", true)
+	cle = _re_espaces.sub(cle, " ", true)
+	cle = _re_autour_barre.sub(cle, "/", true)
+	cle = _re_avant_point.sub(cle, "", true)
+	# Sans l'extension : les formats d'un même jeu se retrouvent ensemble.
+	return cle.get_basename().strip_edges().to_lower()
+
+
+func _lister(dossier: String, relatif: String, profondeur: int, extensions: Dictionary, sortie: Array[String]) -> void:
+	var chemin: String = dossier.path_join(relatif) if not relatif.is_empty() else dossier
+	for nom: String in DirAccess.get_files_at(chemin):
+		if not nom.begins_with(".") and extensions.has(nom.get_extension().to_lower()):
+			sortie.append(relatif.path_join(nom) if not relatif.is_empty() else nom)
+	if profondeur >= PROFONDEUR_MAX:
+		return
+	for sous: String in DirAccess.get_directories_at(chemin):
+		if not sous.begins_with(".") and not DOSSIERS_IGNORES.has(sous.to_lower()):
+			_lister(dossier, relatif.path_join(sous) if not relatif.is_empty() else sous, profondeur + 1, extensions, sortie)
+
+
+func _lire_m3u(dossier: String, m3u: String) -> Array[String]:
+	var disques: Array[String] = []
+	var base: String = m3u.get_base_dir()
+	for ligne: String in FileAccess.get_file_as_string(dossier.path_join(m3u)).split("\n"):
+		var propre: String = ligne.strip_edges().replace("\\", "/")
+		if propre.is_empty() or propre.begins_with("#"):
+			continue
+		disques.append(base.path_join(propre) if not base.is_empty() else propre)
+	return disques
+
+
+func _lire_references(dossier: String, fichier: String, motif: RegEx) -> Array[String]:
+	var references: Array[String] = []
+	var base: String = fichier.get_base_dir()
+	for m: RegExMatch in motif.search_all(FileAccess.get_file_as_string(dossier.path_join(fichier))):
+		var nom: String = m.get_string(1) if not m.get_string(1).is_empty() else m.get_string(2)
+		nom = nom.replace("\\", "/")
+		references.append(base.path_join(nom) if not base.is_empty() else nom)
+	return references

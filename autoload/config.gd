@@ -1,7 +1,9 @@
 extends Node
-## Réglages de l'appli : thème, format d'affichage.
-# En V1 les réglages restent en mémoire : leur enregistrement dans
-# <données>/config.json arrive avec l'assistant de premier lancement (étape V2).
+## Réglages : dossier de données, dossiers de ROMs, thème, format, affichage.
+# Les réglages vivent dans <données>/config.json. L'emplacement du dossier de
+# données est noté dans emplacement_donnees.txt, à côté de l'exécutable (ou du
+# projet dans l'éditeur). Avec un fichier portable.txt à côté de l'exécutable,
+# les données vont dans le dossier « data » voisin. Jamais dans %APPDATA%.
 
 signal theme_change(nom: String)
 ## Porte le format effectif (jamais « auto »).
@@ -9,11 +11,20 @@ signal format_change(format: String)
 
 const THEMES: Array = ["musee", "oled", "canape"]
 const FORMATS: Array = ["auto", "bureau", "portable", "tactile"]
+const AFFICHAGES: Array = ["grille", "liste"]
+const FICHIER_POINTEUR: String = "emplacement_donnees.txt"
+const FICHIER_PORTABLE: String = "portable.txt"
 # Sous cette largeur de fenêtre (pixels réels), le format auto réduit la barre latérale.
 const LARGEUR_PORTABLE: int = 1400
 
 var theme_nom: String = "musee"
 var format: String = "auto"
+var affichage: String = "grille"
+var dossiers_roms: PackedStringArray = []
+var dossier_donnees: String = ""
+var portable: bool = false
+## Bibliothèque d'exemple, rien n'est enregistré (tests, captures).
+var mode_demo: bool = false
 
 var _palettes: Dictionary = {}
 var _format_effectif_precedent: String = ""
@@ -22,8 +33,27 @@ var _format_effectif_precedent: String = ""
 func _ready() -> void:
 	TranslationServer.set_locale("fr")
 	_installer_actions()
+	_localiser_donnees()
+	_charger()
 	_format_effectif_precedent = format_effectif()
 	get_tree().root.size_changed.connect(_sur_redimensionnement)
+
+
+func est_configure() -> bool:
+	return mode_demo or (not dossier_donnees.is_empty() and not dossiers_roms.is_empty())
+
+
+func chemin_donnees(relatif: String = "") -> String:
+	return dossier_donnees.path_join(relatif) if not relatif.is_empty() else dossier_donnees
+
+
+## Dossier de l'appli : là où se trouvent portable.txt et le fichier d'emplacement.
+func dossier_base() -> String:
+	if OS.has_feature("editor"):
+		return Fichiers.normaliser_chemin(ProjectSettings.globalize_path("res://"))
+	if OS.get_name() == "Android":
+		return OS.get_user_data_dir()
+	return OS.get_executable_path().get_base_dir()
 
 
 func palette() -> Palette:
@@ -32,11 +62,14 @@ func palette() -> Palette:
 	return _palettes[theme_nom]
 
 
+# --- Modification ---
+
 func definir_theme(nom: String) -> void:
 	if nom == theme_nom or not THEMES.has(nom):
 		return
 	theme_nom = nom
 	Journal.info("Thème choisi : %s" % nom)
+	enregistrer()
 	theme_change.emit(nom)
 
 
@@ -45,7 +78,78 @@ func definir_format(nouveau: String) -> void:
 		return
 	format = nouveau
 	Journal.info("Format choisi : %s" % nouveau)
+	enregistrer()
 	_annoncer_format()
+
+
+func definir_affichage(mode: String) -> void:
+	if mode == affichage or not AFFICHAGES.has(mode):
+		return
+	affichage = mode
+	enregistrer()
+
+
+## Renvoie un message d'erreur, ou "" si le dossier est accepté.
+func ajouter_dossier_roms(chemin: String) -> String:
+	var propre: String = Fichiers.normaliser_chemin(chemin)
+	if propre.is_empty() or not DirAccess.dir_exists_absolute(propre):
+		return tr("Dossier introuvable : %s") % chemin
+	for existant: String in dossiers_roms:
+		if Fichiers.est_dans(propre, existant) or Fichiers.est_dans(existant, propre):
+			return tr("Ce dossier est déjà couvert par %s.") % existant
+	if not dossier_donnees.is_empty() and Fichiers.est_dans(dossier_donnees, propre):
+		return tr("Ce dossier contient le dossier de données d'AegisFE.")
+	dossiers_roms.append(propre)
+	Journal.info("Dossier de ROMs ajouté : %s" % propre)
+	enregistrer()
+	return ""
+
+
+func retirer_dossier_roms(chemin: String) -> void:
+	var index: int = dossiers_roms.find(chemin)
+	if index >= 0:
+		dossiers_roms.remove_at(index)
+		Journal.info("Dossier de ROMs retiré : %s" % chemin)
+		enregistrer()
+
+
+## Renvoie un message d'erreur, ou "" si le dossier est accepté.
+func definir_dossier_donnees(chemin: String) -> String:
+	if portable:
+		return ""
+	var propre: String = Fichiers.normaliser_chemin(chemin)
+	if propre.is_empty() or propre.is_relative_path():
+		return tr("Indiquez un chemin complet, par exemple D:/AegisFE.")
+	for roms: String in dossiers_roms:
+		# AegisFE n'écrit jamais dans les dossiers de ROMs.
+		if Fichiers.est_dans(propre, roms):
+			return tr("Le dossier de données ne doit pas être dans un dossier de ROMs.")
+	if DirAccess.make_dir_recursive_absolute(propre) != OK:
+		return tr("Impossible de créer le dossier %s.") % propre
+	var pointeur := FileAccess.open(dossier_base().path_join(FICHIER_POINTEUR), FileAccess.WRITE)
+	if pointeur == null:
+		return tr("Impossible de mémoriser l'emplacement dans %s.") % dossier_base()
+	pointeur.store_line(propre)
+	pointeur.close()
+	dossier_donnees = propre
+	Journal.definir_fichier(chemin_donnees("journal.log"))
+	Journal.info("Dossier de données : %s" % propre)
+	enregistrer()
+	return ""
+
+
+func enregistrer() -> void:
+	if mode_demo or dossier_donnees.is_empty():
+		return
+	var donnees: Dictionary = {
+		"version": 1,
+		"theme": theme_nom,
+		"format": format,
+		"affichage": affichage,
+		"dossiers_roms": Array(dossiers_roms),
+	}
+	if not Fichiers.ecrire_json(chemin_donnees("config.json"), donnees):
+		Journal.erreur("Impossible d'enregistrer les réglages dans %s" % chemin_donnees())
 
 
 func format_effectif() -> String:
@@ -56,6 +160,46 @@ func format_effectif() -> String:
 	if DisplayServer.window_get_size().x < LARGEUR_PORTABLE:
 		return "portable"
 	return "bureau"
+
+
+# --- Chargement ---
+
+func _localiser_donnees() -> void:
+	var base: String = dossier_base()
+	if FileAccess.file_exists(base.path_join(FICHIER_PORTABLE)):
+		portable = true
+		dossier_donnees = base.path_join("data")
+		DirAccess.make_dir_recursive_absolute(dossier_donnees)
+		return
+	var pointeur: String = base.path_join(FICHIER_POINTEUR)
+	if FileAccess.file_exists(pointeur):
+		dossier_donnees = Fichiers.normaliser_chemin(FileAccess.get_file_as_string(pointeur))
+
+
+func _charger() -> void:
+	if dossier_donnees.is_empty():
+		return
+	if not DirAccess.dir_exists_absolute(dossier_donnees):
+		# Disque débranché ou dossier déplacé : on repasse par l'assistant.
+		Journal.erreur("Dossier de données introuvable : %s" % dossier_donnees)
+		dossier_donnees = ""
+		return
+	Journal.definir_fichier(chemin_donnees("journal.log"))
+	var donnees: Variant = Fichiers.lire_json(chemin_donnees("config.json"))
+	if donnees == null:
+		return
+	if not donnees is Dictionary:
+		Journal.erreur("Réglages illisibles : %s" % chemin_donnees("config.json"))
+		return
+	var d: Dictionary = donnees
+	if THEMES.has(d.get("theme")):
+		theme_nom = d["theme"]
+	if FORMATS.has(d.get("format")):
+		format = d["format"]
+	if AFFICHAGES.has(d.get("affichage")):
+		affichage = d["affichage"]
+	dossiers_roms = PackedStringArray(d.get("dossiers_roms", []))
+	Journal.info("Réglages chargés depuis %s" % dossier_donnees)
 
 
 func _sur_redimensionnement() -> void:
@@ -86,11 +230,23 @@ func _installer_actions() -> void:
 	_ajouter_axe("ui_right", JOY_AXIS_LEFT_X, 1.0)
 
 	# F11 : bascule plein écran / fenêtre, pratique pour tester les formats.
-	if not InputMap.has_action("plein_ecran"):
-		InputMap.add_action("plein_ecran")
-		var touche := InputEventKey.new()
-		touche.physical_keycode = KEY_F11
-		InputMap.action_add_event("plein_ecran", touche)
+	_ajouter_action("plein_ecran")
+	var f11 := InputEventKey.new()
+	f11.physical_keycode = KEY_F11
+	InputMap.action_add_event("plein_ecran", f11)
+
+	# Ctrl+K ou Y : recherche.
+	_ajouter_action("recherche")
+	var ctrl_k := InputEventKey.new()
+	ctrl_k.physical_keycode = KEY_K
+	ctrl_k.ctrl_pressed = true
+	InputMap.action_add_event("recherche", ctrl_k)
+	_ajouter_bouton("recherche", JOY_BUTTON_Y)
+
+
+func _ajouter_action(action: String) -> void:
+	if not InputMap.has_action(action):
+		InputMap.add_action(action)
 
 
 func _ajouter_bouton(action: String, bouton: JoyButton) -> void:

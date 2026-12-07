@@ -1,0 +1,43 @@
+class_name Fichiers
+extends RefCounted
+## Lecture et écriture des fichiers de données d'AegisFE (jamais des ROMs).
+# Utilisable depuis le fil du scan : aucune dépendance à l'arbre de scènes.
+
+
+## Écrit via un fichier temporaire : un arrêt brutal ne laisse pas un JSON à moitié écrit.
+static func ecrire_json(chemin: String, donnees: Variant) -> bool:
+	DirAccess.make_dir_recursive_absolute(chemin.get_base_dir())
+	var temporaire: String = chemin + ".tmp"
+	var fichier := FileAccess.open(temporaire, FileAccess.WRITE)
+	if fichier == null:
+		return false
+	fichier.store_string(JSON.stringify(donnees, "\t"))
+	fichier.close()
+	if FileAccess.file_exists(chemin):
+		DirAccess.remove_absolute(chemin)
+	return DirAccess.rename_absolute(temporaire, chemin) == OK
+
+
+## Renvoie null si le fichier manque ou n'est pas un JSON valide.
+static func lire_json(chemin: String) -> Variant:
+	if not FileAccess.file_exists(chemin):
+		return null
+	var json := JSON.new()
+	if json.parse(FileAccess.get_file_as_string(chemin)) != OK:
+		return null
+	return json.data
+
+
+## Chemin au format Godot (barres obliques), sans barre finale.
+static func normaliser_chemin(chemin: String) -> String:
+	var propre: String = chemin.strip_edges().replace("\\", "/")
+	while propre.length() > 3 and propre.ends_with("/"):
+		propre = propre.left(-1)
+	return propre
+
+
+## Vrai si « chemin » est « parent » ou se trouve dedans (sans tenir compte de la casse).
+static func est_dans(chemin: String, parent: String) -> bool:
+	var a: String = normaliser_chemin(chemin).to_lower()
+	var b: String = normaliser_chemin(parent).to_lower()
+	return a == b or a.begins_with(b.trim_suffix("/") + "/")

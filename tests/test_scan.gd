@@ -1,0 +1,109 @@
+extends Node
+## Test du scan sur les ROMs factices de tests/roms (fichiers vides bien nommés),
+## de la normalisation de recherche et de la vitesse de recherche.
+# Lancement : Godot --headless --path <projet> res://tests/test_scan.tscn
+
+var _echecs: int = 0
+var _verifs: int = 0
+
+
+func _ready() -> void:
+	var racine: String = ProjectSettings.globalize_path("res://tests/roms")
+	var analyse := AnalyseRoms.new()
+	var resultat: Dictionary = analyse.analyser(PackedStringArray([racine]), {}, Callable())
+	var consoles: Dictionary = resultat["consoles"]
+
+	_egal("consoles trouvées", _trier(consoles.keys()), ["gc", "megadrive", "psx", "snes", "switch", "switch2"])
+	_egal("jeux snes", _titres(consoles["snes"]), ["Chrono Trigger", "Super Mario World", "The Legend of Zelda : A Link to the Past"])
+	_egal("jeux megadrive", _titres(consoles["megadrive"]), ["Sonic The Hedgehog", "Streets of Rage 2"])
+	# Sans doublon « Creatures » (.bin de même nom que le .cue), sans fichiers
+	# des dossiers plugins/ et media/, Parasite Eve regroupé (dossiers CD1/CD2).
+	_egal("jeux psx", _titres(consoles["psx"]), ["Crash Bandicoot", "Creatures", "Final Fantasy VII", "Metal Gear Solid", "Parasite eve"])
+	_egal("dossier « Switch 2 »", _titres(consoles["switch2"]), ["Mario Kart World", "Mario Tennis Fever"])
+	_egal("étiquettes de version retirées", _titres(consoles["switch"]), ["Pokemon Mystery Dungeon Rescue Team DX"])
+	_egal("Pikmin en .iso et .rvz : un seul jeu, format préféré", consoles["gc"].map(func(f: Dictionary) -> String: return f["fichier"]), ["Pikmin (Europe).iso"])
+	_egal("Parasite Eve a 2 disques", _par_titre(consoles["psx"], "Parasite eve").get("disques", []).size(), 2)
+
+	var ff7: Dictionary = _par_titre(consoles["psx"], "Final Fantasy VII")
+	_egal("FF7 lancé par son .m3u", ff7.get("fichier"), "Final Fantasy VII (France).m3u")
+	_egal("FF7 a 3 disques", ff7.get("disques", []).size(), 3)
+	var mgs: Dictionary = _par_titre(consoles["psx"], "Metal Gear Solid")
+	_egal("MGS lancé par le disque 1", mgs.get("fichier"), "Metal Gear Solid (France) (Disc 1).chd")
+	_egal("MGS a 2 disques", mgs.get("disques", []).size(), 2)
+	var crash: Dictionary = _par_titre(consoles["psx"], "Crash Bandicoot")
+	_egal("Crash dans son sous-dossier", crash.get("fichier"), "Crash Bandicoot (Europe)/Crash Bandicoot (Europe).cue")
+	_egal("chemin absolu", crash.get("chemin"), racine.path_join("psx/Crash Bandicoot (Europe)/Crash Bandicoot (Europe).cue"))
+	_vrai("dossier inconnu signalé", Array(resultat["ignores"]).any(func(x: String) -> bool: return x.ends_with("inconnu")))
+
+	# Un rescan garde ce que l'utilisateur a fait (favori, temps de jeu).
+	var ancienne: Dictionary = (consoles["snes"][0] as Dictionary).duplicate(true)
+	ancienne["favori"] = true
+	ancienne["temps_jeu_s"] = 1234
+	var second: Dictionary = analyse.analyser(PackedStringArray([racine]), {ancienne["id"]: ancienne}, Callable())
+	var revu: Dictionary = _par_titre(second["consoles"]["snes"], ancienne["titre"])
+	_egal("favori conservé au rescan", revu.get("favori"), true)
+	_egal("temps conservé au rescan", revu.get("temps_jeu_s"), 1234)
+
+	_egal("normalisation", AnalyseRoms.normaliser("Pokémon : Version Émeraude !"), "pokemon version emeraude")
+	_egal("nettoyage d'un titre", analyse.titre_depuis_fichier("Legend_of_Zelda, The (USA) (Rev 1) [!].sfc"), "The Legend of Zelda")
+
+	_tester_vitesse_recherche()
+	print("--- %d vérifications, %d échec(s)" % [_verifs, _echecs])
+	get_tree().quit(1 if _echecs > 0 else 0)
+
+
+# 2 000 jeux fictifs : la recherche doit tenir dans une image (16 ms).
+func _tester_vitesse_recherche() -> void:
+	var analyse := AnalyseRoms.new()
+	var consoles: Dictionary = {}
+	var mots: Array = ["Super", "Mario", "Zelda", "Sonic", "Final", "Fantasy", "Street", "Metroid", "Kart", "Racing", "Pokémon", "Quest"]
+	for c: String in ["snes", "megadrive", "psx", "gba"]:
+		var liste: Array = []
+		for i: int in 500:
+			var titre: String = "%s %s %d" % [mots[i % mots.size()], mots[(i * 7) % mots.size()], i]
+			var fiche: Dictionary = AnalyseRoms.fiche_vide(c, titre + ".zip")
+			fiche["titre"] = titre
+			liste.append(fiche)
+		consoles[c] = liste
+	Bibliotheque.installer(consoles)
+	var debut: int = Time.get_ticks_usec()
+	var trouves: Array[Dictionary] = []
+	for requete: String in ["m", "ma", "mar", "mario", "mario kart", "pokemon"]:
+		trouves = Bibliotheque.rechercher(requete)
+	var moyenne_ms: float = (Time.get_ticks_usec() - debut) / 6000.0
+	print("       recherche sur 2 000 jeux : %.2f ms en moyenne" % moyenne_ms)
+	_vrai("recherche « pokemon » trouve « Pokémon »", trouves.size() > 0)
+	_vrai("recherche en moins de 16 ms", moyenne_ms < 16.0)
+
+
+func _egal(nom: String, obtenu: Variant, attendu: Variant) -> void:
+	_verifs += 1
+	if obtenu == attendu:
+		print("ok     %s" % nom)
+	else:
+		_echecs += 1
+		print("ÉCHEC  %s : obtenu %s, attendu %s" % [nom, obtenu, attendu])
+
+
+func _vrai(nom: String, condition: bool) -> void:
+	_egal(nom, condition, true)
+
+
+func _titres(liste: Array) -> Array:
+	var titres: Array = []
+	for f: Dictionary in liste:
+		titres.append(f["titre"])
+	return _trier(titres)
+
+
+func _trier(a: Array) -> Array:
+	var copie: Array = a.duplicate()
+	copie.sort()
+	return copie
+
+
+func _par_titre(liste: Array, titre: String) -> Dictionary:
+	for f: Dictionary in liste:
+		if f["titre"] == titre:
+			return f
+	return {}

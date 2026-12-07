@@ -16,3 +16,7 @@ export_credentials.cfg
 
 # Traductions compilées : régénérées à l'import depuis i18n/textes.csv
 *.translation
+
+# Emplacement du dossier de données, propre à chaque machine
+emplacement_donnees.txt
+portable.txt

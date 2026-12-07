@@ -1,26 +1,42 @@
 extends Node
-## Fiches de jeux, favoris, temps de jeu, statut.
-# En V1 la bibliothèque vient des données d'exemple ; le scan réel des
-# dossiers de ROMs la remplace à l'étape V2.
+## Fiches de jeux : scan des dossiers de ROMs, favoris, temps de jeu, statut, recherche.
+# Les fiches vivent dans <données>/jeux/<console>.json. Le scan tourne dans un
+# fil secondaire et n'écrit jamais dans les dossiers de ROMs.
 
 signal jeu_modifie(id: String)
+## Contenu de la bibliothèque remplacé (chargement, scan).
+signal bibliotheque_changee
+signal scan_progression(fait: int, total: int, console: String)
+signal scan_termine(nb_jeux: int, nb_consoles: int)
 
 const CHEMIN_EXEMPLE: String = "res://data/exemple_bibliotheque.json"
+const DOSSIER_JEUX: String = "jeux"
+# Emplacements habituels d'un dossier de ROMs, cherchés à la racine de chaque
+# lecteur (Windows) ou du dossier personnel (Linux) pour l'assistant.
+const CANDIDATS_ROMS: Array = [
+	"Roms", "Emulateurs/Roms", "Emulation/roms", "Emulation/ROMs", "RetroBat/roms",
+	"ES-DE/ROMs", "RetroPie/roms", "Jeux/Roms", "Retro/Roms",
+]
 
 var _jeux_par_console: Dictionary = {}
 var _par_id: Dictionary = {}
+var _cles_recherche: Dictionary = {}
+var _tache: int = -1
+var _scan_en_cours: bool = false
 
 
 func _ready() -> void:
-	_charger_exemple()
+	charger()
 
+
+# --- Lecture ---
 
 ## Consoles qui ont au moins un jeu, dans l'ordre du catalogue.
 func consoles() -> Array[String]:
 	var resultat: Array[String] = []
 	for p: Dictionary in Plateformes.toutes():
 		var id: String = p["id"]
-		if _jeux_par_console.has(id):
+		if not _jeux_par_console.get(id, []).is_empty():
 			resultat.append(id)
 	return resultat
 
@@ -33,6 +49,10 @@ func jeux(console: String) -> Array[Dictionary]:
 
 func nombre_jeux(console: String) -> int:
 	return _jeux_par_console.get(console, []).size()
+
+
+func nombre_total() -> int:
+	return _par_id.size()
 
 
 func jeu(id: String) -> Dictionary:
@@ -48,7 +68,7 @@ func favoris() -> Array[Dictionary]:
 	for fiche: Dictionary in _par_id.values():
 		if fiche["favori"]:
 			liste.append(fiche)
-	liste.sort_custom(_trier_par_titre)
+	liste.sort_custom(trier_par_titre)
 	return liste
 
 
@@ -58,68 +78,216 @@ func recents(limite: int = 20) -> Array[Dictionary]:
 	for fiche: Dictionary in _par_id.values():
 		if fiche["derniere_session"] != null:
 			liste.append(fiche)
-	liste.sort_custom(_trier_par_session)
+	liste.sort_custom(trier_par_session)
 	return liste.slice(0, limite)
 
+
+## Tous les mots doivent apparaître (titre, fichier, console), sans tenir
+## compte des accents ni de la casse. Les titres qui commencent par le premier
+## mot passent devant.
+func rechercher(texte: String) -> Array[Dictionary]:
+	var mots: PackedStringArray = AnalyseRoms.normaliser(texte).split(" ", false)
+	var en_tete: Array[Dictionary] = []
+	var autres: Array[Dictionary] = []
+	if mots.is_empty():
+		return en_tete
+	for id: String in _cles_recherche:
+		var cle: String = _cles_recherche[id]
+		var trouve: bool = true
+		for mot: String in mots:
+			if not cle.contains(mot):
+				trouve = false
+				break
+		if trouve:
+			if cle.begins_with(mots[0]):
+				en_tete.append(_par_id[id])
+			else:
+				autres.append(_par_id[id])
+	en_tete.sort_custom(trier_par_titre)
+	autres.sort_custom(trier_par_titre)
+	en_tete.append_array(autres)
+	return en_tete
+
+
+func trier_par_titre(a: Dictionary, b: Dictionary) -> bool:
+	return String(a["titre"]).naturalnocasecmp_to(String(b["titre"])) < 0
+
+
+func trier_par_session(a: Dictionary, b: Dictionary) -> bool:
+	# Dates ISO : l'ordre alphabétique est l'ordre chronologique.
+	return String(a["derniere_session"]) > String(b["derniere_session"])
+
+
+# --- Modification ---
 
 func basculer_favori(id: String) -> bool:
 	var fiche: Dictionary = jeu(id)
 	if fiche.is_empty():
 		return false
 	fiche["favori"] = not fiche["favori"]
+	_enregistrer_console(console_de(id))
 	jeu_modifie.emit(id)
 	return fiche["favori"]
 
 
-func _charger_exemple() -> void:
-	var donnees: Variant = JSON.parse_string(FileAccess.get_file_as_string(CHEMIN_EXEMPLE))
+# --- Chargement et scan ---
+
+## Charge les fiches enregistrées du dossier de données.
+func charger() -> void:
+	var consoles_lues: Dictionary = {}
+	if not Config.mode_demo and not Config.dossier_donnees.is_empty():
+		var dossier: String = Config.chemin_donnees(DOSSIER_JEUX)
+		if DirAccess.dir_exists_absolute(dossier):
+			for nom: String in DirAccess.get_files_at(dossier):
+				if nom.get_extension() != "json":
+					continue
+				var donnees: Variant = Fichiers.lire_json(dossier.path_join(nom))
+				if donnees is Array:
+					consoles_lues[nom.get_basename()] = donnees
+				else:
+					Journal.erreur("Fiches illisibles, ignorées : %s" % dossier.path_join(nom))
+	installer(consoles_lues)
+	Journal.info("Bibliothèque chargée : %d jeux sur %d consoles" % [_par_id.size(), consoles().size()])
+
+
+## Bibliothèque de démonstration (tests et captures).
+func charger_exemple() -> void:
+	var donnees: Variant = Fichiers.lire_json(ProjectSettings.globalize_path(CHEMIN_EXEMPLE))
 	if not donnees is Dictionary:
 		Journal.erreur("Données d'exemple illisibles : %s" % CHEMIN_EXEMPLE)
 		return
 	var par_console: Dictionary = donnees.get("jeux", {})
-	var total: int = 0
+	var consoles_exemple: Dictionary = {}
+	for console: String in par_console:
+		var liste: Array = []
+		for brut: Variant in par_console[console]:
+			if brut is Dictionary:
+				var fiche: Dictionary = AnalyseRoms.fiche_vide(console, brut.get("fichier", ""))
+				fiche.merge(brut, true)
+				liste.append(fiche)
+		consoles_exemple[console] = liste
+	installer(consoles_exemple)
+
+
+## Remplace tout le contenu : console -> liste de fiches.
+func installer(par_console: Dictionary) -> void:
+	_jeux_par_console.clear()
+	_par_id.clear()
+	_cles_recherche.clear()
 	for console: String in par_console:
 		var liste: Array[Dictionary] = []
 		for brut: Variant in par_console[console]:
-			if brut is Dictionary:
-				var fiche: Dictionary = _completer_fiche(console, brut)
-				liste.append(fiche)
-				_par_id[fiche["id"]] = fiche
-		liste.sort_custom(_trier_par_titre)
+			if not brut is Dictionary:
+				continue
+			# Les fiches lues sur disque peuvent dater d'une version plus ancienne.
+			var fiche: Dictionary = AnalyseRoms.fiche_vide(console, brut.get("fichier", ""))
+			fiche.merge(brut, true)
+			fiche["id"] = "%s/%s" % [console, fiche["fichier"]]
+			if fiche["annee"] != null:
+				fiche["annee"] = int(fiche["annee"])
+			fiche["temps_jeu_s"] = int(fiche["temps_jeu_s"])
+			liste.append(fiche)
+			_par_id[fiche["id"]] = fiche
+			_cles_recherche[fiche["id"]] = _cle_recherche(console, fiche)
+		liste.sort_custom(trier_par_titre)
 		_jeux_par_console[console] = liste
-		total += liste.size()
-	Journal.info("Bibliothèque d'exemple : %d jeux" % total)
+	bibliotheque_changee.emit()
 
 
-# Donne à chaque fiche tous les champs prévus, même absents du fichier.
-func _completer_fiche(console: String, brut: Dictionary) -> Dictionary:
-	var fichier: String = brut.get("fichier", "")
-	var annee: Variant = brut.get("annee")
-	return {
-		"id": "%s/%s" % [console, fichier],
-		"fichier": fichier,
-		"titre": brut.get("titre", fichier.get_basename()),
-		"annee": int(annee) if annee != null else null,
-		"studio": brut.get("studio", ""),
-		"genre": brut.get("genre", ""),
-		"joueurs": brut.get("joueurs", ""),
-		"resume": brut.get("resume", ""),
-		"medias": brut.get("medias", {}),
-		"disques": brut.get("disques", []),
-		"favori": bool(brut.get("favori", false)),
-		"statut": brut.get("statut", "jamais"),
-		"temps_jeu_s": int(brut.get("temps_jeu_s", 0)),
-		"derniere_session": brut.get("derniere_session"),
-		"coeur": brut.get("coeur"),
-		"screenscraper_id": brut.get("screenscraper_id"),
-		"crc32": brut.get("crc32"),
-	}
+func scan_en_cours() -> bool:
+	return _scan_en_cours
 
 
-func _trier_par_titre(a: Dictionary, b: Dictionary) -> bool:
-	return String(a["titre"]).naturalnocasecmp_to(String(b["titre"])) < 0
+## Lance le scan des dossiers de ROMs dans un fil secondaire.
+func scanner() -> bool:
+	if _scan_en_cours or Config.mode_demo or Config.dossiers_roms.is_empty() or Config.dossier_donnees.is_empty():
+		return false
+	_scan_en_cours = true
+	var racines: PackedStringArray = Config.dossiers_roms.duplicate()
+	var anciennes: Dictionary = _par_id.duplicate(true)
+	var dossier_jeux: String = Config.chemin_donnees(DOSSIER_JEUX)
+	Journal.info("Scan lancé : %s" % ", ".join(racines))
+	_tache = WorkerThreadPool.add_task(_scanner_en_fond.bind(racines, anciennes, dossier_jeux), false, "Scan des ROMs")
+	return true
 
 
-func _trier_par_session(a: Dictionary, b: Dictionary) -> bool:
-	# Dates ISO : l'ordre alphabétique est l'ordre chronologique.
-	return String(a["derniere_session"]) > String(b["derniere_session"])
+func _scanner_en_fond(racines: PackedStringArray, anciennes: Dictionary, dossier_jeux: String) -> void:
+	var analyse := AnalyseRoms.new()
+	var progression := func(fait: int, total: int, console: String) -> void:
+		scan_progression.emit.call_deferred(fait, total, console)
+	var resultat: Dictionary = analyse.analyser(racines, anciennes, progression)
+	resultat["echecs_ecriture"] = _ecrire_tout(dossier_jeux, resultat["consoles"])
+	_scan_fini.call_deferred(resultat)
+
+
+# Écrit une fiche par console ; les consoles disparues sont vidées, pas supprimées.
+func _ecrire_tout(dossier_jeux: String, par_console: Dictionary) -> PackedStringArray:
+	var echecs: PackedStringArray = []
+	var a_ecrire: Dictionary = par_console.duplicate()
+	if DirAccess.dir_exists_absolute(dossier_jeux):
+		for nom: String in DirAccess.get_files_at(dossier_jeux):
+			if nom.get_extension() == "json" and not a_ecrire.has(nom.get_basename()):
+				a_ecrire[nom.get_basename()] = []
+	for console: String in a_ecrire:
+		var chemin: String = dossier_jeux.path_join(console + ".json")
+		if not Fichiers.ecrire_json(chemin, a_ecrire[console]):
+			echecs.append(chemin)
+	return echecs
+
+
+func _scan_fini(resultat: Dictionary) -> void:
+	WorkerThreadPool.wait_for_task_completion(_tache)
+	_scan_en_cours = false
+	for chemin: String in resultat["echecs_ecriture"]:
+		Journal.erreur("Impossible d'enregistrer : %s" % chemin)
+	for dossier: String in resultat["ignores"]:
+		Journal.info("Dossier non reconnu, ignoré : %s" % dossier)
+	installer(resultat["consoles"])
+	var nb_consoles: int = consoles().size()
+	Journal.info("Scan terminé : %d jeux sur %d consoles" % [_par_id.size(), nb_consoles])
+	scan_termine.emit(_par_id.size(), nb_consoles)
+
+
+func _enregistrer_console(console: String) -> void:
+	if Config.mode_demo or Config.dossier_donnees.is_empty():
+		return
+	var chemin: String = Config.chemin_donnees(DOSSIER_JEUX).path_join(console + ".json")
+	if not Fichiers.ecrire_json(chemin, _jeux_par_console.get(console, [])):
+		Journal.erreur("Impossible d'enregistrer : %s" % chemin)
+
+
+func _cle_recherche(console: String, fiche: Dictionary) -> String:
+	var p: Dictionary = Plateformes.obtenir(console)
+	return AnalyseRoms.normaliser("%s %s %s %s" % [fiche["titre"], String(fiche["fichier"]).get_file(), p.get("court", ""), p.get("nom", "")])
+
+
+# --- Aide à l'assistant ---
+
+## Dossiers de ROMs probables sur cette machine (au moins une console reconnue).
+func detecter_dossiers_roms() -> PackedStringArray:
+	var racines: PackedStringArray = []
+	if OS.get_name() == "Windows":
+		for i: int in DirAccess.get_drive_count():
+			racines.append(DirAccess.get_drive_name(i) + "/")
+	else:
+		racines.append(OS.get_environment("HOME"))
+	var trouves: PackedStringArray = []
+	var vus: Dictionary = {}
+	for racine: String in racines:
+		for candidat: String in CANDIDATS_ROMS:
+			var chemin: String = Fichiers.normaliser_chemin(racine.path_join(candidat))
+			if vus.has(chemin.to_lower()) or not DirAccess.dir_exists_absolute(chemin):
+				continue
+			vus[chemin.to_lower()] = true
+			if compter_consoles(chemin) > 0:
+				trouves.append(chemin)
+	return trouves
+
+
+## Nombre de sous-dossiers reconnus comme des consoles.
+func compter_consoles(dossier: String) -> int:
+	var n: int = 0
+	for nom: String in DirAccess.get_directories_at(dossier):
+		if not Plateformes.id_pour_dossier(nom).is_empty():
+			n += 1
+	return n
