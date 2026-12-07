@@ -121,9 +121,9 @@ func lancer(id: String) -> bool:
 	var exe: String = trouver_executable(console, profil)
 	if exe.is_empty():
 		if String(p.get("exe", "")).contains("{emus}") and Config.dossiers_emulateurs.is_empty():
-			return _echec(id, tr("Ajoutez d'abord le dossier de vos émulateurs dans les Paramètres, ou choisissez l'exécutable depuis la fiche du jeu."), "")
-		return _echec(id, tr("Émulateur introuvable : %s n'est dans aucun de vos dossiers d'émulateurs (%s). Ajoutez son dossier dans les Paramètres, ou indiquez-le avec « Choisir l'exécutable… » sur la fiche du jeu.") % [
-			nom_profil(console, profil), _natif(", ".join(Config.dossiers_emulateurs))], "")
+			return _echec(id, tr("Indiquez l'exécutable de l'émulateur dans les Paramètres (Émulateurs) ou avec « Choisir l'exécutable… » sur la fiche du jeu."), "")
+		return _echec(id, tr("Émulateur introuvable : %s. Indiquez son exécutable dans les Paramètres (Émulateurs) ou avec « Choisir l'exécutable… » sur la fiche du jeu.") % [
+			nom_profil(console, profil)], "")
 	exe = _natif(exe)
 	var args: PackedStringArray = []
 	for brut: Variant in p.get("args", []):

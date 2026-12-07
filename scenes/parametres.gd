@@ -25,7 +25,6 @@ func _construire() -> void:
 	vider(_colonne)
 	entete(_colonne, tr("Paramètres"))
 	_bibliotheque()
-	_emulateurs()
 	_jaquettes()
 	_emulateurs_consoles()
 
@@ -123,54 +122,7 @@ func _sur_scan_termine(_nb_jeux: int, _nb_consoles: int) -> void:
 	_reconstruire("rescanner")
 
 
-# --- Émulateurs ---
-
-func _emulateurs() -> void:
-	var bloc: VBoxContainer = _bloc(tr("Émulateurs"),
-		tr("AegisFE cherche vos émulateurs dans chacun de ces dossiers (et sous-dossiers). Les commandes de lancement sont décrites dans data/emulateurs_%s.json.") % Lanceur.systeme())
-	var e: float = echelle()
-	if Config.dossiers_emulateurs.is_empty():
-		bloc.add_child(_texte(tr("Aucun dossier d'émulateurs pour l'instant."), "TexteSecondaire"))
-	for i: int in Config.dossiers_emulateurs.size():
-		var chemin: String = Config.dossiers_emulateurs[i]
-		var ligne := HBoxContainer.new()
-		ligne.add_theme_constant_override("separation", roundi(14 * e))
-		var libelle: Label = _texte(tr("Émulateurs : %s") % chemin, "")
-		libelle.size_flags_horizontal = Control.SIZE_EXPAND_FILL
-		# Bouton d'abord : aligné à gauche, il reste dans l'axe des autres boutons pour la manette.
-		ligne.add_child(bouton(tr("Retirer"), "retirer_emus_%d" % i, "fermer", _retirer_emulateurs.bind(chemin)))
-		ligne.add_child(libelle)
-		bloc.add_child(ligne)
-	var ajouter: Button = bouton(tr("Ajouter un dossier d'émulateurs…"), "ajouter_emus", "dossier", _parcourir_emulateurs)
-	ajouter.size_flags_horizontal = Control.SIZE_SHRINK_BEGIN
-	bloc.add_child(ajouter)
-
-	var ligne_bios := HBoxContainer.new()
-	ligne_bios.add_theme_constant_override("separation", roundi(14 * e))
-	var bios: String = Config.dossier_bios if not Config.dossier_bios.is_empty() else tr("non choisi")
-	var libelle_bios: Label = _texte(tr("Dossier des BIOS : %s") % bios, "")
-	libelle_bios.size_flags_horizontal = Control.SIZE_EXPAND_FILL
-	ligne_bios.add_child(bouton(tr("Choisir…"), "outils_bios", "dossier", _choisir_bios))
-	ligne_bios.add_child(libelle_bios)
-	bloc.add_child(ligne_bios)
-
-
-func _parcourir_emulateurs() -> void:
-	var depart: String = Config.dossiers_emulateurs[0] if not Config.dossiers_emulateurs.is_empty() else ""
-	choisir_dossier(tr("Dossier d'émulateurs"), depart, _ajouter_emulateurs)
-
-
-func _ajouter_emulateurs(chemin: String) -> void:
-	var erreur: String = Config.ajouter_dossier_emulateurs(chemin)
-	_reconstruire("ajouter_emus")
-	_message.text = erreur if not erreur.is_empty() else tr("Dossier d'émulateurs ajouté.")
-
-
-func _retirer_emulateurs(chemin: String) -> void:
-	Config.retirer_dossier_emulateurs(chemin)
-	_reconstruire("ajouter_emus")
-	_message.text = tr("Dossier d'émulateurs retiré.")
-
+# --- BIOS ---
 
 func _choisir_bios() -> void:
 	choisir_dossier(tr("Dossier des BIOS"), Config.dossier_bios, _definir_bios)
@@ -254,11 +206,17 @@ func _sur_import_termine(trouvees: int, total: int) -> void:
 
 func _emulateurs_consoles() -> void:
 	var consoles: Array[String] = Bibliotheque.consoles()
-	if consoles.is_empty():
-		return
-	var bloc: VBoxContainer = _bloc(tr("Émulateur de chaque console"),
-		tr("Choisissez l'émulateur utilisé par défaut ; chaque jeu peut encore en changer depuis sa fiche."))
+	var bloc: VBoxContainer = _bloc(tr("Émulateurs"),
+		tr("Pour chaque console, choisissez l'émulateur utilisé par défaut (chaque jeu peut encore en changer depuis sa fiche). AegisFE le retrouve tout seul ; sinon, indiquez son exécutable.") )
 	var e: float = echelle()
+	var ligne_bios := HBoxContainer.new()
+	ligne_bios.add_theme_constant_override("separation", roundi(14 * e))
+	var bios: String = Config.dossier_bios if not Config.dossier_bios.is_empty() else tr("non choisi")
+	var libelle_bios: Label = _texte(tr("Dossier des BIOS : %s") % bios, "")
+	libelle_bios.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	ligne_bios.add_child(bouton(tr("Choisir…"), "outils_bios", "dossier", _choisir_bios))
+	ligne_bios.add_child(libelle_bios)
+	bloc.add_child(ligne_bios)
 	for console: String in consoles:
 		var cadre := PanelContainer.new()
 		cadre.theme_type_variation = "Encadre"
@@ -303,7 +261,7 @@ func _emulateurs_consoles() -> void:
 		var exe: String = Lanceur.trouver_executable(console, actuel)
 		var etat: Label
 		if exe.is_empty():
-			etat = _texte(tr("Introuvable : ajoutez son dossier ci-dessus ou choisissez l'exécutable."), "TexteAccent")
+			etat = _texte(tr("Introuvable : indiquez son exécutable avec « Choisir l'exécutable… »."), "TexteAccent")
 		else:
 			etat = _texte(exe, "TexteSecondaire")
 		etat.size_flags_horizontal = Control.SIZE_EXPAND_FILL
