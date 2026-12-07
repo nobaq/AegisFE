@@ -85,6 +85,7 @@ func _process(_delta: float) -> void:
 const DELAI_FERMETURE_MS: int = 4000
 # Statique : le fil de garde doit survivre à la libération de la scène.
 static var _garde_fermeture: Thread = null
+static var _fermeture_finie: bool = false
 
 
 ## Ferme l'appli. Tout est déjà enregistré au fil de l'eau ; un fil de garde
@@ -97,8 +98,13 @@ func quitter() -> void:
 	get_tree().quit()
 
 
+# Attend par petites tranches : si la fermeture aboutit, le fil s'arrête de lui-même.
 static func _forcer_fermeture(pid: int) -> void:
-	OS.delay_msec(DELAI_FERMETURE_MS)
+	var limite: int = Time.get_ticks_msec() + DELAI_FERMETURE_MS
+	while Time.get_ticks_msec() < limite:
+		if _fermeture_finie:
+			return
+		OS.delay_msec(50)
 	OS.kill(pid)
 
 
@@ -106,6 +112,11 @@ func _notification(what: int) -> void:
 	# Croix de la fenêtre ou Alt+F4 : même chemin que le bouton Quitter.
 	if what == NOTIFICATION_WM_CLOSE_REQUEST:
 		quitter()
+	# Dernière étape côté scène : la fermeture n'a pas bloqué, on libère le fil de garde.
+	elif what == NOTIFICATION_PREDELETE and _garde_fermeture != null:
+		_fermeture_finie = true
+		_garde_fermeture.wait_to_finish()
+		_garde_fermeture = null
 
 
 func _input(event: InputEvent) -> void:
