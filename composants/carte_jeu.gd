@@ -4,11 +4,14 @@ extends Button
 
 signal jeu_choisi(id: String)
 
-const LARGEUR: float = 200.0
+## Largeur minimale (jaquettes très étroites) ; sinon la carte suit la forme de la jaquette.
+const LARGEUR_MIN: float = 150.0
 const HAUTEUR_JAQUETTE: float = 250.0
 const HAUTEUR_TEXTE: float = 112.0
 
 var id_jeu: String = ""
+var _jaquette: PanelContainer
+var _e: float = 1.0
 
 
 func configurer(fiche: Dictionary) -> void:
@@ -19,7 +22,7 @@ func configurer(fiche: Dictionary) -> void:
 
 	theme_type_variation = "Carte"
 	focus_mode = Control.FOCUS_ALL
-	custom_minimum_size = Vector2(LARGEUR, HAUTEUR_JAQUETTE + HAUTEUR_TEXTE) * e
+	_e = e
 
 	var marge := MarginContainer.new()
 	marge.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
@@ -31,8 +34,10 @@ func configurer(fiche: Dictionary) -> void:
 	colonne.add_theme_constant_override("separation", roundi(8 * e))
 	marge.add_child(colonne)
 
-	var largeur_jaquette: float = (LARGEUR - 20.0) * e
-	colonne.add_child(Affichage.jaquette(fiche, console, Vector2(largeur_jaquette, HAUTEUR_JAQUETTE * e), e))
+	var ratio: float = Bibliotheque.ratio_jaquette(fiche)
+	_jaquette = Affichage.jaquette(fiche, console, Vector2(HAUTEUR_JAQUETTE * ratio, HAUTEUR_JAQUETTE) * e, e, _dimensionner)
+	colonne.add_child(_jaquette)
+	_dimensionner(ratio)
 
 	var titre := Label.new()
 	titre.text = fiche["titre"]
@@ -71,3 +76,11 @@ func configurer(fiche: Dictionary) -> void:
 	Affichage.ignorer_souris(marge)
 	Affichage.animer_focus(self)
 	pressed.connect(func() -> void: jeu_choisi.emit(id_jeu))
+
+
+# La carte prend la forme de sa jaquette : même hauteur pour toutes, largeur
+# selon l'image, donc ni bandes vides ni trous dans les grilles.
+func _dimensionner(ratio: float) -> void:
+	var largeur: float = HAUTEUR_JAQUETTE * _e * ratio
+	_jaquette.custom_minimum_size.x = largeur
+	custom_minimum_size = Vector2(maxf(largeur, LARGEUR_MIN * _e) + 20.0 * _e, (HAUTEUR_JAQUETTE + HAUTEUR_TEXTE) * _e)

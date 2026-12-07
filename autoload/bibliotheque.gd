@@ -238,6 +238,7 @@ func charger_exemple() -> void:
 ## Remplace tout le contenu : console -> liste de fiches.
 func installer(par_console: Dictionary) -> void:
 	_jeux_par_console.clear()
+	_ratios_console.clear()
 	_par_id.clear()
 	_cles_recherche.clear()
 	for console: String in par_console:
@@ -375,6 +376,7 @@ func definir_medias(lot: Dictionary) -> void:
 		touchees[console_de(id)] = true
 	for console: String in touchees:
 		_enregistrer_console(console)
+		_ratios_console.erase(console)
 	if not touchees.is_empty():
 		bibliotheque_changee.emit()
 
@@ -386,3 +388,65 @@ func compter_medias(type: String) -> int:
 		if fiche["medias"] is Dictionary and not String(fiche["medias"].get(type, "")).is_empty():
 			n += 1
 	return n
+
+
+# --- Forme des jaquettes ---
+
+const RATIO_DEFAUT: float = 0.72
+var _ratios_console: Dictionary = {}
+var _consoles_a_enregistrer: Dictionary = {}
+
+
+## Forme de la jaquette d'un jeu (largeur / hauteur) : la sienne si elle est
+## connue, sinon la plus courante de sa console. Sert à dimensionner les cartes
+## pour qu'aucune jaquette ne laisse de bandes vides.
+func ratio_jaquette(fiche: Dictionary) -> float:
+	var medias: Variant = fiche.get("medias", {})
+	if medias is Dictionary and medias.has("ratio"):
+		return clampf(float(medias["ratio"]), 0.5, 2.0)
+	return ratio_console(console_de(fiche.get("id", "")))
+
+
+func ratio_console(console: String) -> float:
+	if _ratios_console.has(console):
+		return _ratios_console[console]
+	var ratios: Array[float] = []
+	for fiche: Dictionary in _jeux_par_console.get(console, []):
+		if fiche["medias"] is Dictionary and fiche["medias"].has("ratio"):
+			ratios.append(float(fiche["medias"]["ratio"]))
+	var ratio: float = RATIO_DEFAUT
+	if not ratios.is_empty():
+		ratios.sort()
+		ratio = clampf(ratios[floori(ratios.size() / 2.0)], 0.5, 2.0)
+	_ratios_console[console] = ratio
+	return ratio
+
+
+## Retient la forme d'une jaquette découverte à l'affichage ; enregistrée un peu
+## plus tard, en une fois, sans redessiner les pages.
+func memoriser_ratio(id: String, ratio: float) -> void:
+	var fiche: Dictionary = jeu(id)
+	if fiche.is_empty() or not fiche["medias"] is Dictionary:
+		return
+	fiche["medias"]["ratio"] = snappedf(ratio, 0.001)
+	var console: String = console_de(id)
+	_ratios_console.erase(console)
+	if _consoles_a_enregistrer.is_empty():
+		_enregistrer_en_attente.call_deferred()
+	_consoles_a_enregistrer[console] = true
+
+
+func _enregistrer_en_attente() -> void:
+	for console: String in _consoles_a_enregistrer:
+		_enregistrer_console(console)
+	_consoles_a_enregistrer.clear()
+
+
+## Description (résumé) d'un jeu, saisie par l'utilisateur.
+func definir_resume(id: String, texte: String) -> void:
+	var fiche: Dictionary = jeu(id)
+	if fiche.is_empty():
+		return
+	fiche["resume"] = texte.strip_edges()
+	_enregistrer_console(console_de(id))
+	jeu_modifie.emit(id)

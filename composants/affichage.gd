@@ -87,7 +87,9 @@ static func jaquette_repli(titre: String, console: String, taille: Vector2, e: f
 
 ## Jaquette d'un jeu : l'aplat de repli s'affiche aussitôt, puis l'image le
 ## remplace dès qu'elle est décodée (en arrière-plan).
-static func jaquette(fiche: Dictionary, console: String, taille: Vector2, e: float) -> PanelContainer:
+## « sur_ratio » reçoit la forme de l'image quand elle n'était pas encore connue,
+## pour que la carte s'ajuste à la jaquette.
+static func jaquette(fiche: Dictionary, console: String, taille: Vector2, e: float, sur_ratio: Callable = Callable()) -> PanelContainer:
 	var cadre: PanelContainer = jaquette_repli(fiche["titre"], console, taille, e)
 	var medias: Variant = fiche.get("medias", {})
 	var relatif: String = String(medias.get("jaquette", "")) if medias is Dictionary else ""
@@ -97,6 +99,11 @@ static func jaquette(fiche: Dictionary, console: String, taille: Vector2, e: flo
 		# La carte a pu être détruite entre-temps (filtre changé, page quittée).
 		if tex == null or not is_instance_valid(cadre):
 			return
+		if not (medias as Dictionary).has("ratio"):
+			var ratio: float = float(tex.get_width()) / tex.get_height()
+			Bibliotheque.memoriser_ratio(fiche["id"], ratio)
+			if sur_ratio.is_valid():
+				sur_ratio.call(ratio)
 		for enfant: Node in cadre.get_children():
 			(enfant as Control).hide()
 		var fond := StyleBoxFlat.new()
@@ -107,7 +114,8 @@ static func jaquette(fiche: Dictionary, console: String, taille: Vector2, e: flo
 		var image := TextureRect.new()
 		image.texture = tex
 		image.expand_mode = TextureRect.EXPAND_IGNORE_SIZE
-		image.stretch_mode = TextureRect.STRETCH_KEEP_ASPECT_CENTERED
+		# La carte a la forme de la jaquette : l'image la remplit, sans bandes vides.
+		image.stretch_mode = TextureRect.STRETCH_KEEP_ASPECT_COVERED
 		image.mouse_filter = Control.MOUSE_FILTER_IGNORE
 		cadre.add_child(image)
 	)
