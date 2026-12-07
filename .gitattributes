@@ -1,2 +1,6 @@
 # Fins de ligne LF dans le dépôt, comme le recommande Godot
 * text=auto eol=lf
+
+# Les scripts Windows gardent leurs fins de ligne CRLF.
+*.cmd text eol=crlf
+*.bat text eol=crlf
