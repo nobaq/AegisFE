@@ -57,21 +57,26 @@ static func quotas(reponse: Dictionary) -> Dictionary:
 
 
 ## Fiche ScreenScraper d'un jeu -> {"infos": {...pour la fiche...}, "medias": [{cle, dossier, url, format}]}.
-static func analyser_jeu(jeu: Dictionary, avec_videos: bool) -> Dictionary:
+## « elements » (titre, resume, infos, jaquette, capture, logo, fanart, video -> actif)
+## limite ce qui est retenu ; un élément absent compte comme actif, sauf la vidéo.
+static func analyser_jeu(jeu: Dictionary, elements: Dictionary) -> Dictionary:
 	var infos: Dictionary = {
 		"screenscraper_id": int(jeu.get("id", 0)) if str(jeu.get("id", "")).is_valid_int() else null,
-		"titre": texte_region(jeu.get("noms", [])),
-		"resume": texte_langue(jeu.get("synopsis", [])),
-		"genre": _genre(jeu.get("genres", [])),
-		"joueurs": _texte(jeu.get("joueurs", {})),
-		"annee": _annee(jeu.get("dates", [])),
 	}
-	var studio: String = _texte(jeu.get("developpeur", {}))
-	infos["studio"] = studio if not studio.is_empty() else _texte(jeu.get("editeur", {}))
+	if elements.get("titre", true):
+		infos["titre"] = texte_region(jeu.get("noms", []))
+	if elements.get("resume", true):
+		infos["resume"] = texte_langue(jeu.get("synopsis", []))
+	if elements.get("infos", true):
+		infos["genre"] = _genre(jeu.get("genres", []))
+		infos["joueurs"] = _texte(jeu.get("joueurs", {}))
+		infos["annee"] = _annee(jeu.get("dates", []))
+		var studio: String = _texte(jeu.get("developpeur", {}))
+		infos["studio"] = studio if not studio.is_empty() else _texte(jeu.get("editeur", {}))
 	var medias: Array[Dictionary] = []
 	var liste: Variant = jeu.get("medias", [])
 	for voulu: Dictionary in MEDIAS:
-		if voulu.get("video", false) and not avec_videos:
+		if not elements.get(voulu["cle"], not voulu.get("video", false)):
 			continue
 		var choisi: Dictionary = _meilleur_media(liste, voulu["type"])
 		if not choisi.is_empty():

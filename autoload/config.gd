@@ -41,8 +41,14 @@ var portable: bool = false
 ## Compte membre ScreenScraper (saisi dans les Paramètres, jamais dans le dépôt).
 var ss_identifiant: String = ""
 var ss_mot_de_passe: String = ""
-## Télécharger aussi les vidéos (lourdes : désactivé par défaut).
-var ss_videos: bool = false
+## Ce que ScreenScraper doit fournir : élément -> actif. Vidéos (lourdes) désactivées par défaut.
+const SS_ELEMENTS_DEFAUT: Dictionary = {
+	"titre": true, "resume": true, "infos": true,
+	"jaquette": true, "capture": true, "logo": true, "fanart": true, "video": false,
+}
+var ss_elements: Dictionary = SS_ELEMENTS_DEFAUT.duplicate()
+## Programme ffmpeg qui convertit les vidéos en .ogv, le seul format que Godot lit seul.
+var ffmpeg: String = ""
 ## Bibliothèque d'exemple, rien n'est enregistré (tests, captures).
 var mode_demo: bool = false
 
@@ -331,9 +337,34 @@ func definir_compte_screenscraper(identifiant: String, mot_de_passe: String) -> 
 	enregistrer()
 
 
-func definir_videos_screenscraper(actif: bool) -> void:
-	ss_videos = actif
+func ss_element(cle: String) -> bool:
+	return bool(ss_elements.get(cle, SS_ELEMENTS_DEFAUT.get(cle, false)))
+
+
+func definir_ss_element(cle: String, actif: bool) -> void:
+	ss_elements[cle] = actif
 	enregistrer()
+
+
+## Programme ffmpeg. Renvoie une erreur ou "".
+func definir_ffmpeg(chemin: String) -> String:
+	var propre: String = Fichiers.normaliser_chemin(chemin)
+	if not propre.is_empty() and not FileAccess.file_exists(propre):
+		return tr("Fichier introuvable : %s") % chemin
+	ffmpeg = propre
+	enregistrer()
+	return ""
+
+
+## ffmpeg choisi, sinon celui rangé à côté de l'appli (ffmpeg/bin/ffmpeg), sinon "".
+func chemin_ffmpeg() -> String:
+	if not ffmpeg.is_empty() and FileAccess.file_exists(ffmpeg):
+		return ffmpeg
+	var nom: String = "ffmpeg.exe" if OS.get_name() == "Windows" else "ffmpeg"
+	for candidat: String in [dossier_base().path_join("ffmpeg/bin/" + nom), dossier_base().path_join("ffmpeg/" + nom)]:
+		if FileAccess.file_exists(candidat):
+			return candidat
+	return ""
 
 
 ## Identifiants développeur ScreenScraper, lus dans secrets.cfg (à côté de
@@ -367,7 +398,8 @@ func enregistrer() -> void:
 		"executables": executables,
 		"emulateurs_consoles": emulateurs_consoles,
 		"consoles_perso": consoles_perso,
-		"screenscraper": {"identifiant": ss_identifiant, "mot_de_passe": ss_mot_de_passe, "videos": ss_videos},
+		"screenscraper": {"identifiant": ss_identifiant, "mot_de_passe": ss_mot_de_passe, "elements": ss_elements},
+		"ffmpeg": ffmpeg,
 	}
 	if not Fichiers.ecrire_json(chemin_donnees("config.json"), donnees):
 		Journal.erreur("Impossible d'enregistrer les réglages dans %s" % chemin_donnees())
@@ -436,7 +468,12 @@ func _charger() -> void:
 	if d.get("screenscraper") is Dictionary:
 		ss_identifiant = String(d["screenscraper"].get("identifiant", ""))
 		ss_mot_de_passe = String(d["screenscraper"].get("mot_de_passe", ""))
-		ss_videos = bool(d["screenscraper"].get("videos", false))
+		if d["screenscraper"].get("elements") is Dictionary:
+			ss_elements.merge(d["screenscraper"]["elements"], true)
+		elif d["screenscraper"].has("videos"):
+			# Anciens réglages : seule l'option vidéo existait.
+			ss_elements["video"] = bool(d["screenscraper"]["videos"])
+	ffmpeg = String(d.get("ffmpeg", ""))
 	Journal.info("Réglages chargés depuis %s" % dossier_donnees)
 
 

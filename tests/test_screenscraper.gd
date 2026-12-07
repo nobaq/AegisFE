@@ -43,7 +43,7 @@ func _ready() -> void:
 	var q: Dictionary = ScreenScraper.quotas(reponse)
 	_verifier(q["faites"] == 12 and q["max"] == 20000 and q["threads"] == 1, "quotas lus")
 
-	var analyse: Dictionary = ScreenScraper.analyser_jeu(reponse["response"]["jeu"], false)
+	var analyse: Dictionary = ScreenScraper.analyser_jeu(reponse["response"]["jeu"], {})
 	var infos: Dictionary = analyse["infos"]
 	_verifier(infos["titre"] == "Super Metroid (FR)", "titre de la région fr en priorité")
 	_verifier(infos["resume"] == "Samus revient sur Zèbes.", "résumé en français")
@@ -59,8 +59,11 @@ func _ready() -> void:
 	_verifier(par_cle.get("jaquette", {}).get("url", "") == "https://exemple/eu.png", "jaquette européenne préférée à l'américaine")
 	_verifier(par_cle.has("capture") and par_cle.has("fanart"), "capture et illustration retenues")
 	_verifier(not par_cle.has("video"), "pas de vidéo quand l'option est désactivée")
-	_verifier(ScreenScraper.analyser_jeu(reponse["response"]["jeu"], true)["medias"].any(
+	_verifier(ScreenScraper.analyser_jeu(reponse["response"]["jeu"], {"video": true})["medias"].any(
 		func(m: Dictionary) -> bool: return m["cle"] == "video" and m["format"] == "mp4"), "vidéo retenue quand l'option est active")
+	var limite: Dictionary = ScreenScraper.analyser_jeu(reponse["response"]["jeu"], {"titre": false, "infos": false, "capture": false})
+	_verifier(not limite["infos"].has("titre") and not limite["infos"].has("annee") and limite["infos"].has("resume"), "infos non voulues écartées")
+	_verifier(not limite["medias"].any(func(m: Dictionary) -> bool: return m["cle"] == "capture"), "média non voulu écarté")
 
 	var adresse: String = ScreenScraper.adresse("jeuInfos.php", {"devid": "d", "devpassword": "p"}, "membre", "mdp", {"romnom": "Super Metroid (Europe).zip", "systemeid": 4})
 	_verifier(adresse.begins_with(ScreenScraper.API + "jeuInfos.php?"), "adresse du service")
