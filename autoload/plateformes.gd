@@ -7,6 +7,8 @@ const COULEUR_DEFAUT: Color = Color(0.604, 0.627, 0.667)
 var _plateformes: Array[Dictionary] = []
 var _par_id: Dictionary = {}
 var _couleurs: Dictionary = {}
+# Images de consoles déjà chargées (clé : chemin + date de modification).
+var _images: Dictionary = {}
 # Nom de dossier en minuscules -> id de console. Lu par le fil du scan :
 # rempli une fois au démarrage, jamais modifié ensuite.
 var _par_dossier: Dictionary = {}
@@ -41,12 +43,28 @@ func couleur_famille(famille: String) -> Color:
 	return _couleurs.get(famille, COULEUR_DEFAUT)
 
 
-## Couleur propre à la console si le catalogue en donne une, sinon celle de sa famille.
+## Couleur choisie par l'utilisateur, sinon celle du catalogue, sinon celle de la famille.
 func couleur(id: String) -> Color:
+	var perso: Dictionary = Config.perso_console(id)
+	if perso.has("couleur"):
+		return Color(String(perso["couleur"]))
 	var p: Dictionary = obtenir(id)
 	if p.has("couleur"):
 		return Color(String(p["couleur"]))
 	return couleur_famille(p.get("famille", "Autres"))
+
+
+## Image choisie par l'utilisateur pour la console, ou null.
+func image(id: String) -> Texture2D:
+	var relatif: String = String(Config.perso_console(id).get("image", ""))
+	if relatif.is_empty() or Config.dossier_donnees.is_empty():
+		return null
+	var chemin: String = Config.chemin_donnees(relatif)
+	var cle: String = "%s@%d" % [chemin, FileAccess.get_modified_time(chemin)]
+	if not _images.has(cle):
+		var img := Image.load_from_file(chemin)
+		_images[cle] = ImageTexture.create_from_image(img) if img != null else null
+	return _images[cle]
 
 
 ## Sigle affiché en grand sur les cartes (SNES, PS, MD…).

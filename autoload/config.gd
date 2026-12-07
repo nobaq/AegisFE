@@ -8,6 +8,8 @@ extends Node
 signal theme_change(nom: String)
 ## Porte le format effectif (jamais « auto »).
 signal format_change(format: String)
+## Couleur ou image d'une console modifiée par l'utilisateur.
+signal consoles_changees
 
 const THEMES: Array = ["musee", "oled", "canape"]
 const FORMATS: Array = ["auto", "bureau", "portable", "tactile"]
@@ -25,6 +27,10 @@ var dossier_donnees: String = ""
 ## Dossier des émulateurs ({emus} dans data/emulateurs_<systeme>.json) et des BIOS ({bios}).
 var dossier_emulateurs: String = ""
 var dossier_bios: String = ""
+## Exécutables trouvés ou choisis : "console/profil" -> chemin complet.
+var executables: Dictionary = {}
+## Apparence propre à chaque console : id -> {"couleur": "#rrggbb", "image": chemin relatif aux données}.
+var consoles_perso: Dictionary = {}
 var portable: bool = false
 ## Bibliothèque d'exemple, rien n'est enregistré (tests, captures).
 var mode_demo: bool = false
@@ -137,6 +143,69 @@ func definir_dossier_outils(type: String, chemin: String) -> String:
 	return ""
 
 
+## Exécutable mémorisé pour un profil d'émulateur, ou "".
+func executable(console: String, profil: String) -> String:
+	return String(executables.get("%s/%s" % [console, profil], ""))
+
+
+func definir_executable(console: String, profil: String, chemin: String) -> void:
+	var cle: String = "%s/%s" % [console, profil]
+	if chemin.is_empty():
+		executables.erase(cle)
+	else:
+		executables[cle] = Fichiers.normaliser_chemin(chemin)
+	Journal.info("Exécutable de %s : %s" % [cle, chemin if not chemin.is_empty() else "automatique"])
+	enregistrer()
+
+
+func perso_console(id: String) -> Dictionary:
+	return consoles_perso.get(id, {})
+
+
+## Couleur propre à une console ("" = celle du catalogue).
+func definir_couleur_console(id: String, couleur: String) -> void:
+	var perso: Dictionary = consoles_perso.get(id, {})
+	if couleur.is_empty():
+		perso.erase("couleur")
+	else:
+		perso["couleur"] = couleur
+	_ranger_perso(id, perso)
+
+
+## Copie l'image choisie dans <données>/medias/consoles/ (jamais de lien vers
+## l'original, qui peut être déplacé). Renvoie une erreur ou "".
+func definir_image_console(id: String, source: String) -> String:
+	if dossier_donnees.is_empty() or mode_demo:
+		return tr("Choisissez d'abord un dossier de données.")
+	var extension: String = source.get_extension().to_lower()
+	if not extension in ["png", "jpg", "jpeg", "webp"]:
+		return tr("Format d'image non pris en charge : utilisez PNG, JPG ou WebP.")
+	var relatif: String = "medias/consoles/%s.%s" % [id, extension]
+	var cible: String = chemin_donnees(relatif)
+	DirAccess.make_dir_recursive_absolute(cible.get_base_dir())
+	if DirAccess.copy_absolute(source, cible) != OK:
+		return tr("Impossible de copier l'image dans %s.") % cible.get_base_dir()
+	var perso: Dictionary = consoles_perso.get(id, {})
+	perso["image"] = relatif
+	_ranger_perso(id, perso)
+	return ""
+
+
+func retirer_image_console(id: String) -> void:
+	var perso: Dictionary = consoles_perso.get(id, {})
+	perso.erase("image")
+	_ranger_perso(id, perso)
+
+
+func _ranger_perso(id: String, perso: Dictionary) -> void:
+	if perso.is_empty():
+		consoles_perso.erase(id)
+	else:
+		consoles_perso[id] = perso
+	enregistrer()
+	consoles_changees.emit()
+
+
 ## Renvoie un message d'erreur, ou "" si le dossier est accepté.
 func definir_dossier_donnees(chemin: String) -> String:
 	if portable:
@@ -173,6 +242,8 @@ func enregistrer() -> void:
 		"dossiers_roms": Array(dossiers_roms),
 		"dossier_emulateurs": dossier_emulateurs,
 		"dossier_bios": dossier_bios,
+		"executables": executables,
+		"consoles_perso": consoles_perso,
 	}
 	if not Fichiers.ecrire_json(chemin_donnees("config.json"), donnees):
 		Journal.erreur("Impossible d'enregistrer les réglages dans %s" % chemin_donnees())
@@ -227,6 +298,10 @@ func _charger() -> void:
 	dossiers_roms = PackedStringArray(d.get("dossiers_roms", []))
 	dossier_emulateurs = String(d.get("dossier_emulateurs", ""))
 	dossier_bios = String(d.get("dossier_bios", ""))
+	if d.get("executables") is Dictionary:
+		executables = d["executables"]
+	if d.get("consoles_perso") is Dictionary:
+		consoles_perso = d["consoles_perso"]
 	Journal.info("Réglages chargés depuis %s" % dossier_donnees)
 
 

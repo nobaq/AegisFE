@@ -18,6 +18,9 @@ func _ready() -> void:
 	await _scenario("1_accueil_bureau", "musee", "bureau", "accueil", {})
 	await _scenario("2_consoles", "musee", "bureau", "consoles", {})
 	await _scenario("3_liste_snes", "musee", "bureau", "liste_jeux", {"console": "snes"})
+	Config.definir_couleur_console("snes", "#3DBDAE")
+	await _scenario("3b_personnaliser", "musee", "bureau", "liste_jeux", {"console": "snes", "perso": true})
+	Config.definir_couleur_console("snes", "")
 	await _scenario("4_fiche", "musee", "bureau", "fiche_jeu", {"id": "snes/Super Metroid (Europe).zip"})
 	# Le jeu d'exemple n'a pas de fichier : le lancement affiche le message d'erreur.
 	Lanceur.lancer("snes/Super Metroid (Europe).zip")

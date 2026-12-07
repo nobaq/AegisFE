@@ -63,6 +63,7 @@ func _ready() -> void:
 	Config.format_change.connect(_sur_apparence)
 	get_viewport().gui_focus_changed.connect(_sur_focus)
 	Bibliotheque.bibliotheque_changee.connect(_sur_bibliotheque)
+	Config.consoles_changees.connect(_sur_bibliotheque)
 	Lanceur.partie_lancee.connect(_sur_partie_lancee)
 	Lanceur.partie_terminee.connect(_sur_partie_terminee)
 	Lanceur.lancement_echoue.connect(_sur_lancement_echoue)

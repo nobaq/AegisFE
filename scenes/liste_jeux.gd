@@ -51,6 +51,8 @@ func _ready() -> void:
 		sous_titre = Affichage.nombre(_source.size(), "%d jeu", "%d jeux")
 
 	entete(colonne, _titre, sous_titre)
+	if parametres.has("console"):
+		_personnalisation(colonne, parametres["console"])
 	if _source.is_empty():
 		message(colonne, tr("Aucun jeu ici pour l'instant."))
 		return
@@ -246,3 +248,121 @@ func _par_session(a: Dictionary, b: Dictionary) -> bool:
 	if sa != sb:
 		return sa > sb
 	return Bibliotheque.trier_par_titre(a, b)
+
+
+# --- Personnalisation de la console : couleur et image du bandeau ---
+
+const COULEURS: Array = [
+	["#E8625A", "Rouge"], ["#E3A85F", "Ambre"], ["#D9C85A", "Jaune"], ["#7BC47F", "Vert"],
+	["#3DBDAE", "Turquoise"], ["#6B97F2", "Bleu"], ["#BC8CEB", "Violet"], ["#E07FB0", "Rose"],
+	["#9AA3B2", "Gris"],
+]
+const FILTRES_IMAGE: PackedStringArray = ["*.png, *.jpg, *.jpeg, *.webp ; Images"]
+
+var _message_perso: Label
+
+
+func _personnalisation(colonne: VBoxContainer, id: String) -> void:
+	var ouvert: bool = parametres.get("perso", false)
+	var bascule: Button = bouton(tr("Fermer la personnalisation") if ouvert else tr("Personnaliser la console"),
+		"perso", "theme", _basculer_perso)
+	bascule.size_flags_horizontal = Control.SIZE_SHRINK_BEGIN
+	colonne.add_child(bascule)
+	if not ouvert:
+		return
+
+	var e: float = echelle()
+	var cadre := PanelContainer.new()
+	cadre.theme_type_variation = "Encadre"
+	colonne.add_child(cadre)
+	var corps := HBoxContainer.new()
+	corps.add_theme_constant_override("separation", roundi(32 * e))
+	cadre.add_child(corps)
+
+	# Aperçu : la carte telle qu'elle apparaîtra dans les grilles.
+	var apercu: CarteConsole = CARTE_CONSOLE.instantiate()
+	apercu.configurer(id)
+	apercu.focus_mode = Control.FOCUS_NONE
+	apercu.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	apercu.size_flags_vertical = Control.SIZE_SHRINK_BEGIN
+	corps.add_child(apercu)
+
+	var reglages := VBoxContainer.new()
+	reglages.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	reglages.add_theme_constant_override("separation", roundi(12 * e))
+	corps.add_child(reglages)
+
+	var titre_couleur := Label.new()
+	titre_couleur.theme_type_variation = "Gras"
+	titre_couleur.text = tr("Couleur")
+	reglages.add_child(titre_couleur)
+	var pastilles := HFlowContainer.new()
+	pastilles.add_theme_constant_override("h_separation", roundi(10 * e))
+	pastilles.add_theme_constant_override("v_separation", roundi(10 * e))
+	reglages.add_child(pastilles)
+	var actuelle: String = String(Config.perso_console(id).get("couleur", "")).to_upper()
+	for c: Array in COULEURS:
+		pastilles.add_child(_pastille(id, c[0], tr(c[1]), actuelle == String(c[0]).to_upper(), e))
+	var origine: Button = bouton(tr("Couleur d'origine"), "couleur_origine", "", _definir_couleur.bind(id, ""))
+	origine.disabled = actuelle.is_empty()
+	pastilles.add_child(origine)
+
+	var titre_image := Label.new()
+	titre_image.theme_type_variation = "Gras"
+	titre_image.text = tr("Image du bandeau")
+	reglages.add_child(titre_image)
+	var actions := HFlowContainer.new()
+	actions.add_theme_constant_override("h_separation", roundi(10 * e))
+	actions.add_theme_constant_override("v_separation", roundi(10 * e))
+	reglages.add_child(actions)
+	var choisir: Button = bouton(tr("Choisir une image…"), "image_choisir", "dossier", _choisir_image.bind(id))
+	choisir.disabled = Config.mode_demo
+	actions.add_child(choisir)
+	var retirer: Button = bouton(tr("Retirer l'image"), "image_retirer", "", Config.retirer_image_console.bind(id))
+	retirer.disabled = not Config.perso_console(id).has("image")
+	actions.add_child(retirer)
+
+	_message_perso = Label.new()
+	_message_perso.theme_type_variation = "TexteSecondaire"
+	_message_perso.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
+	_message_perso.auto_translate_mode = Node.AUTO_TRANSLATE_MODE_DISABLED
+	_message_perso.text = tr("Les réglages de démonstration ne sont pas enregistrés.") if Config.mode_demo \
+		else tr("L'image est copiée dans le dossier de données : l'original n'est jamais modifié.")
+	reglages.add_child(_message_perso)
+
+
+# Pastille ronde de couleur ; l'anneau de focus du thème reste visible autour.
+func _pastille(id: String, hex: String, nom: String, choisie: bool, e: float) -> Button:
+	var b: Button = bouton("", "couleur_" + hex.trim_prefix("#"), "", _definir_couleur.bind(id, hex))
+	b.tooltip_text = nom
+	b.custom_minimum_size = Vector2(52, 52) * e
+	var couleur := Color(hex)
+	for etat: String in ["normal", "hover", "pressed", "hover_pressed", "disabled"]:
+		var style := StyleBoxFlat.new()
+		style.bg_color = couleur.lightened(0.12) if etat.begins_with("hover") else couleur
+		style.set_corner_radius_all(roundi(26 * e))
+		if choisie:
+			style.set_border_width_all(roundi(4 * e))
+			style.border_color = Config.palette().texte
+		b.add_theme_stylebox_override(etat, style)
+	return b
+
+
+func _basculer_perso() -> void:
+	parametres["perso"] = not parametres.get("perso", false)
+	# Le cadre reconstruit la page et rend le focus au bouton de bascule.
+	Config.consoles_changees.emit()
+
+
+func _definir_couleur(id: String, hex: String) -> void:
+	Config.definir_couleur_console(id, hex)
+
+
+func _choisir_image(id: String) -> void:
+	choisir_fichier(tr("Image pour %s") % Plateformes.nom(id), "", FILTRES_IMAGE, _image_choisie.bind(id))
+
+
+func _image_choisie(chemin: String, id: String) -> void:
+	var erreur: String = Config.definir_image_console(id, chemin)
+	if not erreur.is_empty() and _message_perso != null:
+		_message_perso.text = erreur

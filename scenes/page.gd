@@ -71,6 +71,25 @@ func choisir_dossier(titre: String, depart: String, rappel: Callable) -> void:
 	dialogue.popup_centered_ratio(0.7)
 
 
+## Sélecteur de fichier du système ; « filtres » au format Godot (« *.exe ; Programmes »).
+func choisir_fichier(titre: String, depart: String, filtres: PackedStringArray, rappel: Callable) -> void:
+	var dialogue := FileDialog.new()
+	dialogue.file_mode = FileDialog.FILE_MODE_OPEN_FILE
+	dialogue.access = FileDialog.ACCESS_FILESYSTEM
+	dialogue.use_native_dialog = true
+	dialogue.title = titre
+	dialogue.filters = filtres
+	if not depart.is_empty() and DirAccess.dir_exists_absolute(depart):
+		dialogue.current_dir = depart
+	dialogue.file_selected.connect(func(fichier: String) -> void:
+		dialogue.queue_free()
+		rappel.call(fichier)
+	)
+	dialogue.canceled.connect(dialogue.queue_free)
+	add_child(dialogue)
+	dialogue.popup_centered_ratio(0.7)
+
+
 ## Retire tous les enfants d'un conteneur, immédiatement.
 func vider(conteneur: Node) -> void:
 	for enfant: Node in conteneur.get_children():
@@ -236,12 +255,7 @@ func etagere(colonne: VBoxContainer, titre: String, cartes: Array[Control]) -> v
 	if cartes.is_empty():
 		return
 	var e: float = echelle()
-	var libelle := Label.new()
-	libelle.theme_type_variation = "SousTitre"
-	libelle.text = titre
-	libelle.auto_translate_mode = Node.AUTO_TRANSLATE_MODE_DISABLED
-	libelle.add_theme_font_size_override("font_size", roundi(22 * e))
-	colonne.add_child(libelle)
+	titre_section(colonne, titre)
 
 	var defilement := ScrollContainer.new()
 	defilement.vertical_scroll_mode = ScrollContainer.SCROLL_MODE_DISABLED
@@ -254,6 +268,15 @@ func etagere(colonne: VBoxContainer, titre: String, cartes: Array[Control]) -> v
 	_avec_marge_focus(defilement, rangee)
 	for carte: Control in cartes:
 		rangee.add_child(carte)
+
+
+func titre_section(colonne: VBoxContainer, titre: String) -> void:
+	var libelle := Label.new()
+	libelle.theme_type_variation = "SousTitre"
+	libelle.text = titre
+	libelle.auto_translate_mode = Node.AUTO_TRANSLATE_MODE_DISABLED
+	libelle.add_theme_font_size_override("font_size", roundi(22 * echelle()))
+	colonne.add_child(libelle)
 
 
 ## Grille de cartes qui passe à la ligne selon la largeur disponible.

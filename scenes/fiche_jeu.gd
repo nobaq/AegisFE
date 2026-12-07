@@ -123,6 +123,9 @@ func _actions(e: float) -> Control:
 	ligne.add_child(_bouton_coeur)
 	_actualiser_coeur()
 
+	if not Lanceur.profils(_console).is_empty():
+		ligne.add_child(bouton(tr("Choisir l'exécutable…"), "executable", "dossier", _choisir_executable))
+
 	_bouton_statut = bouton("", "statut", "termine", _statut_suivant)
 	ligne.add_child(_bouton_statut)
 	_actualiser_statut()
@@ -182,11 +185,29 @@ func _actualiser_statut() -> void:
 	_bouton_statut.text = tr("Statut : %s") % Affichage.statut(_fiche["statut"])
 
 
+func _choisir_executable() -> void:
+	var profil: String = Lanceur.profil_du_jeu(_fiche)
+	var actuel: String = Lanceur.trouver_executable(_console, profil)
+	var depart: String = actuel.get_base_dir() if not actuel.is_empty() else Config.dossier_emulateurs
+	var filtres: PackedStringArray = ["*.exe ; " + tr("Programmes")] if Lanceur.systeme() == "windows" else []
+	choisir_fichier(tr("Exécutable de %s") % Lanceur.nom_profil(_console, profil), depart, filtres, _definir_executable.bind(profil))
+
+
+func _definir_executable(chemin: String, profil: String) -> void:
+	Config.definir_executable(_console, profil, chemin)
+	_verifier_emulateur()
+	if _message.text.is_empty():
+		_message.text = tr("Exécutable enregistré pour %s.") % Lanceur.nom_profil(_console, profil)
+
+
 # Prévient dès l'ouverture de la fiche si le jeu ne pourra pas se lancer.
 func _verifier_emulateur() -> void:
-	if Lanceur.profils(_console).is_empty():
+	var profil: String = Lanceur.profil_du_jeu(_fiche)
+	if profil.is_empty():
 		_message.text = tr("Aucun émulateur n'est prévu pour cette console.")
-	elif Config.dossier_emulateurs.is_empty() and not Config.mode_demo:
-		_message.text = tr("Choisissez le dossier de vos émulateurs dans les Paramètres pour pouvoir jouer.")
+	elif Config.mode_demo:
+		_message.text = ""
+	elif Lanceur.trouver_executable(_console, profil).is_empty():
+		_message.text = tr("%s est introuvable : choisissez le dossier des émulateurs dans les Paramètres, ou indiquez l'exécutable avec « Choisir l'exécutable… ».") % Lanceur.nom_profil(_console, profil)
 	else:
 		_message.text = ""

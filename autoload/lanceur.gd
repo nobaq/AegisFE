@@ -114,15 +114,16 @@ func lancer(id: String) -> bool:
 	if rom.is_empty() or not (FileAccess.file_exists(rom) or DirAccess.dir_exists_absolute(rom)):
 		return _echec(id, tr("Fichier du jeu introuvable : %s. Relancez la recherche des jeux.") % (rom if not rom.is_empty() else fiche["fichier"]), "")
 
-	var exe_brut: String = String(p.get("exe", ""))
-	if exe_brut.contains("{emus}") and Config.dossier_emulateurs.is_empty():
-		return _echec(id, tr("Choisissez d'abord le dossier de vos émulateurs dans les Paramètres."), "")
-	var exe: String = _natif(_remplacer(exe_brut, rom))
-	if not FileAccess.file_exists(exe):
-		return _echec(id, tr("Émulateur introuvable : %s") % exe, "")
+	var exe: String = trouver_executable(console, profil)
+	if exe.is_empty():
+		if String(p.get("exe", "")).contains("{emus}") and Config.dossier_emulateurs.is_empty():
+			return _echec(id, tr("Choisissez d'abord le dossier de vos émulateurs dans les Paramètres, ou l'exécutable depuis la fiche du jeu."), "")
+		return _echec(id, tr("Émulateur introuvable : %s n'est ni à l'emplacement prévu (%s) ni dans le dossier des émulateurs. Indiquez-le avec « Choisir l'exécutable… » sur la fiche du jeu.") % [
+			nom_profil(console, profil), _natif(_remplacer(String(p.get("exe", "")), rom))], "")
+	exe = _natif(exe)
 	var args: PackedStringArray = []
 	for brut: Variant in p.get("args", []):
-		args.append(_remplacer(String(brut), rom))
+		args.append(_remplacer(String(brut), rom).replace("{exe_dossier}", _natif(exe.get_base_dir())))
 
 	_commande = "\"%s\" %s" % [exe, " ".join(Array(args).map(func(a: String) -> String: return "\"%s\"" % a))]
 	var pid: int = OS.create_process(exe, args, false)
@@ -138,6 +139,55 @@ func lancer(id: String) -> bool:
 	_minuteur.start()
 	partie_lancee.emit(id)
 	return true
+
+
+## Exécutable d'un profil : celui choisi ou déjà trouvé, sinon l'emplacement
+## prévu par le profil, sinon une recherche par nom dans le dossier des
+## émulateurs (chacun range ses émulateurs à sa façon). "" si introuvable.
+func trouver_executable(console: String, profil: String) -> String:
+	var memorise: String = Config.executable(console, profil)
+	if not memorise.is_empty() and FileAccess.file_exists(memorise):
+		return memorise
+	var p: Dictionary = _consoles.get(console, {}).get("profils", {}).get(profil, {})
+	var prevu: String = _remplacer(String(p.get("exe", "")), "")
+	if not prevu.is_empty() and not prevu.contains("{") and FileAccess.file_exists(prevu):
+		return prevu
+	if Config.dossier_emulateurs.is_empty():
+		return ""
+	var motif: String = String(p.get("motif", String(p.get("exe", "")).get_file()))
+	if motif.is_empty():
+		return ""
+	# On cherche dans le dossier choisi et dans son parent : l'utilisateur a pu
+	# désigner le dossier d'un seul émulateur plutôt que celui qui les contient tous.
+	for racine: String in [Config.dossier_emulateurs, Config.dossier_emulateurs.get_base_dir()]:
+		var trouve: String = _chercher(racine, motif, 0)
+		if not trouve.is_empty():
+			Journal.info("Émulateur trouvé pour %s/%s : %s" % [console, profil, trouve])
+			if not Config.mode_demo:
+				Config.definir_executable(console, profil, trouve)
+			return trouve
+	return ""
+
+
+const PROFONDEUR_RECHERCHE: int = 3
+
+
+func _chercher(dossier: String, motif: String, profondeur: int) -> String:
+	if dossier.is_empty() or not DirAccess.dir_exists_absolute(dossier):
+		return ""
+	for fichier: String in DirAccess.get_files_at(dossier):
+		if fichier.matchn(motif):
+			return dossier.path_join(fichier)
+	if profondeur >= PROFONDEUR_RECHERCHE:
+		return ""
+	for sous: String in DirAccess.get_directories_at(dossier):
+		# Inutile de fouiller les cœurs, shaders et sauvegardes des émulateurs.
+		if sous.to_lower() in ["cores", "shaders", "saves", "states", "cache", "logs", "assets", "system", "bios", "roms"]:
+			continue
+		var trouve: String = _chercher(dossier.path_join(sous), motif, profondeur + 1)
+		if not trouve.is_empty():
+			return trouve
+	return ""
 
 
 ## Ferme l'émulateur de force (il ne répond plus). La progression non sauvegardée est perdue.

@@ -23,4 +23,6 @@ func _ready() -> void:
 	statistiques_collection(colonne)
 	etagere(colonne, tr("Reprendre"), cartes_jeux(Bibliotheque.recents(12)))
 	etagere(colonne, tr("Favoris"), cartes_jeux(Bibliotheque.favoris()))
-	etagere(colonne, tr("Vos consoles"), cartes_consoles(consoles))
+	# Les consoles en briques, sur plusieurs rangées : plus lisible qu'un long défilement.
+	titre_section(colonne, tr("Vos consoles"))
+	grille(colonne, cartes_consoles(consoles))
