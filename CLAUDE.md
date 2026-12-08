@@ -172,7 +172,7 @@ V4
 Scraping FR, cache, choix manuel, vidéos en option
 Une console complète, 9 jeux sur 10 reconnus, résumés en français
 V5
-Finitions Windows : performances, polissage de l'interface, export Windows autonome, sauts de scraping (passer le jeu en cours dans la file, exclure un jeu du scraping depuis sa fiche, choix mémorisé et réversible)
+Finitions Windows : performances, polissage de l'interface, export Windows autonome, sauts de scraping (passer le jeu en cours dans la file, exclure un jeu du scraping depuis sa fiche, choix mémorisé et réversible), vitesse de téléchargement du scraping (téléchargements en parallèle dans la limite maxthreads du compte, médias d'un jeu pendant l'identification du suivant, empreintes calculées d'avance)
 La version exportée est fluide sur 1 000+ jeux et chaque console installée lance un jeu
 V6
 Module Android de lancement (intents), accès aux fichiers, tactile, APK signé
