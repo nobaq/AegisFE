@@ -255,6 +255,9 @@ func _image_chargee(cle: String, image: Image) -> void:
 		if rappel.is_valid():
 			rappel.call(tex)
 	_attentes.erase(cle)
+	if cle.contains("@v"):
+		_vignettes_en_cours -= 1
+		_lancer_vignettes()
 
 
 # --- Vignettes des grilles ---
@@ -268,6 +271,19 @@ const PALIERS_VIGNETTE: Array[int] = [180, 270, 400, 600]
 const QUALITE_VIGNETTE: float = 0.8
 
 var _cache_vignettes: CacheVignettes
+## Vignettes en attente [clé, source, relatif, palier] : quelques-unes à la fois
+## seulement, sinon leur première fabrication occupe tous les cœurs et le
+## défilement saccade.
+var _file_vignettes: Array[Array] = []
+var _vignettes_en_cours: int = 0
+var _vignettes_max: int = clampi(OS.get_processor_count() - 2, 1, 4)
+
+
+func _lancer_vignettes() -> void:
+	while _vignettes_en_cours < _vignettes_max and not _file_vignettes.is_empty():
+		var v: Array = _file_vignettes.pop_front()
+		_vignettes_en_cours += 1
+		_taches_images[v[0]] = WorkerThreadPool.add_task(_charger_vignette.bind(v[0], v[1], v[2], v[3], _cache()), false, "Vignette")
 
 
 func _exit_tree() -> void:
@@ -304,7 +320,8 @@ func vignette(relatif: String, hauteur: float, rappel: Callable) -> void:
 		_attentes[cle].append(rappel)
 		return
 	_attentes[cle] = [rappel]
-	_taches_images[cle] = WorkerThreadPool.add_task(_charger_vignette.bind(cle, source, relatif, palier, _cache()), false, "Vignette")
+	_file_vignettes.append([cle, source, relatif, palier])
+	_lancer_vignettes()
 
 
 ## Plus petit palier qui couvre « pixels » ; 0 au-delà (image d'origine).
