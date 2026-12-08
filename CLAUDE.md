@@ -81,7 +81,7 @@ scenes/       accueil, consoles, liste_jeux, fiche_jeu, lancement, parametres, a
 composants/   carte_jeu, carte_console, barre_laterale, barre_recherche, aide_manette (.tscn + .gd)
 themes/       musee.tres, oled.tres, canape.tres
 data/         plateformes.json, emulateurs_windows.json, emulateurs_linux.json, emulateurs_android.json
-polices/      Fraunces, Inter (OFL)
+polices/      Fraunces, Inter, Barlow Condensed (OFL)
 addons/       lecteur vidéo MP4 (GDE GoZen, étape V4), module Android de lancement (étape V6)
 tests/        ROMs factices (fichiers vides bien nommés) pour tester le scan
 ​
@@ -130,7 +130,7 @@ Commentaires en français, courts, sur le « pourquoi ».
 Interface (référence : maquette validée)
 Navigation : tout doit être utilisable à la manette seule. Anneau de focus très visible, focus jamais perdu, ui_accept = valider (A / Entrée), ui_cancel = retour (B / Échap), Ctrl+K = recherche.
 Formats : bureau/TV (barre latérale complète), console portable (barre réduite à des icônes), tactile (menu en tiroir, cibles ≥ 52 px).
-Polices : Fraunces (titres de pages), Inter (texte), Inter condensée et très grasse (titres de jeu et sections de la fiche, direction « cinéma » du 8 décembre 2026).
+Polices : Fraunces (titres de pages), Inter (texte), Barlow Condensed (titres de jeu et sections de la fiche, direction « cinéma » du 8 décembre 2026).
 Thèmes (jetons : Bleu Nuit / OLED Noir Pur / Mode Canapé) :
 Fond : #0D1520 / #000000 / #0D1520
 Surface (panneaux) : #172432 / #000000 / #172432

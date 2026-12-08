@@ -6,6 +6,7 @@ extends RefCounted
 
 const POLICE_TITRE: String = "res://polices/Fraunces.ttf"
 const POLICE_TEXTE: String = "res://polices/Inter.ttf"
+const POLICE_CONDENSEE: String = "res://polices/BarlowCondensed-%s.ttf"
 const TAILLE_TEXTE: int = 18
 const RAYON: int = 10
 const RAYON_CARTE: int = 14
@@ -47,18 +48,14 @@ static func police(graisse: int, titre: bool = false, espacement: int = 0) -> Fo
 	return _polices[cle]
 
 
-## Inter très grasse et resserrée, pour les titres de jeu (allure d'affiche de cinéma).
-# Le dépôt n'a pas de police condensée : on resserre Inter horizontalement.
-## « taille » : taille d'affichage, pour resserrer aussi l'espace entre les lettres
-## (la transformation n'amincit que le dessin des lettres, pas leur avancée).
-static func police_condensee(graisse: int, taille: int) -> Font:
-	var cle: String = "condensee/%d/%d" % [graisse, taille]
-	if not _polices.has(cle):
-		var variation: FontVariation = _police(POLICE_TEXTE, graisse, -roundi(taille * 0.085)) as FontVariation
-		if variation != null:
-			variation.variation_transform = Transform2D(Vector2(0.84, 0), Vector2(0, 1), Vector2.ZERO)
-		_polices[cle] = variation
-	return _polices[cle]
+## Barlow Condensed (OFL), pour les titres de jeu : allure d'affiche de cinéma.
+## La graisse choisit le fichier : 800 et plus ExtraBold, 650 et plus Bold, sinon SemiBold.
+## « taille » est gardée pour les appels existants ; la police n'en dépend plus.
+static func police_condensee(graisse: int, _taille: int = 0) -> Font:
+	var fichier: String = POLICE_CONDENSEE % ("ExtraBold" if graisse >= 800 else ("Bold" if graisse >= 650 else "SemiBold"))
+	if not _polices.has(fichier):
+		_polices[fichier] = load(fichier) if ResourceLoader.exists(fichier) else police(graisse)
+	return _polices[fichier]
 
 
 static func _fonds(t: Theme, p: Palette, e: float) -> void:
