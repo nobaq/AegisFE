@@ -36,6 +36,25 @@ static func normaliser_chemin(chemin: String) -> String:
 	return propre
 
 
+## Android : le sélecteur du système renvoie une adresse content:// ; avec
+## l'accès à tous les fichiers, on la traduit en vrai chemin, que les
+## émulateurs savent aussi ouvrir. Toute autre valeur est rendue telle quelle.
+static func depuis_android(adresse: String) -> String:
+	const STOCKAGE: String = "content://com.android.externalstorage.documents/"
+	if not adresse.begins_with(STOCKAGE):
+		return adresse
+	# Un fichier choisi dans un dossier porte « /document/ » ; sinon « /tree/ ».
+	var morceau: String = adresse.get_slice("/document/", 1) if adresse.contains("/document/") \
+		else adresse.get_slice("/tree/", 1)
+	var decode: String = morceau.uri_decode()
+	if not decode.contains(":"):
+		return adresse
+	var volume: String = decode.get_slice(":", 0)
+	var relatif: String = decode.substr(volume.length() + 1)
+	var racine: String = "/storage/emulated/0" if volume == "primary" else "/storage/" + volume
+	return normaliser_chemin(racine.path_join(relatif))
+
+
 ## Vrai si « chemin » est « parent » ou se trouve dedans (sans tenir compte de la casse).
 static func est_dans(chemin: String, parent: String) -> bool:
 	var a: String = normaliser_chemin(chemin).to_lower()

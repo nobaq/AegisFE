@@ -52,6 +52,7 @@ func _ready() -> void:
 
 	_tester_vitesse_recherche()
 	_tester_cache_vignettes()
+	_tester_adresses_android()
 	print("--- %d vérifications, %d échec(s)" % [_verifs, _echecs])
 	get_tree().quit(1 if _echecs > 0 else 0)
 
@@ -133,3 +134,12 @@ func _par_titre(liste: Array, titre: String) -> Dictionary:
 		if f["titre"] == titre:
 			return f
 	return {}
+
+
+# Le sélecteur d'Android renvoie des adresses content:// : AegisFE les lit en chemins.
+func _tester_adresses_android() -> void:
+	_egal("android : dossier interne", Fichiers.depuis_android("content://com.android.externalstorage.documents/tree/primary%3AROMs"), "/storage/emulated/0/ROMs")
+	_egal("android : sous-dossier", Fichiers.depuis_android("content://com.android.externalstorage.documents/tree/primary%3AROMs%2Fmegadrive"), "/storage/emulated/0/ROMs/megadrive")
+	_egal("android : carte SD", Fichiers.depuis_android("content://com.android.externalstorage.documents/tree/1A2B-3C4D%3AJeux"), "/storage/1A2B-3C4D/Jeux")
+	_egal("android : fichier", Fichiers.depuis_android("content://com.android.externalstorage.documents/tree/primary%3AROMs/document/primary%3AROMs%2Fgba%2F170.zip"), "/storage/emulated/0/ROMs/gba/170.zip")
+	_egal("android : chemin ordinaire inchangé", Fichiers.depuis_android("H:/Emulateurs/Roms"), "H:/Emulateurs/Roms")

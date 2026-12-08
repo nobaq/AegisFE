@@ -69,7 +69,7 @@ func choisir_dossier(titre: String, depart: String, rappel: Callable) -> void:
 		dialogue.current_dir = depart
 	dialogue.dir_selected.connect(func(dossier: String) -> void:
 		dialogue.queue_free()
-		rappel.call(dossier)
+		rappel.call(Fichiers.depuis_android(dossier))
 	)
 	dialogue.canceled.connect(dialogue.queue_free)
 	add_child(dialogue)
@@ -88,7 +88,7 @@ func choisir_fichier(titre: String, depart: String, filtres: PackedStringArray, 
 		dialogue.current_dir = depart
 	dialogue.file_selected.connect(func(fichier: String) -> void:
 		dialogue.queue_free()
-		rappel.call(fichier)
+		rappel.call(Fichiers.depuis_android(fichier))
 	)
 	dialogue.canceled.connect(dialogue.queue_free)
 	add_child(dialogue)
@@ -107,7 +107,7 @@ func choisir_fichiers(titre: String, depart: String, filtres: PackedStringArray,
 		dialogue.current_dir = depart
 	dialogue.files_selected.connect(func(fichiers: PackedStringArray) -> void:
 		dialogue.queue_free()
-		rappel.call(fichiers)
+		rappel.call(PackedStringArray(Array(fichiers).map(Fichiers.depuis_android)))
 	)
 	dialogue.canceled.connect(dialogue.queue_free)
 	add_child(dialogue)
