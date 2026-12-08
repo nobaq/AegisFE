@@ -35,8 +35,16 @@ func _ready() -> void:
 
 func _parcours(format: String) -> void:
 	var tactile: bool = format == "tactile"
-	# Accueil -> fiche -> Jouer (le jeu d'exemple n'a pas de fichier : message
-	# d'erreur, qui doit garder puis rendre le focus) -> favori -> retour.
+	# Accueil : « Reprendre la partie » a le focus et relance le dernier jeu (le
+	# jeu d'exemple n'a pas de fichier : message d'erreur, focus rendu ensuite).
+	_exiger_cle("reprendre", "")
+	await _appuyer("ui_accept")
+	_exiger_cle("", "Compris")
+	await _appuyer("ui_accept")
+	_exiger_cle("reprendre", "")
+	# Voir la fiche -> Jouer (même message d'erreur) -> favori -> retour.
+	await _appuyer("ui_right")
+	_exiger_cle("reprendre_fiche", "")
 	await _appuyer("ui_accept")
 	await _appuyer("ui_accept")
 	_exiger_cle("", "Compris")

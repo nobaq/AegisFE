@@ -70,6 +70,7 @@ func _ready() -> void:
 	get_viewport().size_changed.connect(_adapter_largeur)
 	Bibliotheque.bibliotheque_changee.connect(_sur_bibliotheque)
 	Config.consoles_changees.connect(_sur_bibliotheque)
+	Bibliotheque.collections_changees.connect(_sur_collections)
 	Lanceur.partie_lancee.connect(_sur_partie_lancee)
 	Lanceur.partie_terminee.connect(_sur_partie_terminee)
 	Lanceur.lancement_echoue.connect(_sur_lancement_echoue)
@@ -505,6 +506,9 @@ func _depuis_barre(entree: String) -> void:
 	if entree.begins_with("console:"):
 		_ouvrir({"page": "liste_jeux", "parametres": {"console": entree.trim_prefix("console:")}}, "")
 		return
+	if entree.begins_with("collection:"):
+		_ouvrir({"page": "liste_jeux", "parametres": {"collection": "perso", "id": entree.trim_prefix("collection:")}}, "")
+		return
 	match entree:
 		"rechercher":
 			_ouvrir({"page": "recherche", "parametres": {}}, "")
@@ -567,6 +571,10 @@ func _entree_barre(entree: Dictionary) -> String:
 		"liste_jeux":
 			if params.has("console"):
 				return "console:" + String(params["console"])
+			if params.get("collection", "") == "perso":
+				return "collection:" + String(params.get("id", ""))
+			if params.get("collection", "") == "introuvables":
+				return "parametres"
 			return params.get("collection", "consoles")
 		"fiche_jeu":
 			return _barre.active
@@ -580,6 +588,13 @@ func _entree_barre(entree: Dictionary) -> String:
 
 func _focaliser_page(cle: String) -> void:
 	if _page == null:
+		return
+	# Une image plus tard : la page est mise en page, et le défilement qui suit
+	# le focus se cale sur la vraie position de l'élément (pas sur une position
+	# provisoire, qui l'envoyait parfois tout en bas).
+	var page: Page = _page
+	await get_tree().process_frame
+	if _page != page or not is_instance_valid(page):
 		return
 	var cible: Control = _page.controle_pour_cle(cle)
 	if cible == null:
@@ -734,6 +749,31 @@ func _sur_bibliotheque() -> void:
 	var focus: Control = get_viewport().gui_get_focus_owner()
 	var dans_page: bool = focus != null and _page != null and _page.is_ancestor_of(focus)
 	_ouvrir(_actuelle, _cle_de(focus), dans_page)
+
+
+# Collection créée, renommée, supprimée ou jeu ajouté : la barre suit, et la
+# page de la collection se redessine (ou laisse place à l'accueil si elle a disparu).
+func _sur_collections() -> void:
+	var focus: Control = get_viewport().gui_get_focus_owner()
+	var dans_barre: bool = focus != null and _barre.is_ancestor_of(focus)
+	_barre.reconstruire()
+	if dans_barre:
+		_barre.bouton_actif().grab_focus()
+	if _mode_assistant or _actuelle.is_empty() or _actuelle["page"] != "liste_jeux":
+		return
+	var params: Dictionary = _actuelle["parametres"]
+	if params.get("collection", "") != "perso":
+		return
+	if Bibliotheque.collection(params.get("id", "")).is_empty():
+		_depuis_barre("accueil")
+		return
+	var cle: String = _cle_de(focus)
+	if params.get("renommer", false):
+		cle = "collection_nom"
+	elif cle.begins_with("collection_"):
+		cle = "collection_renommer"
+	var dans_page: bool = focus != null and _page != null and _page.is_ancestor_of(focus)
+	_ouvrir(_actuelle, cle, dans_page or cle.begins_with("collection_"))
 
 
 # --- Partie en cours et messages d'erreur ---
