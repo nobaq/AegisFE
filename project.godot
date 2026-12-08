@@ -41,6 +41,7 @@ window/size/viewport_height=1060
 window/size/mode=3
 window/stretch/mode="canvas_items"
 window/stretch/aspect="expand"
+window/handheld/orientation=4
 
 [internationalization]
 
@@ -52,3 +53,4 @@ locale/fallback="fr"
 renderer/rendering_method="gl_compatibility"
 renderer/rendering_method.mobile="gl_compatibility"
 shader_compiler/shader_cache/enabled=false
+textures/vram_compression/import_etc2_astc=true
