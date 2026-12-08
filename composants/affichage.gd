@@ -142,9 +142,21 @@ static func ignorer_souris(noeud: Node) -> void:
 ## Le survol à la souris déplace le focus : un seul élément mis en avant à la fois.
 static func focus_au_survol(c: Control) -> void:
 	c.mouse_entered.connect(func() -> void:
+		# Un élément qui glisse sous une souris immobile (défilement à la manette)
+		# ne vole pas la sélection : seul un vrai mouvement de la souris compte.
+		if Time.get_ticks_msec() - _dernier_mouvement_souris_ms > 150:
+			return
 		if c.focus_mode != Control.FOCUS_NONE and c.is_visible_in_tree():
 			c.grab_focus()
 	)
+
+
+## Instant (ms) du dernier vrai mouvement de la souris.
+static var _dernier_mouvement_souris_ms: int = -100000
+
+
+static func noter_mouvement_souris() -> void:
+	_dernier_mouvement_souris_ms = Time.get_ticks_msec()
 
 
 ## Léger agrandissement de l'élément qui a le focus, en plus de l'anneau.

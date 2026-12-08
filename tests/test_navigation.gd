@@ -14,9 +14,11 @@ func _ready() -> void:
 	# Bibliothèque d'exemple : le test ne dépend ni des ROMs ni du dossier de données.
 	Config.activer_demo()
 	Bibliotheque.charger_exemple()
-	add_child(PRINCIPAL.instantiate())
+	var principal: Node = PRINCIPAL.instantiate()
+	add_child(principal)
 	await _images(5)
 	_verifier("démarrage")
+	await _tester_stick(principal)
 
 	for format: String in ["bureau", "portable", "tactile"]:
 		Config.definir_format(format)
@@ -112,6 +114,8 @@ func _parcours(format: String) -> void:
 	# changement de thème à la manette.
 	await _aller_vers_entree("Paramètres")
 	await _appuyer("ui_accept")
+	# La page prend le focus une image après sa mise en page (principal._focaliser_page).
+	await _images(3)
 	_exiger_prefixe("onglet_")
 	# Chaque onglet s'ouvre à la manette et se parcourt sans perdre le focus.
 	for onglet: String in ["medias", "screenscraper", "emulateurs", "a_propos", "apparence"]:
@@ -142,13 +146,63 @@ func _parcours(format: String) -> void:
 	await _appuyer("ui_cancel")
 
 
+# Stick droit sur l'accueil : la page défile sans changer la sélection, puis
+# la sélection passe sur un élément visible, sans que la vue ne bouge.
+func _tester_stick(principal: Node) -> void:
+	# Sans manette branchée, le _process de la fenêtre lirait un stick au repos
+	# et relâcherait aussitôt : le test pilote seul le défilement.
+	principal.set_process(false)
+	var avant: String = _cle_focus()
+	var zone: ScrollContainer = principal.call("_zone_a_defiler")
+	_etapes += 1
+	if zone == null:
+		_echecs += 1
+		print("ÉCHEC  stick droit : aucune zone à faire défiler")
+		principal.set_process(true)
+		return
+	var depart: int = zone.scroll_vertical
+	for i: int in 30:
+		principal.call("_defiler_au_stick", 1.0 / 60.0, 1.0)
+		await _images(1)
+	var arrivee: int = zone.scroll_vertical
+	_egal_stick("stick droit : la page descend", arrivee > depart + 200, true)
+	_egal_stick("stick droit : sélection inchangée pendant le défilement", _cle_focus(), avant)
+	principal.call("_defiler_au_stick", 1.0 / 60.0, 0.0)
+	await _images(15)
+	var focus: Control = get_viewport().gui_get_focus_owner()
+	_egal_stick("stick droit : sélection visible au relâchement",
+		focus != null and zone.get_global_rect().encloses(focus.get_global_rect()), true)
+	_egal_stick("stick droit : la vue ne bouge plus", zone.scroll_vertical, arrivee)
+	# Retour en haut pour la suite du test.
+	for i: int in 60:
+		principal.call("_defiler_au_stick", 1.0 / 60.0, -1.0)
+		await _images(1)
+	principal.call("_defiler_au_stick", 1.0 / 60.0, 0.0)
+	await _images(5)
+	_egal_stick("stick droit : retour en haut", zone.scroll_vertical, 0)
+	var reprendre: Control = principal.get("_page").call("controle_initial")
+	reprendre.grab_focus()
+	await _images(5)
+	principal.set_process(true)
+
+
+func _egal_stick(nom: String, obtenu: Variant, attendu: Variant) -> void:
+	_etapes += 1
+	if obtenu == attendu:
+		print("ok     %s" % nom)
+	else:
+		_echecs += 1
+		print("ÉCHEC  %s : obtenu %s, attendu %s" % [nom, obtenu, attendu])
+
+
 func _exiger_prefixe(prefixe: String) -> void:
 	_etapes += 1
 	if _cle_focus().begins_with(prefixe):
 		print("ok     focus attendu : %s…" % prefixe)
 	else:
 		_echecs += 1
-		print("ÉCHEC  focus attendu : %s…, obtenu : %s" % [prefixe, _cle_focus()])
+		var f: Control = get_viewport().gui_get_focus_owner()
+		print("ÉCHEC  focus attendu : %s…, obtenu : %s (%s %s)" % [prefixe, _cle_focus(), f.get_class() if f else "aucun", f.get_path() if f else ""])
 
 
 ## Descend dans la barre latérale jusqu'à l'entrée voulue.

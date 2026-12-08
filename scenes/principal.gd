@@ -82,10 +82,101 @@ func _ready() -> void:
 	Journal.info("Interface prête (format %s)" % _format)
 
 
-func _process(_delta: float) -> void:
+func _process(delta: float) -> void:
 	# Gardien du focus : si l'élément focalisé disparaît, on le replace aussitôt.
 	if get_viewport().gui_get_focus_owner() == null:
 		_retablir_focus()
+	_defiler_au_stick(delta, _axe_stick_droit() if get_window().has_focus() else 0.0)
+
+
+# --- Stick droit : défilement ---
+# Le stick droit fait défiler la zone qui contient le focus (la page, ou un
+# menu ouvert par-dessus) sans changer la sélection. Au relâchement, la
+# sélection passe sur l'élément visible le plus proche : A agit sur ce qu'on
+# voit, et le focus ne reste jamais hors de l'écran.
+
+const ZONE_MORTE_STICK: float = 0.2
+## Pixels d'interface par seconde, stick à fond.
+const VITESSE_STICK: float = 2200.0
+
+var _zone_stick: ScrollContainer
+var _reste_stick: float = 0.0
+
+
+# Plusieurs manettes branchées : la plus inclinée l'emporte.
+func _axe_stick_droit() -> float:
+	var axe: float = 0.0
+	for appareil: int in Input.get_connected_joypads():
+		var valeur: float = Input.get_joy_axis(appareil, JOY_AXIS_RIGHT_Y)
+		if absf(valeur) > absf(axe):
+			axe = valeur
+	return axe
+
+
+func _defiler_au_stick(delta: float, axe: float) -> void:
+	var actif: bool = absf(axe) >= ZONE_MORTE_STICK \
+		and not (is_instance_valid(_ecran_partie) and _ecran_partie.visible) \
+		and not (is_instance_valid(_alerte) and _alerte.visible)
+	if not actif:
+		if is_instance_valid(_zone_stick):
+			_focaliser_visible(_zone_stick)
+		_zone_stick = null
+		_reste_stick = 0.0
+		return
+	if not is_instance_valid(_zone_stick):
+		_zone_stick = _zone_a_defiler()
+		if _zone_stick == null:
+			return
+	# Courbe douce : précis près du centre, rapide à fond.
+	var force: float = (absf(axe) - ZONE_MORTE_STICK) / (1.0 - ZONE_MORTE_STICK)
+	_reste_stick += signf(axe) * force * force * VITESSE_STICK * Config.palette().echelle * delta
+	var pas: int = int(_reste_stick)
+	if pas != 0:
+		_reste_stick -= pas
+		_zone_stick.scroll_vertical += pas
+
+
+# Zone défilante la plus proche du focus, sinon celle de la page.
+func _zone_a_defiler() -> ScrollContainer:
+	var noeud: Node = get_viewport().gui_get_focus_owner()
+	while noeud != null:
+		if noeud is ScrollContainer and (noeud as ScrollContainer).vertical_scroll_mode != ScrollContainer.SCROLL_MODE_DISABLED:
+			return noeud
+		noeud = noeud.get_parent()
+	if is_instance_valid(_page):
+		for zone: Node in _page.find_children("*", "ScrollContainer", true, false):
+			if (zone as ScrollContainer).vertical_scroll_mode != ScrollContainer.SCROLL_MODE_DISABLED and (zone as Control).is_visible_in_tree():
+				return zone
+	return null
+
+
+# Le focus est sorti de la vue : il passe sur l'élément entièrement visible
+# le plus proche de son ancienne place.
+func _focaliser_visible(zone: ScrollContainer) -> void:
+	var focus: Control = get_viewport().gui_get_focus_owner()
+	var vue: Rect2 = zone.get_global_rect()
+	if focus != null and zone.is_ancestor_of(focus) and vue.encloses(focus.get_global_rect()):
+		return
+	if focus != null and not zone.is_ancestor_of(focus):
+		return
+	var repere: Vector2 = focus.get_global_rect().get_center() if focus != null else vue.get_center()
+	var meilleur: Control = null
+	var distance: float = INF
+	for c: Node in zone.find_children("*", "Control", true, false):
+		var candidat: Control = c as Control
+		if candidat.focus_mode != Control.FOCUS_ALL or not candidat.is_visible_in_tree():
+			continue
+		var rect: Rect2 = candidat.get_global_rect()
+		if not vue.encloses(rect):
+			continue
+		var d: float = rect.get_center().distance_squared_to(repere)
+		if d < distance:
+			distance = d
+			meilleur = candidat
+	if meilleur != null:
+		# La page ne doit pas se recadrer : l'utilisateur vient de choisir la vue.
+		Page.suspendre_cadrage()
+		meilleur.grab_focus()
 
 
 ## Délai au-delà duquel une fermeture bloquée est forcée.
@@ -897,7 +988,9 @@ func _garder_dans_tiroir(event: InputEvent, focus: Control) -> void:
 # --- Divers ---
 
 func _suivre_appareil(event: InputEvent) -> void:
-	if event is InputEventJoypadButton:
+	if event is InputEventMouseMotion:
+		Affichage.noter_mouvement_souris()
+	elif event is InputEventJoypadButton:
 		_aide.definir_appareil("manette")
 	elif event is InputEventJoypadMotion and absf((event as InputEventJoypadMotion).axis_value) > 0.5:
 		_aide.definir_appareil("manette")

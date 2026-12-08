@@ -205,8 +205,19 @@ func _cadrer_focus(focus: Control, defilement: ScrollContainer, contenu: Control
 		_cadrer_focus_differe.call_deferred(focus, defilement, contenu)
 
 
+## Jusqu'à cet instant (ms), un changement de focus ne fait pas défiler la page.
+static var _cadrage_suspendu_jusqu_a: int = 0
+
+
+## Le prochain changement de focus garde la vue telle quelle (défilement au stick).
+static func suspendre_cadrage() -> void:
+	_cadrage_suspendu_jusqu_a = Time.get_ticks_msec() + 100
+
+
 func _cadrer_focus_differe(focus: Control, defilement: ScrollContainer, contenu: Control) -> void:
 	if not is_instance_valid(focus) or not is_instance_valid(defilement) or not focus.is_inside_tree():
+		return
+	if Time.get_ticks_msec() < _cadrage_suspendu_jusqu_a:
 		return
 	# Focus donné par le survol de la souris : on ne fait pas sauter la page.
 	if focus.get_global_rect().has_point(focus.get_global_mouse_position()):
