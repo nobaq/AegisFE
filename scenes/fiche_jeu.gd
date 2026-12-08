@@ -1,7 +1,7 @@
 extends Page
 ## Fiche d'un jeu, d'après la maquette du kit d'interface (1536 × 1060).
-## En haut, le bandeau panoramique : plateforme, titre, sous-titre, année · genre
-## · studio, Jouer / Favoris / Options, et la jaquette inclinée à droite.
+## En haut, un bandeau compact : plateforme, titre, année · genre · studio,
+## Jouer / Favoris / Options, et la jaquette à droite.
 ## Dessous, « En images » (Captures & vidéo / Boîte & disque) puis « À propos »,
 ## et le panneau Informations (le statut s'y change). Les réglages plus rares
 ## (émulateur, exécutable, médias, ScreenScraper, description) sont dans Options.
@@ -21,8 +21,6 @@ const FORMAT_VIDEO: float = 4.0 / 2.5
 ## Cartes de l'onglet Boîte & disque : format 4 / 4,5.
 const FORMAT_BOITE: float = 4.0 / 4.5
 const VIGNETTES_MAX: int = 4
-## Jaquette du bandeau : rapport 2 / 2,85.
-const FORMAT_JAQUETTE: float = 2.0 / 2.85
 ## Filtre des visuels de la maquette (saturation, luminosité).
 const CODE_FILTRE: String = """
 shader_type canvas_item;
@@ -138,7 +136,6 @@ func _ready() -> void:
 	_construire()
 	_creer_options()
 	_creer_visionneuse()
-	get_viewport().gui_focus_changed.connect(_sur_focus)
 	# Les tailles de texte et les paliers dépendent de la largeur de la fenêtre.
 	_attente_largeur = Timer.new()
 	_attente_largeur.one_shot = true
@@ -156,19 +153,6 @@ func _ready() -> void:
 func _process(_delta: float) -> void:
 	if _notice != null:
 		_notice.visible = not _message.text.is_empty() or _zone_choix.get_child_count() > 0
-
-
-# Le défilement ne suit le focus que jusqu'aux boutons : sur eux, on remonte tout
-# en haut pour revoir le bandeau en entier.
-func _sur_focus(focus: Control) -> void:
-	if is_instance_valid(_actions_haut) and _actions_haut.is_ancestor_of(focus):
-		_remonter.call_deferred()
-
-
-func _remonter() -> void:
-	var defilement: ScrollContainer = _defilement as ScrollContainer
-	if defilement != null and defilement.scroll_vertical > 0:
-		create_tween().tween_property(defilement, "scroll_vertical", 0, 0.18)
 
 
 ## Largeur de la fenêtre en pixels de la maquette (les paliers de styles.css).
@@ -311,127 +295,111 @@ func _titre_section(texte: String, e: float, taille: float = 25.0, filet: bool =
 	return ligne
 
 
-# --- Bandeau panoramique : illustration, titre, actions, jaquette inclinée ---
+# --- Bandeau : illustration, titre, détails, actions, jaquette ---
+# Compact, comme la reprise rapide de l'accueil : l'illustration en fond sous
+# un voile sombre à gauche, le texte lisible dessus, la jaquette droite à
+# droite. Le reste de la fiche apparaît dès l'ouverture.
+
+const HAUTEUR_BANDEAU: float = 260.0
+const HAUTEUR_BANDEAU_TACTILE: float = 300.0
+
 
 func _bandeau(e: float) -> void:
 	var p: Palette = Config.palette()
 	var vw: float = _largeur_fenetre()
 	var tactile: bool = Config.format_effectif() == "tactile" or vw <= 650.0
-	# Paliers de styles.css : 433 px de haut (505 au-delà de 1650 px, 360 sous 1110 px).
-	var hauteur: float = 433.0
-	var marge_h: float = 35.0
-	var marge_v: float = 34.0
-	if tactile:
-		hauteur = 355.0
-		marge_h = 14.0
-		marge_v = 14.0
-	elif vw >= 1650.0:
-		hauteur = 505.0
-		marge_h = 43.0
-		marge_v = 43.0
-	elif vw < 1110.0:
-		hauteur = 360.0
-		marge_h = 23.0
-		marge_v = 23.0
+	var couleur: Color = Plateformes.couleur(_console)
 
-	var cadre: PanelContainer = Affichage.cadre_arrondi(19 * e, Color(p.accent.darkened(0.14), 0.47),
-		Color(0.01, 0.02, 0.03, 0.42), 24 * e, Vector2(0, 16) * e)
-	cadre.custom_minimum_size.y = hauteur * e
+	var cadre: PanelContainer = Affichage.cadre_arrondi(16 * e, Color(p.accent, 0.25), Color(0, 0, 0, 0.35), 18 * e, Vector2(0, 8) * e)
+	cadre.custom_minimum_size.y = (HAUTEUR_BANDEAU_TACTILE if tactile else HAUTEUR_BANDEAU) * e
 	_colonne.add_child(cadre)
 	var interieur: Control = cadre.get_meta("interieur")
-
-	var fond := ColorRect.new()
-	fond.color = p.surface
-	fond.mouse_filter = Control.MOUSE_FILTER_IGNORE
-	interieur.add_child(fond)
-	var scene := Control.new()
-	scene.mouse_filter = Control.MOUSE_FILTER_IGNORE
-	interieur.add_child(scene)
-	var image := TextureRect.new()
-	image.expand_mode = TextureRect.EXPAND_IGNORE_SIZE
-	image.stretch_mode = TextureRect.STRETCH_SCALE
-	image.mouse_filter = Control.MOUSE_FILTER_IGNORE
-	image.material = _materiau(1.16, 1.13)
-	scene.add_child(image)
-	scene.resized.connect(_cadrer_illustration.bind(scene, image, tactile))
-	_charger_illustration(scene, image, tactile)
-	# Voiles de la maquette : sombre à gauche sous le texte, en bas sous les
-	# boutons, et une pointe cuivrée en bas à droite.
-	var sombre: Color = p.fond.lerp(p.surface, 0.2)
+	# Fond aux couleurs de la console, puis l'illustration quand elle arrive.
+	interieur.add_child(Affichage.rect_degrade(PackedColorArray([couleur.darkened(0.55), p.surface]), PackedFloat32Array([0.0, 1.0]), 110.0))
+	interieur.add_child(_illustration_bandeau())
+	# Voile sombre à gauche (en bas au format étroit) : le texte reste lisible.
 	if tactile:
-		interieur.add_child(Affichage.rect_degrade(PackedColorArray([Color(p.fond, 1.0), Color(p.fond, 0.93), Color(p.fond, 0.36), Color(p.fond, 0.0)]),
-			PackedFloat32Array([0.01, 0.26, 0.59, 0.89]), 0.0))
+		interieur.add_child(Affichage.rect_degrade(PackedColorArray([Color(p.fond, 0.1), Color(p.fond, 0.8), Color(p.fond, 0.97)]),
+			PackedFloat32Array([0.0, 0.45, 1.0]), 0.0))
 	else:
-		interieur.add_child(Affichage.rect_degrade(PackedColorArray([Color(sombre, 1.0), Color(sombre, 0.94), Color(sombre, 0.82), Color(sombre, 0.4), Color(sombre, 0.0)]),
-			PackedFloat32Array([0.0, 0.16, 0.32, 0.51, 0.69]), 90.0))
-		interieur.add_child(Affichage.rect_degrade(PackedColorArray([Color(p.fond, 0.93), Color(p.fond, 0.39), Color(p.fond, 0.0)]),
-			PackedFloat32Array([0.0, 0.24, 0.64]), 0.0))
-	interieur.add_child(Affichage.rect_degrade(PackedColorArray([Color(p.fond.lerp(p.accent, 0.1), 0.06), Color(p.accent.darkened(0.2), 0.2)]),
-		PackedFloat32Array([0.55, 1.0]), 155.0))
+		interieur.add_child(Affichage.rect_degrade(PackedColorArray([Color(p.fond, 0.96), Color(p.fond, 0.78), Color(p.fond, 0.1)]),
+			PackedFloat32Array([0.0, 0.5, 1.0]), 90.0))
 
 	var marge := MarginContainer.new()
-	# + 1 px : le liseré du cadre compte dans la mise en page CSS.
-	marge.add_theme_constant_override("margin_left", roundi(marge_h * e) + 1)
-	marge.add_theme_constant_override("margin_right", roundi(marge_h * e) + 1)
-	marge.add_theme_constant_override("margin_top", roundi(marge_v * e) + 1)
-	marge.add_theme_constant_override("margin_bottom", roundi(marge_v * e) + 1)
+	for cote: String in ["left", "right"]:
+		marge.add_theme_constant_override("margin_" + cote, roundi((18 if tactile else 30) * e))
+	for cote: String in ["top", "bottom"]:
+		marge.add_theme_constant_override("margin_" + cote, roundi((18 if tactile else 24) * e))
 	Affichage.poser_dessus(cadre, marge)
-	var corps := HBoxContainer.new()
-	corps.add_theme_constant_override("separation", roundi(20 * e))
-	marge.add_child(corps)
+	var ligne := HBoxContainer.new()
+	ligne.add_theme_constant_override("separation", roundi(28 * e))
+	marge.add_child(ligne)
 
-	# Texte : 600 px au plus, 75 % de la largeur sinon ; calé en bas.
-	var infos := VBoxContainer.new()
-	infos.size_flags_vertical = Control.SIZE_SHRINK_END
-	infos.add_theme_constant_override("separation", 0)
-	corps.add_child(infos)
-	# Largeur tirée de la zone de la page, pas du bandeau : un conteneur grandit
-	# avec ses enfants, la mesure tournerait en rond et ne rétrécirait plus.
-	var utile: float = _largeur_colonne() - 2.0 * (marge_h * e + 1.0)
-	var largeur_texte: float = minf(600.0 * e, utile * (1.0 if tactile else 0.75))
-	infos.custom_minimum_size.x = largeur_texte
-	var vide := Control.new()
-	vide.size_flags_horizontal = Control.SIZE_EXPAND_FILL
-	vide.mouse_filter = Control.MOUSE_FILTER_IGNORE
-	# Sans jaquette (format étroit), pas de vide : son écart ferait déborder.
-	if not tactile:
-		corps.add_child(vide)
+	var textes := VBoxContainer.new()
+	textes.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	textes.alignment = BoxContainer.ALIGNMENT_END if tactile else BoxContainer.ALIGNMENT_CENTER
+	textes.add_theme_constant_override("separation", roundi(6 * e))
+	ligne.add_child(textes)
+	textes.add_child(_badge_plateforme(e))
 
-	infos.add_child(_badge_plateforme(e))
-	infos.add_child(_espace((11.0 if tactile else 13.0) * e))
+	var titre := Label.new()
+	titre.text = String(_fiche["titre"])
+	titre.auto_translate_mode = Node.AUTO_TRANSLATE_MODE_DISABLED
+	titre.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
+	titre.max_lines_visible = 2
+	titre.text_overrun_behavior = TextServer.OVERRUN_TRIM_ELLIPSIS
+	titre.add_theme_font_override("font", FabriqueTheme.police_titre_jeu(0))
+	titre.add_theme_font_size_override("font_size", roundi((34.0 if tactile else clampf(0.028 * vw, 36.0, 46.0)) * e))
+	titre.add_theme_color_override("font_color", p.texte)
+	_ombre(titre, 0.5)
+	textes.add_child(titre)
 
-	var parties: PackedStringArray = _decouper_titre(String(_fiche["titre"]))
-	# Tailles de styles.css, proportionnelles à la largeur de la fenêtre.
-	var taille_titre: float = (clampf(0.0835 * vw, 35.0, 54.0) if tactile else clampf(0.061 * vw, 43.0, 104.0)) * e
-	var taille_sous_titre: float = (clampf(0.056 * vw, 21.0, 33.0) if tactile else clampf(0.0355 * vw, 22.0, 52.0)) * e
-	infos.add_child(_interligne_css(_titre_affiche(parties[0], taille_titre, largeur_texte), 0.87))
-	if parties.size() > 1:
-		infos.add_child(_espace(10 * e))
-		infos.add_child(_interligne_css(_sous_titre_affiche(parties[1], taille_sous_titre), 0.99))
-
+	# Année · genre · studio, en une ligne discrète.
 	var details: PackedStringArray = []
 	for valeur: String in [Affichage.annee(_fiche["annee"]), String(_fiche["genre"]), String(_fiche["studio"])]:
 		if not valeur.strip_edges().is_empty() and valeur != "—":
 			details.append(valeur)
 	if not details.is_empty():
-		infos.add_child(_espace((12.0 if tactile else 19.0) * e))
-		var ligne := HFlowContainer.new()
-		ligne.add_theme_constant_override("h_separation", roundi(10 * e))
-		for i: int in details.size():
-			if i > 0:
-				ligne.add_child(_pastille(p.accent.lightened(0.05), 4 * e))
-			var mot: Label = _texte(details[i], "Texte13")
-			mot.autowrap_mode = TextServer.AUTOWRAP_OFF
-			mot.add_theme_color_override("font_color", p.texte.lerp(p.accent_doux(), 0.25))
-			ligne.add_child(mot)
-		infos.add_child(ligne)
+		var ligne_details: Label = _texte("  ·  ".join(details), "TexteSecondaire")
+		ligne_details.max_lines_visible = 2
+		ligne_details.text_overrun_behavior = TextServer.OVERRUN_TRIM_ELLIPSIS
+		textes.add_child(ligne_details)
 
-	infos.add_child(_espace((13.0 if tactile else 22.0) * e))
+	textes.add_child(_espace(8 * e))
 	_actions_haut = _actions(e)
-	infos.add_child(_actions_haut)
+	textes.add_child(_actions_haut)
 
+	# Jaquette droite à droite, sauf au format étroit.
 	if not tactile:
-		corps.add_child(_jaquette_inclinee(e, vw))
+		var ratio: float = Bibliotheque.ratio_jaquette(_fiche)
+		var hauteur: float = (HAUTEUR_BANDEAU - 48.0) * e
+		var jaquette: PanelContainer = Affichage.jaquette(_fiche, _console, Vector2(hauteur * ratio, hauteur), e)
+		jaquette.size_flags_vertical = Control.SIZE_SHRINK_CENTER
+		ligne.add_child(jaquette)
+
+
+# Illustration (fanart), sinon capture ou écran titre, en fondu ; sans visuel,
+# le dégradé de la console suffit.
+func _illustration_bandeau() -> TextureRect:
+	var image := TextureRect.new()
+	image.expand_mode = TextureRect.EXPAND_IGNORE_SIZE
+	image.stretch_mode = TextureRect.STRETCH_KEEP_ASPECT_COVERED
+	image.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	image.material = _materiau(1.1, 1.0)
+	image.modulate.a = 0.0
+	var medias: Dictionary = _fiche["medias"]
+	for cle: String in ["fanart", "capture", "titre_ecran"]:
+		var relatif: String = String(medias.get(cle, ""))
+		if relatif.is_empty() or not FileAccess.file_exists(Config.chemin_donnees(relatif)):
+			continue
+		var ref: WeakRef = weakref(image)
+		Scraper.texture(relatif, func(tex: Texture2D) -> void:
+			var vivante: TextureRect = ref.get_ref() as TextureRect
+			if tex != null and vivante != null:
+				vivante.texture = tex
+				vivante.create_tween().tween_property(vivante, "modulate:a", 0.6, 0.3))
+		break
+	return image
 
 
 # Badge « ● PLAYSTATION 2 » : capitales espacées, cuivre sur brun translucide.
@@ -463,31 +431,6 @@ func _badge_plateforme(e: float) -> Control:
 	return badge
 
 
-# Titre en capitales (Impact), interligne 0,87, ombre portée. Le dernier mot
-# reste avec le précédent : « BROTHERS / IN ARMS » plutôt qu'un mot seul.
-func _titre_affiche(texte: String, taille: float, largeur: float) -> Label:
-	var majuscules: String = texte.to_upper()
-	var mots: PackedStringArray = majuscules.split(" ", false)
-	if mots.size() >= 3:
-		var i: int = majuscules.rfind(" ")
-		majuscules = majuscules.left(i) + " " + majuscules.substr(i + 1)
-	# Un mot plus large que la colonne réduit la taille plutôt que de déborder.
-	var police: Font = FabriqueTheme.police_titre_jeu()
-	var px: int = roundi(taille)
-	for mot: String in majuscules.split(" ", false):
-		var mesure: float = police.get_string_size(mot, HORIZONTAL_ALIGNMENT_LEFT, -1, px).x
-		if mesure > largeur:
-			px = floori(px * largeur / mesure)
-	var titre: Label = _texte(majuscules, "")
-	var espacement: int = roundi(-0.018 * px)
-	police = FabriqueTheme.police_titre_jeu(espacement)
-	titre.add_theme_font_override("font", police)
-	titre.add_theme_font_size_override("font_size", px)
-	titre.add_theme_constant_override("line_spacing", roundi(0.87 * px - police.get_height(px)))
-	titre.add_theme_color_override("font_color", Config.palette().texte)
-	_ombre(titre, 0.55)
-	return titre
-
 
 # Interligne serré à la manière de CSS : chaque ligne occupe « facteur » fois
 # la taille de police, les jambages débordent à parts égales en haut et en bas
@@ -501,105 +444,6 @@ func _interligne_css(label: Label, facteur: float) -> MarginContainer:
 	marge.add_theme_constant_override("margin_bottom", -debord)
 	marge.add_child(label)
 	return marge
-
-
-func _sous_titre_affiche(texte: String, taille: float) -> Label:
-	var px: int = roundi(taille)
-	var police: Font = FabriqueTheme.police_sous_titre_jeu(roundi(-0.035 * px))
-	var sous_titre: Label = _texte(texte.to_upper(), "")
-	sous_titre.add_theme_font_override("font", police)
-	sous_titre.add_theme_font_size_override("font_size", px)
-	sous_titre.add_theme_constant_override("line_spacing", roundi(0.99 * px - police.get_height(px)))
-	sous_titre.add_theme_color_override("font_color", Config.palette().accent_doux().lightened(0.04))
-	_ombre(sous_titre, 0.4)
-	return sous_titre
-
-
-# Jaquette inclinée de 3° depuis son coin bas droit, liseré clair, anneau
-# sombre de 5 px et ombre (styles.css : .hero .cover).
-func _jaquette_inclinee(e: float, vw: float) -> Control:
-	var p: Palette = Config.palette()
-	var largeur: float = (minf(0.12 * vw, 174.0) if vw >= 1650.0 else clampf(0.104 * vw, 98.0, 149.0)) * e
-	var taille := Vector2(largeur, largeur / FORMAT_JAQUETTE)
-	var anneau_px: float = 5.0 * e
-	# Les conteneurs annulent la rotation de leurs enfants : la jaquette est
-	# posée à la main dans un simple support de sa taille.
-	var support := Control.new()
-	support.custom_minimum_size = taille
-	support.size_flags_vertical = Control.SIZE_SHRINK_END
-	support.mouse_filter = Control.MOUSE_FILTER_IGNORE
-	var anneau := PanelContainer.new()
-	var style := StyleBoxFlat.new()
-	style.bg_color = Color(0.063, 0.078, 0.11, 0.46)
-	style.set_corner_radius_all(roundi(7 * e + anneau_px))
-	style.set_content_margin_all(anneau_px)
-	style.shadow_color = Color(0.02, 0.035, 0.06, 0.73)
-	style.shadow_size = roundi(12 * e)
-	style.shadow_offset = Vector2(0, 10) * e
-	style.anti_aliasing = true
-	anneau.add_theme_stylebox_override("panel", style)
-	anneau.position = -Vector2(anneau_px, anneau_px)
-	anneau.size = taille + Vector2(anneau_px, anneau_px) * 2.0
-	anneau.pivot_offset = taille + Vector2(anneau_px, anneau_px)
-	anneau.rotation_degrees = 3.0
-	anneau.mouse_filter = Control.MOUSE_FILTER_IGNORE
-	support.add_child(anneau)
-	var cadre: PanelContainer = Affichage.cadre_arrondi(7 * e, Color(p.accent_doux().lightened(0.25), 0.62))
-	anneau.add_child(cadre)
-	var jaquette: PanelContainer = Affichage.jaquette(_fiche, _console, taille, e)
-	(cadre.get_meta("interieur") as Control).add_child(jaquette)
-	return support
-
-
-## « Brothers in Arms : Road to Hill 30 » -> titre et sous-titre.
-func _decouper_titre(titre: String) -> PackedStringArray:
-	for separateur: String in [" : ", ": ", " - ", " – "]:
-		var i: int = titre.find(separateur)
-		if i > 0 and i + separateur.length() < titre.length():
-			return PackedStringArray([titre.left(i).strip_edges(), titre.substr(i + separateur.length()).strip_edges()])
-	return PackedStringArray([titre])
-
-
-# Illustration (fanart), sinon capture, sinon écran titre ; sans visuel, un
-# halo discret aux couleurs de la plateforme.
-func _charger_illustration(scene: Control, image: TextureRect, tactile: bool) -> void:
-	var medias: Dictionary = _fiche["medias"]
-	for cle: String in ["fanart", "capture", "titre_ecran"]:
-		var relatif: String = String(medias.get(cle, ""))
-		if relatif.is_empty() or not FileAccess.file_exists(Config.chemin_donnees(relatif)):
-			continue
-		Scraper.texture(relatif, func(tex: Texture2D) -> void:
-			if is_instance_valid(image) and tex != null:
-				image.texture = tex
-				_cadrer_illustration(scene, image, tactile))
-		return
-	image.material = null
-	var couleur: Color = Plateformes.couleur(_console)
-	var degrade := Gradient.new()
-	degrade.colors = PackedColorArray([couleur.darkened(0.55), Color(couleur.darkened(0.7), 0.0)])
-	var halo := GradientTexture2D.new()
-	halo.gradient = degrade
-	halo.fill = GradientTexture2D.FILL_RADIAL
-	halo.fill_from = Vector2(0.8, 0.35)
-	halo.fill_to = Vector2(0.15, 1.1)
-	image.texture = halo
-	image.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
-
-
-# Cadrage « couverture » à 66 % / 38 % (68 % / 32 % en format étroit), comme la
-# maquette : le sujet reste à droite du titre au lieu de passer dessous.
-func _cadrer_illustration(scene: Control, image: TextureRect, tactile: bool) -> void:
-	if not is_instance_valid(image) or image.texture == null or image.texture is GradientTexture2D:
-		return
-	var zone: Vector2 = scene.size
-	var source: Vector2 = image.texture.get_size()
-	if zone.x <= 0 or source.x <= 0 or source.y <= 0:
-		return
-	var echelle_image: float = maxf(zone.x / source.x, zone.y / source.y)
-	var taille: Vector2 = source * echelle_image
-	image.size = taille
-	var ancre: Vector2 = Vector2(0.68, 0.32) if tactile else Vector2(0.66, 0.38)
-	image.position = (zone - taille) * ancre
 
 
 # Le texte reste lisible quelle que soit l'illustration derrière.
