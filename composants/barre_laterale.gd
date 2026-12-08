@@ -2,17 +2,21 @@ class_name BarreLaterale
 extends PanelContainer
 ## Barre de navigation en sections (Espace, Ma collection, Plateformes) avec
 ## compteurs : complète (bureau/TV), réduite aux icônes (portable), ou placée
-## dans le tiroir (tactile).
+## dans le tiroir (tactile). Dessin de la maquette : 228 px, entrées de 40 px.
 # Entrées : accueil, rechercher, consoles, favoris, recents, a_terminer,
 # console:<id>, parametres, quitter.
 
 signal entree_choisie(entree: String)
 
-const LARGEUR: float = 300.0
+## Largeur de la maquette à 1536 px ; 180 px sous 1110 px de large.
+const LARGEUR: float = 228.0
+const LARGEUR_ETROITE: float = 180.0
 const LARGEUR_COMPACTE: float = 88.0
+const HAUTEUR_ENTREE: float = 40.0
 
 var active: String = "accueil"
 var _compact: bool = false
+var _etroite: bool = false
 var _boutons: Dictionary = {}
 var _compteurs: Dictionary = {}
 
@@ -25,12 +29,31 @@ func definir_compact(compact: bool) -> void:
 	_compact = compact
 
 
+## Fenêtre étroite (moins de 1110 px) : la barre passe à 180 px.
+func definir_etroite(etroite: bool) -> void:
+	_etroite = etroite
+	_appliquer_largeur()
+
+
+func _appliquer_largeur() -> void:
+	var largeur: float = LARGEUR_COMPACTE if _compact else (LARGEUR_ETROITE if _etroite else LARGEUR)
+	custom_minimum_size = Vector2(largeur * Config.palette().echelle, 0)
+
+
 func definir_active(entree: String) -> void:
 	active = entree
 	var visible_actif: String = _entree_visible(entree)
 	for cle: String in _boutons:
 		var b: Button = _boutons[cle]
-		b.theme_type_variation = "EntreeBarreActive" if cle == visible_actif else "EntreeBarre"
+		var actif: bool = cle == visible_actif
+		b.theme_type_variation = "EntreeBarreActive" if actif else "EntreeBarre"
+		# L'icône de l'entrée active prend la teinte cuivrée du texte.
+		var image: Variant = b.get_meta("icone") if b.has_meta("icone") else null
+		if image is TextureRect:
+			(image as TextureRect).modulate = Config.palette().accent_doux() if actif else Config.palette().texte_secondaire
+		var libelle: Variant = b.get_meta("libelle") if b.has_meta("libelle") else null
+		if libelle is Label:
+			(libelle as Label).add_theme_color_override("font_color", Config.palette().accent_doux() if actif else Config.palette().texte_clair())
 
 
 func bouton_actif() -> Button:
@@ -44,6 +67,12 @@ func _entree_visible(entree: String) -> String:
 	return entree
 
 
+# Filet clair à droite, par-dessus le dégradé du fond.
+func _draw() -> void:
+	var p: Palette = Config.palette()
+	draw_line(Vector2(size.x - 0.5, 0), Vector2(size.x - 0.5, size.y), Color(p.texte_secondaire.lightened(0.3), 0.15), 1.0)
+
+
 ## Recrée le contenu, après un changement de thème, de format ou de bibliothèque.
 func reconstruire() -> void:
 	for enfant: Node in get_children():
@@ -54,18 +83,19 @@ func reconstruire() -> void:
 
 	var e: float = Config.palette().echelle
 	theme_type_variation = "BarreLaterale"
-	custom_minimum_size = Vector2((LARGEUR_COMPACTE if _compact else LARGEUR) * e, 0)
+	_appliquer_largeur()
+	queue_redraw()
 
 	var marge := MarginContainer.new()
-	var m: int = roundi((10 if _compact else 18) * e)
+	var m: int = roundi((10 if _compact else 15) * e)
 	marge.add_theme_constant_override("margin_left", m)
 	marge.add_theme_constant_override("margin_right", m)
-	marge.add_theme_constant_override("margin_top", roundi(30 * e))
-	marge.add_theme_constant_override("margin_bottom", roundi(16 * e))
+	marge.add_theme_constant_override("margin_top", roundi(24 * e))
+	marge.add_theme_constant_override("margin_bottom", roundi(18 * e))
 	add_child(marge)
 
 	var colonne := VBoxContainer.new()
-	colonne.add_theme_constant_override("separation", roundi(4 * e))
+	colonne.add_theme_constant_override("separation", 0)
 	marge.add_child(colonne)
 	colonne.add_child(_entete(e))
 
@@ -78,11 +108,11 @@ func reconstruire() -> void:
 	colonne.add_child(defilement)
 	var liste := VBoxContainer.new()
 	liste.size_flags_horizontal = Control.SIZE_EXPAND_FILL
-	liste.add_theme_constant_override("separation", roundi(2 * e))
+	liste.add_theme_constant_override("separation", 0)
 	defilement.add_child(liste)
 
 	var ordre: Array[Button] = []
-	_section(liste, tr("Espace"), e)
+	_section(liste, tr("Espace"), e, true)
 	ordre.append(_entree(liste, "accueil", tr("Accueil"), "accueil", e))
 	ordre.append(_entree(liste, "rechercher", tr("Rechercher"), "rechercher", e))
 
@@ -99,13 +129,22 @@ func reconstruire() -> void:
 		for id: String in consoles:
 			ordre.append(_entree(liste, "console:" + id, Plateformes.nom(id), "", e, Plateformes.couleur(id)))
 
-	# Pied : réglages et sortie, toujours visibles.
+	# Pied : réglages, et la sortie en petit bouton carré à côté.
+	var espace := Control.new()
+	espace.custom_minimum_size.y = 22 * e
+	colonne.add_child(espace)
 	var filet := ColorRect.new()
-	filet.color = Config.palette().bordure
+	filet.color = Config.palette().filet()
 	filet.custom_minimum_size = Vector2(0, 1)
 	colonne.add_child(filet)
-	ordre.append(_entree(colonne, "parametres", tr("Paramètres"), "parametres", e))
-	ordre.append(_entree(colonne, "quitter", tr("Quitter"), "quitter", e))
+	var pied: BoxContainer = VBoxContainer.new() if _compact else HBoxContainer.new()
+	pied.add_theme_constant_override("separation", roundi(4 * e))
+	colonne.add_child(pied)
+	var parametres: Button = _entree(pied, "parametres", tr("Paramètres"), "parametres", e)
+	parametres.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	ordre.append(parametres)
+	var quitter: Button = _entree(pied, "quitter", tr("Quitter"), "quitter", e, Color.TRANSPARENT, true)
+	ordre.append(quitter)
 
 	actualiser_compteurs()
 	_chainer(ordre)
@@ -123,7 +162,17 @@ func actualiser_compteurs() -> void:
 		if not is_instance_valid(libelle):
 			continue
 		var n: int = valeurs[cle] if valeurs.has(cle) else Bibliotheque.nombre_jeux(cle.trim_prefix("console:"))
-		libelle.text = str(n) if n > 0 else ""
+		libelle.text = _milliers(n) if n > 0 else ""
+
+
+# « 1 261 » : milliers séparés par une espace fine insécable, à la française.
+static func _milliers(n: int) -> String:
+	var chiffres: String = str(n)
+	var resultat: String = ""
+	while chiffres.length() > 3:
+		resultat = " " + chiffres.right(3) + resultat
+		chiffres = chiffres.left(chiffres.length() - 3)
+	return chiffres + resultat
 
 
 # Ordre fixe haut/bas entre les entrées : sans lui, Godot choisit l'élément
@@ -142,130 +191,155 @@ func _chainer(boutons: Array[Button]) -> void:
 		b.focus_next = b.focus_neighbor_bottom
 
 
+# Emblème cuivré, « Aegis » + « FE » en accent, devise dessous (marge basse 24 px).
 func _entete(e: float) -> Control:
-	var bloc := VBoxContainer.new()
-	bloc.add_theme_constant_override("separation", roundi(2 * e))
-
+	var p: Palette = Config.palette()
+	var marge := MarginContainer.new()
+	marge.add_theme_constant_override("margin_left", roundi((0 if _compact else 6) * e))
+	marge.add_theme_constant_override("margin_bottom", roundi(24 * e))
 	var ligne := HBoxContainer.new()
-	ligne.add_theme_constant_override("separation", roundi(10 * e))
+	ligne.add_theme_constant_override("separation", roundi(12 * e))
 	ligne.alignment = BoxContainer.ALIGNMENT_CENTER if _compact else BoxContainer.ALIGNMENT_BEGIN
-	bloc.add_child(ligne)
-	ligne.add_child(_losange(e))
+	marge.add_child(ligne)
+	ligne.add_child(_embleme(e))
 
 	if not _compact:
-		# « Aegis » en clair, « FE » en accent, comme le logo de la maquette.
+		var bloc := VBoxContainer.new()
+		bloc.add_theme_constant_override("separation", roundi(1 * e))
+		bloc.alignment = BoxContainer.ALIGNMENT_CENTER
+		ligne.add_child(bloc)
 		var nom := RichTextLabel.new()
 		nom.bbcode_enabled = true
 		nom.fit_content = true
 		nom.autowrap_mode = TextServer.AUTOWRAP_OFF
 		nom.scroll_active = false
 		nom.mouse_filter = Control.MOUSE_FILTER_IGNORE
-		nom.add_theme_font_override("normal_font", FabriqueTheme.police(600, true))
-		nom.add_theme_font_size_override("normal_font_size", roundi(28 * e))
-		nom.text = "Aegis[color=#%s]FE[/color]" % Config.palette().accent.to_html(false)
-		ligne.add_child(nom)
-
+		nom.add_theme_font_override("normal_font", FabriqueTheme.police(800, false, -1))
+		nom.add_theme_font_size_override("normal_font_size", roundi(25 * e))
+		nom.add_theme_color_override("default_color", p.texte)
+		nom.text = "Aegis[color=#%s]FE[/color]" % p.accent.to_html(false)
+		bloc.add_child(nom)
 		var devise := Label.new()
-		devise.theme_type_variation = "Surtitre"
-		devise.text = tr("Votre Musée du Jeu")
-		devise.add_theme_color_override("font_color", Config.palette().texte_secondaire)
+		devise.text = tr("Votre musée du jeu")
+		devise.add_theme_font_size_override("font_size", roundi(11 * e))
+		devise.add_theme_color_override("font_color", p.texte_secondaire.lightened(0.2))
 		bloc.add_child(devise)
-
-	var espace := Control.new()
-	espace.custom_minimum_size = Vector2(0, 18 * e)
-	bloc.add_child(espace)
-	return bloc
+	return marge
 
 
-# Losange du logo, dessiné pour ne pas dépendre d'un glyphe de la police.
-func _losange(e: float) -> Control:
-	var c := Control.new()
-	var cote: float = 22 * e
-	c.custom_minimum_size = Vector2(cote, cote)
-	c.size_flags_vertical = Control.SIZE_SHRINK_CENTER
-	var couleur: Color = Config.palette().texte
-	c.draw.connect(func() -> void:
-		var m: Vector2 = c.size / 2.0
-		var r: float = cote * 0.45
-		var exterieur := PackedVector2Array([m + Vector2(0, -r), m + Vector2(r, 0), m + Vector2(0, r), m + Vector2(-r, 0), m + Vector2(0, -r)])
-		c.draw_polyline(exterieur, couleur, maxf(1.5, 2 * e), true)
-		var ri: float = r * 0.42
-		c.draw_colored_polygon(PackedVector2Array([m + Vector2(0, -ri), m + Vector2(ri, 0), m + Vector2(0, ri), m + Vector2(-ri, 0)]), couleur)
+# Carré arrondi de 34 px en dégradé cuivré, losange sombre dessiné dedans.
+func _embleme(e: float) -> Control:
+	var cote: float = 34 * e
+	var cadre: PanelContainer = Affichage.cadre_arrondi(10 * e, Color.TRANSPARENT, Color(0.9, 0.51, 0.29, 0.27), 13 * e, Vector2(0, 6) * e)
+	cadre.custom_minimum_size = Vector2(cote, cote)
+	cadre.size_flags_vertical = Control.SIZE_SHRINK_CENTER
+	var interieur: Control = cadre.get_meta("interieur")
+	var fond := TextureRect.new()
+	fond.texture = FabriqueTheme.degrade(PackedColorArray([Color("#ffd998"), Color("#e47c46")]), PackedFloat32Array([0.0, 1.0]), 145.0)
+	fond.expand_mode = TextureRect.EXPAND_IGNORE_SIZE
+	fond.stretch_mode = TextureRect.STRETCH_SCALE
+	interieur.add_child(fond)
+	var dessin := Control.new()
+	var trait_sombre := Color("#27190f")
+	dessin.draw.connect(func() -> void:
+		var m: Vector2 = dessin.size / 2.0
+		var r: float = cote * 0.3
+		var ext := PackedVector2Array([m + Vector2(0, -r), m + Vector2(r, 0), m + Vector2(0, r), m + Vector2(-r, 0), m + Vector2(0, -r)])
+		dessin.draw_polyline(ext, trait_sombre, maxf(1.2, 1.55 * e), true)
+		var ri: float = r * 0.5
+		var int_ := PackedVector2Array([m + Vector2(0, -ri), m + Vector2(ri, 0), m + Vector2(0, ri), m + Vector2(-ri, 0), m + Vector2(0, -ri)])
+		dessin.draw_polyline(int_, trait_sombre, maxf(1.2, 1.55 * e), true)
 	)
-	return c
+	interieur.add_child(dessin)
+	Affichage.ignorer_souris(cadre)
+	return cadre
 
 
-func _section(parent: Control, titre: String, e: float) -> void:
+# Titre de groupe : 10 px en capitales espacées, marges 18 / 10 / 7.
+func _section(parent: Control, titre: String, e: float, premier: bool = false) -> void:
 	if _compact:
 		var espace := Control.new()
-		espace.custom_minimum_size = Vector2(0, 14 * e)
+		espace.custom_minimum_size = Vector2(0, (0 if premier else 14) * e)
 		parent.add_child(espace)
 		return
 	var marge := MarginContainer.new()
-	marge.add_theme_constant_override("margin_left", roundi(14 * e))
+	marge.add_theme_constant_override("margin_left", roundi(10 * e))
 	marge.add_theme_constant_override("margin_top", roundi(18 * e))
-	marge.add_theme_constant_override("margin_bottom", roundi(6 * e))
+	marge.add_theme_constant_override("margin_bottom", roundi(7 * e))
 	var libelle := Label.new()
-	libelle.theme_type_variation = "Surtitre"
 	libelle.text = titre.to_upper()
 	libelle.auto_translate_mode = Node.AUTO_TRANSLATE_MODE_DISABLED
+	libelle.add_theme_font_override("font", FabriqueTheme.police(650, false, roundi(1.6 * e)))
+	libelle.add_theme_font_size_override("font_size", roundi(10 * e))
+	libelle.add_theme_color_override("font_color", Config.palette().texte_secondaire.darkened(0.08))
 	marge.add_child(libelle)
 	parent.add_child(marge)
 
 
 ## Entrée : icône (ou pastille de couleur pour une console), libellé, compteur.
-func _entree(parent: Control, entree: String, texte: String, icone: String, e: float, pastille: Color = Color.TRANSPARENT) -> Button:
+## « carre » : bouton d'icône seule (Quitter, à côté de Paramètres).
+func _entree(parent: Control, entree: String, texte: String, icone: String, e: float, pastille: Color = Color.TRANSPARENT, carre: bool = false) -> Button:
 	var p: Palette = Config.palette()
 	var b := Button.new()
 	b.theme_type_variation = "EntreeBarre"
 	b.focus_mode = Control.FOCUS_ALL
 	b.tooltip_text = texte
 	var tactile: bool = Config.format_effectif() == "tactile"
-	b.custom_minimum_size = Vector2(0, (56 if tactile else 44) * e)
+	var hauteur: float = (56.0 if tactile else HAUTEUR_ENTREE) * e
+	b.custom_minimum_size = Vector2(hauteur if carre else 0.0, hauteur)
+	var icone_seule: bool = _compact or carre
 
 	var marge := MarginContainer.new()
 	marge.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
-	marge.add_theme_constant_override("margin_left", roundi((0 if _compact else 14) * e))
-	marge.add_theme_constant_override("margin_right", roundi((0 if _compact else 14) * e))
+	marge.add_theme_constant_override("margin_left", roundi((0 if icone_seule else 10) * e))
+	marge.add_theme_constant_override("margin_right", roundi((0 if icone_seule else 10) * e))
 	b.add_child(marge)
 	var ligne := HBoxContainer.new()
-	ligne.add_theme_constant_override("separation", roundi(12 * e))
-	ligne.alignment = BoxContainer.ALIGNMENT_CENTER if _compact else BoxContainer.ALIGNMENT_BEGIN
+	ligne.add_theme_constant_override("separation", roundi(10 * e))
+	ligne.alignment = BoxContainer.ALIGNMENT_CENTER if icone_seule else BoxContainer.ALIGNMENT_BEGIN
 	marge.add_child(ligne)
 
+	# Icône ou pastille dans une case de 19 px : les libellés restent alignés.
 	if not icone.is_empty():
 		var image := TextureRect.new()
 		image.texture = load("res://icones/%s.svg" % icone)
 		image.expand_mode = TextureRect.EXPAND_IGNORE_SIZE
 		image.stretch_mode = TextureRect.STRETCH_KEEP_ASPECT_CENTERED
-		image.custom_minimum_size = Vector2(18, 18) * e * (1.3 if _compact else 1.0)
+		image.custom_minimum_size = Vector2(19, 19) * e * (1.2 if _compact else 1.0)
 		image.size_flags_vertical = Control.SIZE_SHRINK_CENTER
 		image.modulate = p.texte_secondaire
 		ligne.add_child(image)
+		b.set_meta("icone", image)
 	else:
+		var case := CenterContainer.new()
+		case.custom_minimum_size = Vector2(19, 19) * e
+		case.size_flags_vertical = Control.SIZE_SHRINK_CENTER
 		var point := Panel.new()
 		var rond := StyleBoxFlat.new()
 		rond.bg_color = pastille
 		rond.set_corner_radius_all(99)
+		rond.anti_aliasing = true
 		point.add_theme_stylebox_override("panel", rond)
-		point.custom_minimum_size = Vector2(9, 9) * e
-		point.size_flags_vertical = Control.SIZE_SHRINK_CENTER
-		ligne.add_child(point)
+		point.custom_minimum_size = Vector2(7, 7) * e
+		case.add_child(point)
+		ligne.add_child(case)
 
-	if not _compact:
+	if not icone_seule:
 		var libelle := Label.new()
 		libelle.text = texte
 		libelle.auto_translate_mode = Node.AUTO_TRANSLATE_MODE_DISABLED
 		libelle.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 		libelle.text_overrun_behavior = TextServer.OVERRUN_TRIM_ELLIPSIS
-		libelle.add_theme_font_size_override("font_size", roundi(16 * e))
+		libelle.add_theme_font_size_override("font_size", roundi(13 * e))
 		ligne.add_child(libelle)
 		if entree in ["consoles", "favoris", "a_terminer"] or entree.begins_with("console:"):
 			var compte := Label.new()
-			compte.theme_type_variation = "TexteSecondaire"
 			compte.auto_translate_mode = Node.AUTO_TRANSLATE_MODE_DISABLED
+			compte.add_theme_font_size_override("font_size", roundi(11 * e))
+			compte.add_theme_color_override("font_color", p.texte_secondaire)
 			ligne.add_child(compte)
 			_compteurs[entree] = compte
+		b.set_meta("libelle", libelle)
 
 	Affichage.ignorer_souris(marge)
 	b.pressed.connect(func() -> void: entree_choisie.emit(entree))
@@ -273,3 +347,5 @@ func _entree(parent: Control, entree: String, texte: String, icone: String, e: f
 	parent.add_child(b)
 	_boutons[entree] = b
 	return b
+
+

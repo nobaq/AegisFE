@@ -18,6 +18,8 @@ const SCENE_BARRE: PackedScene = preload("res://composants/barre_laterale.tscn")
 const SCENE_AIDE: PackedScene = preload("res://composants/aide_manette.tscn")
 const TAILLE_FENETRE: Vector2i = Vector2i(1280, 720)
 const LARGEUR_TIROIR: float = 340.0
+## Hauteur logique de l'interface : celle de la maquette (1536 × 1060).
+const HAUTEUR_BASE: float = 1060.0
 
 var _historique: Array[Dictionary] = []
 var _actuelle: Dictionary = {}
@@ -26,13 +28,16 @@ var _format: String = ""
 var _dernier_focus: Control
 var _dernier_focus_page: Control
 
-var _barre_haute: MarginContainer
+var _barre_haute: PanelContainer
 var _bouton_menu: Button
 var _titre_haut: Label
+var _fil: HBoxContainer
 var _bouton_recherche: Button
-var _raccourci: Label
+var _raccourci: PanelContainer
 var _bouton_theme: Button
 var _corps: HBoxContainer
+var _fond_degrade: TextureRect
+var _halo: TextureRect
 var _zone: Control
 var _barre: BarreLaterale
 var _aide: AideManette
@@ -62,6 +67,7 @@ func _ready() -> void:
 	Config.theme_change.connect(_sur_apparence)
 	Config.format_change.connect(_sur_apparence)
 	get_viewport().gui_focus_changed.connect(_sur_focus)
+	get_viewport().size_changed.connect(_adapter_largeur)
 	Bibliotheque.bibliotheque_changee.connect(_sur_bibliotheque)
 	Config.consoles_changees.connect(_sur_bibliotheque)
 	Lanceur.partie_lancee.connect(_sur_partie_lancee)
@@ -154,6 +160,14 @@ func _input(event: InputEvent) -> void:
 		if voisin == null or not _page.is_ancestor_of(voisin):
 			get_viewport().set_input_as_handled()
 			_barre.bouton_actif().grab_focus()
+	# Haut / bas ne font pas sortir de la page : le voisin le plus proche peut
+	# être Paramètres ou Quitter, en bas de la barre latérale.
+	elif (event.is_action_pressed("ui_down", true) or event.is_action_pressed("ui_up", true)) \
+			and _page != null and _page.is_ancestor_of(focus) and not focus is TextEdit:
+		var cote: Side = SIDE_BOTTOM if event.is_action("ui_down") else SIDE_TOP
+		var voisin_vertical: Control = focus.find_valid_focus_neighbor(cote)
+		if voisin_vertical != null and not _page.is_ancestor_of(voisin_vertical):
+			get_viewport().set_input_as_handled()
 
 
 func _unhandled_input(event: InputEvent) -> void:
@@ -186,6 +200,17 @@ func _construire() -> void:
 	fond.theme_type_variation = "Fond"
 	fond.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
 	add_child(fond)
+	# Fond de la maquette : dégradé oblique et halo bleuté en bas à droite.
+	_fond_degrade = TextureRect.new()
+	_fond_degrade.expand_mode = TextureRect.EXPAND_IGNORE_SIZE
+	_fond_degrade.stretch_mode = TextureRect.STRETCH_SCALE
+	_fond_degrade.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	fond.add_child(_fond_degrade)
+	_halo = TextureRect.new()
+	_halo.expand_mode = TextureRect.EXPAND_IGNORE_SIZE
+	_halo.stretch_mode = TextureRect.STRETCH_SCALE
+	_halo.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	fond.add_child(_halo)
 
 	var racine := VBoxContainer.new()
 	racine.add_theme_constant_override("separation", 0)
@@ -205,10 +230,12 @@ func _construire() -> void:
 	droite.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 	_corps.add_child(droite)
 
-	# Barre haute : devise (ou titre de page en tactile), recherche, thème.
-	_barre_haute = MarginContainer.new()
+	# Barre haute (66 px) : fil d'Ariane ou devise (titre de page en tactile),
+	# recherche, thème.
+	_barre_haute = PanelContainer.new()
 	droite.add_child(_barre_haute)
 	var ligne_haute := HBoxContainer.new()
+	ligne_haute.add_theme_constant_override("separation", 10)
 	_barre_haute.add_child(ligne_haute)
 	_bouton_menu = Button.new()
 	_bouton_menu.icon = preload("res://icones/menu.svg")
@@ -222,28 +249,37 @@ func _construire() -> void:
 	_titre_haut.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 	_titre_haut.text_overrun_behavior = TextServer.OVERRUN_TRIM_ELLIPSIS
 	ligne_haute.add_child(_titre_haut)
+	_fil = HBoxContainer.new()
+	_fil.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	ligne_haute.add_child(_fil)
 	# Souris et toucher seulement : à la manette, Y ouvre la recherche et le
 	# thème se règle dans les Paramètres ; le focus reste ainsi entre barre et page.
 	_bouton_recherche = Button.new()
 	_bouton_recherche.theme_type_variation = "ChampRecherche"
 	_bouton_recherche.icon = preload("res://icones/rechercher.svg")
-	_bouton_recherche.text = tr("Rechercher un jeu…")
+	_bouton_recherche.text = tr("Rechercher un jeu")
 	_bouton_recherche.alignment = HORIZONTAL_ALIGNMENT_LEFT
 	_bouton_recherche.focus_mode = Control.FOCUS_NONE
+	_bouton_recherche.size_flags_vertical = Control.SIZE_SHRINK_CENTER
 	_bouton_recherche.pressed.connect(_depuis_barre.bind("rechercher"))
-	_raccourci = Label.new()
-	_raccourci.theme_type_variation = "TexteSecondaire"
-	_raccourci.text = "Ctrl+K"
-	_raccourci.auto_translate_mode = Node.AUTO_TRANSLATE_MODE_DISABLED
+	_raccourci = PanelContainer.new()
+	_raccourci.theme_type_variation = "Touche"
 	_raccourci.set_anchors_and_offsets_preset(Control.PRESET_CENTER_RIGHT)
 	_raccourci.grow_horizontal = Control.GROW_DIRECTION_BEGIN
+	_raccourci.grow_vertical = Control.GROW_DIRECTION_BOTH
 	_raccourci.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	var touche := Label.new()
+	touche.theme_type_variation = "TexteTouche"
+	touche.text = "Ctrl K"
+	touche.auto_translate_mode = Node.AUTO_TRANSLATE_MODE_DISABLED
+	_raccourci.add_child(touche)
 	_bouton_recherche.add_child(_raccourci)
 	ligne_haute.add_child(_bouton_recherche)
 	_bouton_theme = Button.new()
-	_bouton_theme.theme_type_variation = "BoutonDiscret"
+	_bouton_theme.theme_type_variation = "BoutonIcone"
 	_bouton_theme.icon = preload("res://icones/theme.svg")
-	_bouton_theme.text = tr("Thème")
+	_bouton_theme.icon_alignment = HORIZONTAL_ALIGNMENT_CENTER
+	_bouton_theme.expand_icon = true
 	_bouton_theme.tooltip_text = tr("Passer au thème suivant")
 	_bouton_theme.focus_mode = Control.FOCUS_NONE
 	_bouton_theme.size_flags_vertical = Control.SIZE_SHRINK_CENTER
@@ -256,8 +292,9 @@ func _construire() -> void:
 	_zone.clip_contents = true
 	droite.add_child(_zone)
 
+	# Rappel des touches sous la page, à droite, comme le pied de la maquette.
 	_aide = SCENE_AIDE.instantiate()
-	racine.add_child(_aide)
+	droite.add_child(_aide)
 
 	# Tiroir du format tactile : voile + barre latérale par-dessus la page.
 	_tiroir = Control.new()
@@ -378,17 +415,33 @@ func _appliquer_apparence() -> void:
 	_barre_haute.visible = not _mode_assistant
 	_barre.visible = not _mode_assistant
 	var e: float = p.echelle
-	var m: int = roundi((12 if tactile else 44 * p.marges) * e)
-	_barre_haute.add_theme_constant_override("margin_left", m)
-	_barre_haute.add_theme_constant_override("margin_right", m)
-	_barre_haute.add_theme_constant_override("margin_top", roundi((12 if tactile else 26) * e))
-	_barre_haute.add_theme_constant_override("margin_bottom", roundi(4 * e))
+	# Barre haute de la maquette : 66 px, fond translucide, filet bas.
+	var style_haut := StyleBoxFlat.new()
+	style_haut.bg_color = Color(p.fond, 0.81)
+	style_haut.border_width_bottom = 1
+	style_haut.border_color = Color(p.texte_secondaire.darkened(0.1), 0.17)
+	_barre_haute.add_theme_stylebox_override("panel", style_haut)
+	_barre_haute.custom_minimum_size.y = (56 if tactile else 66) * e
 	_bouton_menu.visible = tactile
 	_bouton_menu.custom_minimum_size = Vector2(56, 56) * e
-	_bouton_recherche.custom_minimum_size = Vector2((220 if tactile else 380) * e, (52 if tactile else 0) * e)
+	_bouton_recherche.custom_minimum_size = Vector2((220 if tactile else 244) * e, (52 if tactile else 39) * e)
 	_raccourci.visible = not tactile
-	_raccourci.offset_right = -16 * e
+	_raccourci.offset_right = -10 * e
 	_bouton_theme.visible = not tactile
+	_bouton_theme.custom_minimum_size = Vector2(39, 39) * e
+	_bouton_theme.add_theme_constant_override("icon_max_width", roundi(19 * e))
+	_fond_degrade.texture = FabriqueTheme.degrade(PackedColorArray([p.fond, p.fond.lerp(p.surface, 0.45)]), PackedFloat32Array([0.35, 1.0]), 154.0)
+	var lueur := Gradient.new()
+	lueur.offsets = PackedFloat32Array([0.0, 0.42])
+	var bleu: Color = p.surface_2.lerp(Color("#153449"), 0.7)
+	lueur.colors = PackedColorArray([bleu, Color(bleu, 0.0)])
+	var halo := GradientTexture2D.new()
+	halo.gradient = lueur
+	halo.fill = GradientTexture2D.FILL_RADIAL
+	halo.fill_from = Vector2(0.87, 0.68)
+	halo.fill_to = Vector2(0.87 + 1.1, 0.68)
+	_halo.texture = halo
+	_adapter_largeur()
 	_actualiser_titre_haut()
 
 	if tactile and _barre.get_parent() != _tiroir:
@@ -404,6 +457,41 @@ func _appliquer_apparence() -> void:
 	elif tactile:
 		_barre.offset_right = LARGEUR_TIROIR * p.echelle
 	Journal.info("Apparence : thème %s, format %s" % [Config.theme_nom, _format])
+
+
+# L'échelle suit la hauteur de la fenêtre (1060 px logiques, la maquette) et la
+# largeur logique suit la fenêtre : une fenêtre étroite ou un écran en portrait
+# réorganise les blocs (paliers de la maquette) au lieu de tout rapetisser.
+# Godot n'a pas ce mode d'étirement : on recalcule la taille de base.
+func _caler_echelle() -> void:
+	var fenetre: Vector2i = get_window().size
+	if fenetre.x <= 0 or fenetre.y <= 0:
+		return
+	var base := Vector2i(maxi(320, roundi(fenetre.x * HAUTEUR_BASE / fenetre.y)), int(HAUTEUR_BASE))
+	if get_window().content_scale_size != base:
+		get_window().content_scale_size = base
+
+
+# Règles de largeur de la maquette : sous 1110 px, barre latérale de 180 px et
+# marges de 19 px ; au-delà, 228 px et 30 px. La gouttière de défilement des
+# pages (15 px) s'ajoute à droite pour que la barre haute reste alignée dessus.
+func _adapter_largeur() -> void:
+	_caler_echelle()
+	if _barre == null:
+		return
+	var e: float = Config.palette().echelle
+	var largeur: float = get_viewport_rect().size.x
+	_barre.definir_etroite(largeur < 1110.0)
+	var m: float = FabriqueTheme.marge_page(largeur)
+	_barre_haute.add_theme_stylebox_override("panel", _style_marges(_barre_haute.get_theme_stylebox("panel"), m * e, (m + FabriqueTheme.GOUTTIERE) * e))
+	_aide.definir_marges(m * e, (m + FabriqueTheme.GOUTTIERE) * e)
+
+
+func _style_marges(style: StyleBox, gauche: float, droite: float) -> StyleBox:
+	var copie: StyleBox = style.duplicate() as StyleBox
+	copie.content_margin_left = gauche
+	copie.content_margin_right = droite
+	return copie
 
 
 # --- Navigation ---
@@ -569,14 +657,55 @@ func _cle_de(c: Control) -> String:
 	return ""
 
 
-# En tactile, la barre haute porte le titre de la page ; ailleurs, la devise.
+# En tactile, la barre haute porte le titre de la page ; ailleurs, le fil
+# d'Ariane de la page s'il en a un (« ‹ PlayStation 2 › Fiche du jeu »), sinon la devise.
 func _actualiser_titre_haut() -> void:
+	for enfant: Node in _fil.get_children():
+		_fil.remove_child(enfant)
+		enfant.queue_free()
+	var fil: Array[Dictionary] = _page.fil_ariane() if _page != null and _format != "tactile" else ([] as Array[Dictionary])
+	_fil.visible = not fil.is_empty()
+	_titre_haut.visible = fil.is_empty()
 	if _format == "tactile":
 		_titre_haut.theme_type_variation = "SousTitre"
 		_titre_haut.text = _page.titre_page() if _page != null else ""
-	else:
-		_titre_haut.theme_type_variation = "Surtitre"
-		_titre_haut.text = tr("Votre collection, à portée de main").to_upper()
+		return
+	_titre_haut.theme_type_variation = "Surtitre"
+	_titre_haut.text = tr("Votre collection, à portée de main").to_upper()
+	var p: Palette = Config.palette()
+	var e: float = p.echelle
+	_fil.add_theme_constant_override("separation", roundi(10 * e))
+	for i: int in fil.size():
+		var etape: Dictionary = fil[i]
+		if i > 0:
+			var chevron := TextureRect.new()
+			chevron.texture = preload("res://icones/chevron_droite.svg")
+			chevron.expand_mode = TextureRect.EXPAND_IGNORE_SIZE
+			chevron.stretch_mode = TextureRect.STRETCH_KEEP_ASPECT_CENTERED
+			chevron.custom_minimum_size = Vector2(15, 15) * e
+			chevron.size_flags_vertical = Control.SIZE_SHRINK_CENTER
+			chevron.modulate = p.texte_secondaire.lightened(0.15)
+			_fil.add_child(chevron)
+		if etape.has("page"):
+			# Lien vers la page parente ; la souris seulement, comme la recherche.
+			var lien := Button.new()
+			lien.theme_type_variation = "Lien"
+			lien.text = String(etape["texte"])
+			lien.auto_translate_mode = Node.AUTO_TRANSLATE_MODE_DISABLED
+			lien.icon = preload("res://icones/retour.svg") if i == 0 else null
+			lien.focus_mode = Control.FOCUS_NONE
+			lien.size_flags_vertical = Control.SIZE_SHRINK_CENTER
+			lien.pressed.connect(_sur_navigation.bind(String(etape["page"]), etape.get("parametres", {})))
+			_fil.add_child(lien)
+		else:
+			var actuel := Label.new()
+			actuel.text = String(etape["texte"])
+			actuel.auto_translate_mode = Node.AUTO_TRANSLATE_MODE_DISABLED
+			actuel.autowrap_mode = TextServer.AUTOWRAP_OFF
+			actuel.add_theme_font_override("font", FabriqueTheme.police(600))
+			actuel.add_theme_font_size_override("font_size", roundi(13 * e))
+			actuel.size_flags_vertical = Control.SIZE_SHRINK_CENTER
+			_fil.add_child(actuel)
 
 
 func _theme_suivant() -> void:

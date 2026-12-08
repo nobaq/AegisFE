@@ -7,11 +7,16 @@ signal navigation_demandee(page: String, parametres: Dictionary)
 
 const CARTE_JEU: PackedScene = preload("res://composants/carte_jeu.tscn")
 const CARTE_CONSOLE: PackedScene = preload("res://composants/carte_console.tscn")
-## Largeur maximale du contenu, avant mise à l'échelle.
-const LARGEUR_MAX: float = 1500.0
+## Largeur maximale du contenu, avant mise à l'échelle (maquette : 1620 px marges comprises).
+const LARGEUR_MAX: float = 1560.0
 
 ## Renseigné par le cadre avant l'ajout à l'arbre.
 var parametres: Dictionary = {}
+
+
+## Fil d'Ariane de la barre haute : [{texte, page?, parametres?}] ; vide = la devise.
+func fil_ariane() -> Array[Dictionary]:
+	return []
 
 
 ## Titre affiché dans la barre haute du format tactile.
@@ -162,24 +167,28 @@ func creer_colonne() -> VBoxContainer:
 	var defilement := ScrollContainer.new()
 	defilement.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
 	defilement.horizontal_scroll_mode = ScrollContainer.SCROLL_MODE_DISABLED
+	# Gouttière toujours réservée : la mise en page ne saute pas quand la
+	# barre de défilement apparaît (comme le navigateur de la maquette).
+	defilement.vertical_scroll_mode = ScrollContainer.SCROLL_MODE_RESERVE
+	defilement.get_v_scroll_bar().custom_minimum_size.x = FabriqueTheme.GOUTTIERE * p.echelle
 	defilement.follow_focus = true
 	add_child(defilement)
 
+	# Marges de la maquette : 21 px en haut et en bas, 30 px sur les côtés.
 	var marge := MarginContainer.new()
 	marge.size_flags_horizontal = Control.SIZE_EXPAND_FILL
-	var m: int = roundi(44 * p.echelle * p.marges)
-	marge.add_theme_constant_override("margin_left", m)
-	marge.add_theme_constant_override("margin_right", m)
-	marge.add_theme_constant_override("margin_top", roundi(24 * p.echelle * p.marges))
-	marge.add_theme_constant_override("margin_bottom", roundi(36 * p.echelle * p.marges))
+	marge.add_theme_constant_override("margin_top", roundi(21 * p.echelle * p.marges))
+	marge.add_theme_constant_override("margin_bottom", roundi(20 * p.echelle * p.marges))
 	defilement.add_child(marge)
 	# Sur grand écran, le contenu reste une colonne centrée de largeur lisible.
-	defilement.resized.connect(func() -> void:
-		var libre: float = defilement.size.x - LARGEUR_MAX * p.echelle
-		var cote: int = maxi(m, roundi(libre / 2.0))
+	var ajuster := func() -> void:
+		var m: float = FabriqueTheme.marge_page(get_viewport_rect().size.x) * p.echelle
+		var libre: float = defilement.size.x - FabriqueTheme.GOUTTIERE * p.echelle - LARGEUR_MAX * p.echelle
+		var cote: int = maxi(roundi(m), roundi(libre / 2.0))
 		marge.add_theme_constant_override("margin_left", cote)
 		marge.add_theme_constant_override("margin_right", cote)
-	)
+	ajuster.call()
+	defilement.resized.connect(ajuster)
 
 	var colonne := VBoxContainer.new()
 	colonne.add_theme_constant_override("separation", roundi(26 * p.echelle))
