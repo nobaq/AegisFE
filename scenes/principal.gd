@@ -63,6 +63,9 @@ var _bouton_alerte: Button
 
 
 func _ready() -> void:
+	# Android : l'accès à tous les fichiers (ROMs, BIOS) se demande à l'utilisateur.
+	if OS.get_name() == "Android":
+		OS.request_permissions()
 	_construire()
 	Config.theme_change.connect(_sur_apparence)
 	Config.format_change.connect(_sur_apparence)

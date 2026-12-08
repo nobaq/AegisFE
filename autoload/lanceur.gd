@@ -3,7 +3,8 @@ extends Node
 # Les commandes ne sont jamais dans le code : elles viennent de
 # res://data/emulateurs_<systeme>.json, complété ou remplacé console par
 # console par <données>/emulateurs_<systeme>.json si l'utilisateur en crée un.
-# Variables remplacées : {emus}, {bios}, {rom}, {rom_dossier}.
+# Variables remplacées : {emus}, {bios}, {rom}, {rom_dossier}, et {paquet}
+# pour les profils Android, qui lancent l'émulateur par un intent.
 
 signal partie_lancee(id: String)
 signal partie_terminee(id: String, duree_s: int)
@@ -18,6 +19,10 @@ var _id: String = ""
 var _debut_ms: int = 0
 var _commande: String = ""
 var _minuteur: Timer
+# Android : pas de processus à suivre ; la partie dure tant qu'AegisFE est
+# en arrière-plan, et se termine quand il revient au premier plan.
+var _intent_actif: bool = false
+var _intent_en_pause: bool = false
 
 
 func _ready() -> void:
@@ -87,7 +92,7 @@ func profil_du_jeu(fiche: Dictionary) -> String:
 
 
 func en_cours() -> bool:
-	return _pid > 0
+	return _pid > 0 or _intent_actif
 
 
 func jeu_en_cours() -> String:
@@ -117,6 +122,9 @@ func lancer(id: String) -> bool:
 	var rom: String = String(fiche.get("chemin", ""))
 	if rom.is_empty() or not (FileAccess.file_exists(rom) or DirAccess.dir_exists_absolute(rom)):
 		return _echec(id, tr("Fichier du jeu introuvable : %s. Relancez la recherche des jeux.") % (rom if not rom.is_empty() else fiche["fichier"]), "")
+
+	if p.has("intent"):
+		return _lancer_intent(id, fiche, console, profil, p["intent"], rom)
 
 	var exe: String = trouver_executable(console, profil)
 	if exe.is_empty():
@@ -205,6 +213,10 @@ func _chercher(dossier: String, motif: String, profondeur: int) -> String:
 
 ## Ferme l'émulateur de force (il ne répond plus). La progression non sauvegardée est perdue.
 func forcer_arret() -> void:
+	# Android : impossible de fermer une autre appli ; on clôt la session ici.
+	if _intent_actif:
+		_terminer_intent()
+		return
 	if en_cours():
 		Journal.avertissement("Arrêt forcé de l'émulateur (pid %d)" % _pid)
 		OS.kill(_pid)
@@ -218,6 +230,88 @@ func _verifier() -> void:
 	var duree: float = (Time.get_ticks_msec() - _debut_ms) / 1000.0
 	var id: String = _id
 	_pid = -1
+	_id = ""
+	if duree < DUREE_MIN_S:
+		_echec(id, tr("L'émulateur s'est fermé aussitôt (moins de %d s). Vérifiez l'émulateur, ses BIOS et le fichier du jeu ; la commande est notée dans le journal.") % int(DUREE_MIN_S), _commande)
+		return
+	Bibliotheque.enregistrer_session(id, roundi(duree))
+	Journal.info("Partie terminée : %s, %d s" % [id, roundi(duree)])
+	partie_terminee.emit(id, roundi(duree))
+
+
+# --- Android : lancement par intent ---
+
+# Drapeaux d'android.content.Intent (valeurs fixées par l'API Android).
+const DRAPEAUX_INTENT: Dictionary = {
+	"new_task": 0x10000000,
+	"clear_task": 0x00008000,
+	"clear_top": 0x04000000,
+	"no_history": 0x40000000,
+}
+
+
+func _lancer_intent(id: String, fiche: Dictionary, console: String, profil: String, intent_profil: Dictionary, rom: String) -> bool:
+	var runtime: Object = Engine.get_singleton("AndroidRuntime") if Engine.has_singleton("AndroidRuntime") else null
+	if runtime == null:
+		return _echec(id, tr("Ce profil d'émulateur ne fonctionne que sur Android."), "")
+	var activite: Object = runtime.call("getActivity")
+	var classe_intent: Object = JavaClassWrapper.wrap("android.content.Intent")
+	var gestionnaire: Object = activite.call("getPackageManager")
+	# Le même émulateur existe sous plusieurs paquets (version 64 bits, Play
+	# Store) : on prend le premier installé.
+	var paquets: Array = intent_profil.get("paquets", [])
+	var nom_activite: String = String(intent_profil.get("activite", ""))
+	for paquet_brut: Variant in paquets:
+		var paquet: String = String(paquet_brut)
+		var intent: Object
+		if nom_activite.is_empty():
+			intent = gestionnaire.call("getLaunchIntentForPackage", paquet)
+			if intent == null:
+				continue
+		else:
+			intent = classe_intent.call("Intent")
+			intent.call("setClassName", paquet, nom_activite)
+			if intent.call("resolveActivity", gestionnaire) == null:
+				continue
+		intent.call("setAction", String(intent_profil.get("action", "android.intent.action.MAIN")))
+		var resume: PackedStringArray = ["%s/%s" % [paquet, nom_activite]]
+		var extras: Dictionary = intent_profil.get("extras", {})
+		for cle: String in extras:
+			var valeur: String = _remplacer(String(extras[cle]), rom, "").replace("{paquet}", paquet)
+			intent.call("putExtra", cle, valeur)
+			resume.append("%s=%s" % [cle, valeur])
+		var drapeaux: int = DRAPEAUX_INTENT["new_task"]
+		for nom: Variant in intent_profil.get("drapeaux", []):
+			drapeaux |= int(DRAPEAUX_INTENT.get(String(nom), 0))
+		intent.call("addFlags", drapeaux)
+		_commande = " ".join(resume)
+		activite.call("startActivity", intent)
+		_intent_actif = true
+		_intent_en_pause = false
+		_id = id
+		_debut_ms = Time.get_ticks_msec()
+		Journal.info("Lancement de %s avec %s : %s" % [fiche["titre"], nom_profil(console, profil), _commande])
+		partie_lancee.emit(id)
+		return true
+	return _echec(id, tr("%s n'est pas installé sur cet appareil.") % nom_profil(console, profil),
+		"paquets essayés : " + ", ".join(PackedStringArray(paquets)))
+
+
+func _notification(quoi: int) -> void:
+	if not _intent_actif:
+		return
+	# La partie se termine au retour d'AegisFE au premier plan, après une vraie mise en pause.
+	if quoi == NOTIFICATION_APPLICATION_PAUSED:
+		_intent_en_pause = true
+	elif quoi == NOTIFICATION_APPLICATION_RESUMED and _intent_en_pause:
+		_terminer_intent()
+
+
+func _terminer_intent() -> void:
+	var duree: float = (Time.get_ticks_msec() - _debut_ms) / 1000.0
+	var id: String = _id
+	_intent_actif = false
+	_intent_en_pause = false
 	_id = ""
 	if duree < DUREE_MIN_S:
 		_echec(id, tr("L'émulateur s'est fermé aussitôt (moins de %d s). Vérifiez l'émulateur, ses BIOS et le fichier du jeu ; la commande est notée dans le journal.") % int(DUREE_MIN_S), _commande)
