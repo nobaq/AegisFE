@@ -66,6 +66,9 @@ var _notice: PanelContainer
 var _message: Label
 var _zone_choix: HFlowContainer
 var _attente_largeur: Timer
+## Largeur de colonne de la dernière construction : un redimensionnement qui
+## ne la change pas (hauteur seule) ne reconstruit rien.
+var _largeur_construite: float = -1.0
 
 # Clip de la carte vidéo, figé sur une image (miniature).
 var _video: VideoStreamPlayer
@@ -141,7 +144,8 @@ func _ready() -> void:
 	_attente_largeur.one_shot = true
 	_attente_largeur.wait_time = 0.2
 	_attente_largeur.timeout.connect(func() -> void:
-		if _edition == null:
+		# Seule la hauteur a changé : la mise en page reste valable.
+		if _edition == null and absf(_largeur_colonne() - _largeur_construite) >= 1.0:
 			_reconstruire(_cle_focus_actuelle()))
 	add_child(_attente_largeur)
 	get_viewport().size_changed.connect(func() -> void:
@@ -188,6 +192,7 @@ func _construire() -> void:
 	_video = null
 	_message.text = ""
 	var e: float = echelle()
+	_largeur_construite = _largeur_colonne()
 	_colonne.add_theme_constant_override("separation", roundi(24 * e))
 	_construire_galerie()
 	_bandeau(e)
@@ -992,6 +997,7 @@ func _retenir_focus_options(focus: Control) -> void:
 
 
 func _ouvrir_options() -> void:
+	_mode_options = "options"
 	_remplir_options()
 	_pauser_video(true)
 	_defilement.hide()
@@ -1000,6 +1006,7 @@ func _ouvrir_options() -> void:
 
 
 func _fermer_options(cle_focus: String) -> void:
+	Scraper.annuler_apercus()
 	_options.hide()
 	_defilement.show()
 	_pauser_video(false)
@@ -1040,14 +1047,50 @@ func _remplir_options() -> void:
 		medias.add_child(bouton(tr("Remplacer la vidéo…"), "opt_video", "dossier", _apres_options.bind(_choisir_video)))
 		medias.add_child(bouton(tr("Retirer la vidéo"), "opt_retirer_video", "fermer", _apres_options.bind(Scraper.retirer_video.bind(_fiche["id"]))))
 
+	# Collections personnelles : une puce par liste, et de quoi en créer une.
+	var collections: HFlowContainer = _groupe_options(tr("Collections"), e)
+	for c: Dictionary in Bibliotheque.collections():
+		var id_c: String = c["id"]
+		var puce := Button.new()
+		puce.theme_type_variation = "Puce"
+		puce.text = String(c["nom"])
+		puce.auto_translate_mode = Node.AUTO_TRANSLATE_MODE_DISABLED
+		puce.toggle_mode = true
+		puce.button_pressed = Bibliotheque.dans_collection(id_c, _fiche["id"])
+		puce.focus_mode = Control.FOCUS_ALL
+		puce.set_meta("cle", "opt_collection_" + id_c)
+		puce.pressed.connect(func() -> void: Bibliotheque.basculer_collection(id_c, _fiche["id"]))
+		Affichage.focus_au_survol(puce)
+		collections.add_child(puce)
+	var nouvelle := LineEdit.new()
+	nouvelle.placeholder_text = tr("Nouvelle collection")
+	nouvelle.max_length = Bibliotheque.NOM_MAX
+	nouvelle.custom_minimum_size = Vector2(260, 0) * e
+	nouvelle.focus_mode = Control.FOCUS_ALL
+	nouvelle.set_meta("cle", "opt_collection_nom")
+	collections.add_child(nouvelle)
+	var creer: Button = bouton(tr("Créer et ajouter"), "opt_collection_creer", "ajouter", _creer_collection.bind(nouvelle))
+	nouvelle.text_submitted.connect(func(_t: String) -> void: _creer_collection(nouvelle))
+	collections.add_child(creer)
+
 	var infos: HFlowContainer = _groupe_options(tr("Informations"), e)
 	infos.add_child(bouton(tr("Modifier la description"), "opt_description", "", _apres_options.bind(_modifier_description, "description_texte")))
 	infos.add_child(bouton(tr("Chercher sur ScreenScraper"), "opt_ss", "rechercher", _apres_options.bind(_identifier_ss)))
-	infos.add_child(bouton(tr("Choisir dans une liste…"), "opt_ss_liste", "liste", _apres_options.bind(_rechercher_ss)))
+	infos.add_child(bouton(tr("Choisir dans une liste…"), "opt_ss_liste", "liste", func() -> void: _rechercher_ss()))
 
 	var fin := HBoxContainer.new()
 	fin.add_child(bouton(tr("Fermer"), "opt_fermer", "fermer", _fermer_options.bind("options")))
 	_contenu_options.add_child(fin)
+
+
+func _creer_collection(champ: LineEdit) -> void:
+	var id_c: String = Bibliotheque.creer_collection(champ.text)
+	if id_c.is_empty():
+		champ.grab_focus()
+		return
+	Bibliotheque.basculer_collection(id_c, _fiche["id"])
+	_remplir_options()
+	focaliser.call_deferred("opt_collection_" + id_c)
 
 
 func _groupe_options(titre: String, e: float) -> HFlowContainer:
@@ -1125,9 +1168,17 @@ func _identifier_ss() -> void:
 	_message.text = erreur if not erreur.is_empty() else tr("Recherche sur ScreenScraper…")
 
 
-func _rechercher_ss() -> void:
-	var erreur: String = Scraper.ss_rechercher(_fiche["id"], _fiche["titre"])
-	_message.text = erreur if not erreur.is_empty() else tr("Recherche de « %s »…") % _fiche["titre"]
+## Ouvre le panneau de choix, champ prérempli du titre, et lance la recherche.
+func _rechercher_ss(texte: String = "") -> void:
+	if texte.strip_edges().is_empty():
+		texte = _fiche["titre"]
+	_texte_choix = texte
+	_choix_ss.clear()
+	_choix_attente = true
+	var erreur: String = Scraper.ss_rechercher(_fiche["id"], texte)
+	_choix_erreur = erreur
+	_choix_attente = erreur.is_empty()
+	_ouvrir_choix("choix_champ")
 
 
 func _sur_ss_traite(id: String, erreur: String) -> void:
@@ -1139,7 +1190,7 @@ func _sur_ss_traite(id: String, erreur: String) -> void:
 	elif bool(_fiche.get("ss_introuvable", false)):
 		# Pas reconnu par son fichier : on propose les jeux au titre proche.
 		_message.text = erreur
-		Scraper.ss_rechercher(id, _fiche["titre"])
+		_rechercher_ss(_fiche["titre"])
 	else:
 		_message.text = erreur
 
@@ -1148,35 +1199,156 @@ func _sur_ss_recherche(id: String, resultats: Array, erreur: String) -> void:
 	if id != _fiche.get("id", ""):
 		return
 	_choix_ss = resultats
-	var texte: String = erreur
-	if erreur.is_empty():
-		texte = tr("Choisissez le bon jeu :") if not resultats.is_empty() else tr("Aucun jeu trouvé pour « %s ».") % _fiche["titre"]
-	_reconstruire(_cle_focus_actuelle() if resultats.is_empty() else "ss_choix_0")
-	_message.text = texte
+	_choix_erreur = erreur
+	_choix_attente = false
+	# Seul le panneau de choix change : la fiche reste telle quelle.
+	if _options.visible and _mode_options == "choix":
+		_remplir_choix()
+		focaliser.call_deferred("ss_choix_0" if not resultats.is_empty() else "choix_champ")
+	else:
+		_ouvrir_choix("ss_choix_0" if not resultats.is_empty() else "choix_champ")
 
 
-# Propositions de ScreenScraper, sous le message, dans l'encart du bas.
-func _afficher_choix_ss(e: float) -> void:
+# --- Panneau de choix manuel ---
+# Dans le même cadre que les Options : champ de recherche libre, puis les
+# propositions avec l'aperçu de leur boîte, l'année, la région et le studio.
+# Le jeu choisi est mémorisé (identifiant ScreenScraper) : plus de question ensuite.
+
+var _mode_options: String = "options"
+var _texte_choix: String = ""
+var _choix_erreur: String = ""
+var _choix_attente: bool = false
+var _champ_choix: LineEdit
+
+
+func _ouvrir_choix(cle_focus: String) -> void:
+	_mode_options = "choix"
+	_remplir_choix()
+	_pauser_video(true)
+	_defilement.hide()
+	_options.show()
+	focaliser.call_deferred(cle_focus)
+
+
+func _remplir_choix() -> void:
+	vider(_contenu_options)
+	var e: float = echelle()
+	var titre: Label = _texte(tr("Quel est ce jeu ?"), "SousTitre")
+	titre.add_theme_font_size_override("font_size", roundi(28 * e))
+	_contenu_options.add_child(titre)
+	_contenu_options.add_child(_texte(tr("Fichier : %s") % _fiche["fichier"], "TexteSecondaire"))
+
+	var recherche: HFlowContainer = _rangee(e)
+	_contenu_options.add_child(recherche)
+	_champ_choix = LineEdit.new()
+	_champ_choix.text = _texte_choix
+	_champ_choix.placeholder_text = tr("Titre à chercher")
+	_champ_choix.custom_minimum_size = Vector2(420, 0) * e
+	_champ_choix.focus_mode = Control.FOCUS_ALL
+	_champ_choix.set_meta("cle", "choix_champ")
+	_champ_choix.text_submitted.connect(func(t: String) -> void: _rechercher_ss(t))
+	recherche.add_child(_champ_choix)
+	recherche.add_child(bouton(tr("Chercher"), "choix_chercher", "rechercher", func() -> void: _rechercher_ss(_champ_choix.text)))
+
+	var etat: String = ""
+	if _choix_attente:
+		etat = tr("Recherche de « %s »…") % _texte_choix
+	elif not _choix_erreur.is_empty():
+		etat = _choix_erreur
+	elif _choix_ss.is_empty():
+		etat = tr("Aucun jeu trouvé pour « %s ». Essayez un titre plus court ou en anglais.") % _texte_choix
+	else:
+		etat = Affichage.nombre(_choix_ss.size(), "%d proposition : choisissez le bon jeu.", "%d propositions : choisissez le bon jeu.")
+	_contenu_options.add_child(_texte(etat, "TexteSecondaire"))
+
+	if not _choix_ss.is_empty():
+		var grille := GridContainer.new()
+		grille.columns = 3 if Config.format_effectif() == "bureau" else 2
+		grille.add_theme_constant_override("h_separation", roundi(10 * e))
+		grille.add_theme_constant_override("v_separation", roundi(10 * e))
+		_contenu_options.add_child(grille)
+		for i: int in mini(_choix_ss.size(), 9):
+			grille.add_child(_carte_choix(i, _choix_ss[i], e))
+
+	var fin := HBoxContainer.new()
+	fin.add_child(bouton(tr("Annuler"), "choix_annuler", "fermer", _fermer_options.bind("options")))
+	_contenu_options.add_child(fin)
+
+
+func _carte_choix(i: int, choix: Dictionary, e: float) -> Button:
+	var p: Palette = Config.palette()
+	var carte := Button.new()
+	carte.theme_type_variation = "Carte"
+	carte.focus_mode = Control.FOCUS_ALL
+	carte.custom_minimum_size = Vector2(300, 124) * e
+	carte.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	carte.set_meta("cle", "ss_choix_%d" % i)
+	carte.pressed.connect(_choisir_ss.bind(int(choix["gameid"])))
+	Affichage.focus_au_survol(carte)
+
+	var marge := MarginContainer.new()
+	marge.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
+	for cote: String in ["left", "top", "right", "bottom"]:
+		marge.add_theme_constant_override("margin_" + cote, roundi(10 * e))
+	carte.add_child(marge)
+	var ligne := HBoxContainer.new()
+	ligne.add_theme_constant_override("separation", roundi(12 * e))
+	marge.add_child(ligne)
+
+	# Aperçu de la boîte : un aplat tant qu'il n'est pas arrivé.
+	var fond := PanelContainer.new()
+	var style := StyleBoxFlat.new()
+	style.bg_color = p.surface_2
+	style.set_corner_radius_all(roundi(6 * e))
+	fond.add_theme_stylebox_override("panel", style)
+	fond.custom_minimum_size = Vector2(74, 104) * e
+	ligne.add_child(fond)
+	var image := TextureRect.new()
+	image.expand_mode = TextureRect.EXPAND_IGNORE_SIZE
+	image.stretch_mode = TextureRect.STRETCH_KEEP_ASPECT_CENTERED
+	fond.add_child(image)
+	var ref: WeakRef = weakref(image)
+	Scraper.apercu_ss(int(choix["gameid"]), String(choix.get("jaquette", "")), func(tex: Texture2D) -> void:
+		var vivante: TextureRect = ref.get_ref() as TextureRect
+		if tex != null and vivante != null:
+			vivante.texture = tex
+			vivante.modulate.a = 0.0
+			vivante.create_tween().tween_property(vivante, "modulate:a", 1.0, 0.2))
+
+	var textes := VBoxContainer.new()
+	textes.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	textes.alignment = BoxContainer.ALIGNMENT_CENTER
+	ligne.add_child(textes)
+	var nom: Label = _texte(String(choix["titre"]), "Gras")
+	nom.max_lines_visible = 2
+	nom.text_overrun_behavior = TextServer.OVERRUN_TRIM_ELLIPSIS
+	textes.add_child(nom)
+	var details: PackedStringArray = []
+	if choix["annee"] != null:
+		details.append(str(int(choix["annee"])))
+	if not String(choix.get("region", "")).is_empty():
+		details.append(String(choix["region"]))
+	if not String(choix.get("studio", "")).is_empty():
+		details.append(String(choix["studio"]))
+	var detail: Label = _texte("  ·  ".join(details), "TexteSecondaire")
+	detail.max_lines_visible = 2
+	detail.text_overrun_behavior = TextServer.OVERRUN_TRIM_ELLIPSIS
+	textes.add_child(detail)
+	Affichage.ignorer_souris(marge)
+	return carte
+
+
+# Propositions de ScreenScraper : désormais dans leur propre panneau.
+func _afficher_choix_ss(_e: float) -> void:
 	vider(_zone_choix)
-	_zone_choix.custom_minimum_size.x = 0.0 if _choix_ss.is_empty() else 640.0 * e
-	if _choix_ss.is_empty():
-		return
-	var ligne: HFlowContainer = _zone_choix
-	for i: int in mini(_choix_ss.size(), 12):
-		var choix: Dictionary = _choix_ss[i]
-		var texte: String = String(choix["titre"]) + ("" if choix["annee"] == null else " (%d)" % int(choix["annee"]))
-		ligne.add_child(bouton(texte, "ss_choix_%d" % i, "", _choisir_ss.bind(int(choix["gameid"]))))
-	ligne.add_child(bouton(tr("Annuler"), "ss_choix_annuler", "fermer", func() -> void:
-		_choix_ss.clear()
-		_reconstruire("options")))
 
 
 func _choisir_ss(gameid: int) -> void:
 	_choix_ss.clear()
+	Scraper.annuler_apercus()
 	var erreur: String = Scraper.ss_identifier(_fiche["id"], gameid)
-	_reconstruire("options")
+	_fermer_options("options")
 	_message.text = erreur if not erreur.is_empty() else tr("Récupération des infos…")
-
 
 
 # --- En images : onglets « Captures & vidéo » et « Boîte & disque » ---
@@ -1271,9 +1443,26 @@ func _medias(parent: VBoxContainer, e: float) -> void:
 		_remplir_boite(e)
 
 
+# Seul le contenu de l'onglet change : le reste de la fiche (bandeau,
+# Informations, À propos) n'est pas reconstruit, et le focus reste sur l'onglet.
 func _choisir_onglet_medias(onglet: String) -> void:
 	_onglet_medias = onglet
-	_reconstruire("medias_" + onglet)
+	if not is_instance_valid(_zone_medias):
+		_reconstruire("medias_" + onglet)
+		return
+	var onglets: Node = _zone_medias.get_parent().get_child(0)
+	for cle: String in ["en_jeu", "boite"]:
+		var b: Button = controle_pour_cle("medias_" + cle) as Button
+		if b != null and onglets.is_ancestor_of(b):
+			b.set_pressed_no_signal(cle == onglet)
+	vider(_zone_medias)
+	_video = null
+	var e: float = echelle()
+	_zone_medias.add_theme_constant_override("separation", roundi(10 * e))
+	if onglet == "en_jeu":
+		_remplir_en_jeu(e)
+	else:
+		_remplir_boite(e)
 
 
 # Carte vidéo (1,14 part, format 4 / 2,5) et vignettes 2 × 2 (1 part) à côté,
