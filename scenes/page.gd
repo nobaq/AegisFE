@@ -193,7 +193,34 @@ func creer_colonne() -> VBoxContainer:
 	var colonne := VBoxContainer.new()
 	colonne.add_theme_constant_override("separation", roundi(26 * p.echelle))
 	marge.add_child(colonne)
+	get_viewport().gui_focus_changed.connect(_cadrer_focus.bind(defilement, marge))
 	return colonne
+
+
+# Le suivi du focus ne montre que le contrôle lui-même : en remontant à la
+# manette, le bandeau ou le titre de section au-dessus restait caché. Dans le
+# premier écran, on remonte tout en haut ; ailleurs, on garde de l'air au-dessus.
+func _cadrer_focus(focus: Control, defilement: ScrollContainer, contenu: Control) -> void:
+	if is_instance_valid(defilement) and defilement.is_ancestor_of(focus):
+		_cadrer_focus_differe.call_deferred(focus, defilement, contenu)
+
+
+func _cadrer_focus_differe(focus: Control, defilement: ScrollContainer, contenu: Control) -> void:
+	if not is_instance_valid(focus) or not is_instance_valid(defilement) or not focus.is_inside_tree():
+		return
+	# Focus donné par le survol de la souris : on ne fait pas sauter la page.
+	if focus.get_global_rect().has_point(focus.get_global_mouse_position()):
+		return
+	var haut: float = focus.get_global_rect().position.y - contenu.get_global_rect().position.y
+	var cible: int = -1
+	if haut + focus.size.y < defilement.size.y * 0.6:
+		cible = 0
+	else:
+		var air: float = 90.0 * echelle()
+		if haut - defilement.scroll_vertical < air:
+			cible = maxi(0, roundi(haut - air))
+	if cible >= 0 and cible != defilement.scroll_vertical:
+		create_tween().tween_property(defilement, "scroll_vertical", cible, 0.18)
 
 
 ## Rangée de cartes de statistiques : [icone, surtitre, chiffre, légende].
