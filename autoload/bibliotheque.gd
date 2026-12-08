@@ -21,6 +21,12 @@ const CANDIDATS_ROMS: Array = [
 var _jeux_par_console: Dictionary = {}
 var _par_id: Dictionary = {}
 var _cles_recherche: Dictionary = {}
+## Identifiants dans l'ordre alphabétique des titres : la recherche sort ses
+## résultats déjà triés, sans retri à chaque frappe.
+var _ordre_recherche: Array[String] = []
+## Dernière recherche : une saisie qui la prolonge ne parcourt que ses résultats.
+var _derniere_recherche: String = ""
+var _derniers_trouves: Array[String] = []
 var _tache: int = -1
 var _scan_en_cours: bool = false
 
@@ -120,27 +126,47 @@ func temps_total() -> int:
 ## compte des accents ni de la casse. Les titres qui commencent par le premier
 ## mot passent devant.
 func rechercher(texte: String) -> Array[Dictionary]:
-	var mots: PackedStringArray = AnalyseRoms.normaliser(texte).split(" ", false)
+	var normalise: String = AnalyseRoms.normaliser(texte)
+	var mots: PackedStringArray = normalise.split(" ", false)
 	var en_tete: Array[Dictionary] = []
 	var autres: Array[Dictionary] = []
 	if mots.is_empty():
+		_derniere_recherche = ""
+		_derniers_trouves.clear()
 		return en_tete
-	for id: String in _cles_recherche:
-		var cle: String = _cles_recherche[id]
+	# « zel » puis « zeld » : seuls les jeux déjà trouvés peuvent encore correspondre.
+	var candidats: Array[String] = _ordre_recherche
+	if not _derniere_recherche.is_empty() and normalise.begins_with(_derniere_recherche):
+		candidats = _derniers_trouves
+	var trouves: Array[String] = []
+	for id: String in candidats:
+		var cle: String = _cles_recherche.get(id, "")
 		var trouve: bool = true
 		for mot: String in mots:
 			if not cle.contains(mot):
 				trouve = false
 				break
 		if trouve:
+			trouves.append(id)
 			if cle.begins_with(mots[0]):
 				en_tete.append(_par_id[id])
 			else:
 				autres.append(_par_id[id])
-	en_tete.sort_custom(trier_par_titre)
-	autres.sort_custom(trier_par_titre)
+	_derniere_recherche = normalise
+	_derniers_trouves = trouves
 	en_tete.append_array(autres)
 	return en_tete
+
+
+# Ordre alphabétique de toute la bibliothèque, refait quand les titres changent.
+func _indexer_recherche() -> void:
+	var fiches: Array = _par_id.values()
+	fiches.sort_custom(trier_par_titre)
+	_ordre_recherche.clear()
+	for fiche: Dictionary in fiches:
+		_ordre_recherche.append(fiche["id"])
+	_derniere_recherche = ""
+	_derniers_trouves.clear()
 
 
 func trier_par_titre(a: Dictionary, b: Dictionary) -> bool:
@@ -258,6 +284,8 @@ func installer(par_console: Dictionary) -> void:
 			_cles_recherche[fiche["id"]] = _cle_recherche(console, fiche)
 		liste.sort_custom(trier_par_titre)
 		_jeux_par_console[console] = liste
+	_indexer_recherche()
+	_charger_collections()
 	bibliotheque_changee.emit()
 
 
@@ -474,6 +502,8 @@ func definir_infos(id: String, infos: Dictionary, medias: Dictionary, annoncer: 
 	fiche["medias"].merge(medias, true)
 	var console: String = console_de(id)
 	_cles_recherche[id] = _cle_recherche(console, fiche)
+	# Le titre a pu changer : la prochaine recherche repart de toute la liste.
+	_derniere_recherche = ""
 	_ratios_console.erase(console)
 	if _consoles_a_enregistrer.is_empty():
 		_enregistrer_en_attente.call_deferred()
@@ -487,4 +517,161 @@ func definir_infos(id: String, infos: Dictionary, medias: Dictionary, annoncer: 
 func annoncer_changement() -> void:
 	for console: String in _jeux_par_console:
 		(_jeux_par_console[console] as Array[Dictionary]).sort_custom(trier_par_titre)
+	_indexer_recherche()
 	bibliotheque_changee.emit()
+
+
+# --- Jeu à reprendre ---
+
+## Dernier jeu lancé, pour la reprise rapide de l'accueil ({} si aucun).
+func dernier_joue() -> Dictionary:
+	var liste: Array[Dictionary] = recents(1)
+	return liste[0] if not liste.is_empty() else {}
+
+
+# --- Bilan ScreenScraper ---
+
+## Bilan d'une console : {total, reconnus, introuvables, a_chercher, sans_resume_fr}.
+## « sans_resume_fr » compte les jeux reconnus dont le résumé manque ou n'est
+## pas en français (ScreenScraper n'en avait qu'en anglais).
+func bilan_screenscraper(console: String) -> Dictionary:
+	var bilan: Dictionary = {"total": 0, "reconnus": 0, "introuvables": 0, "a_chercher": 0, "sans_resume_fr": 0}
+	for fiche: Dictionary in _jeux_par_console.get(console, []):
+		bilan["total"] += 1
+		if fiche.get("screenscraper_id") != null:
+			bilan["reconnus"] += 1
+			var langue: String = String(fiche.get("resume_langue", ""))
+			if String(fiche.get("resume", "")).strip_edges().is_empty() or (not langue.is_empty() and langue != "fr"):
+				bilan["sans_resume_fr"] += 1
+		elif bool(fiche.get("ss_introuvable", false)):
+			bilan["introuvables"] += 1
+		else:
+			bilan["a_chercher"] += 1
+	return bilan
+
+
+## Jeux non trouvés sur ScreenScraper (d'une console, ou de toutes), par titre.
+func introuvables(console: String = "") -> Array[Dictionary]:
+	var liste: Array[Dictionary] = []
+	for c: String in _jeux_par_console:
+		if not console.is_empty() and c != console:
+			continue
+		for fiche: Dictionary in _jeux_par_console[c]:
+			if fiche.get("screenscraper_id") == null and bool(fiche.get("ss_introuvable", false)):
+				liste.append(fiche)
+	liste.sort_custom(trier_par_titre)
+	return liste
+
+
+# --- Collections personnelles ---
+# Listes choisies par l'utilisateur (« À finir », « Soirée canapé »…), rangées
+# dans <données>/collections.json : [{id, nom, jeux: [identifiants]}].
+
+signal collections_changees
+
+const FICHIER_COLLECTIONS: String = "collections.json"
+const NOM_MAX: int = 40
+
+var _collections: Array[Dictionary] = []
+
+
+func collections() -> Array[Dictionary]:
+	return _collections
+
+
+func collection(id_collection: String) -> Dictionary:
+	for c: Dictionary in _collections:
+		if c["id"] == id_collection:
+			return c
+	return {}
+
+
+## Jeux d'une collection, par titre ; les jeux disparus du disque sont ignorés.
+func jeux_collection(id_collection: String) -> Array[Dictionary]:
+	var liste: Array[Dictionary] = []
+	for id: Variant in collection(id_collection).get("jeux", []):
+		var fiche: Dictionary = jeu(String(id))
+		if not fiche.is_empty():
+			liste.append(fiche)
+	liste.sort_custom(trier_par_titre)
+	return liste
+
+
+func compter_collection(id_collection: String) -> int:
+	var n: int = 0
+	for id: Variant in collection(id_collection).get("jeux", []):
+		if _par_id.has(String(id)):
+			n += 1
+	return n
+
+
+func dans_collection(id_collection: String, id_jeu: String) -> bool:
+	return (collection(id_collection).get("jeux", []) as Array).has(id_jeu)
+
+
+## Crée une collection ; renvoie son identifiant, ou "" si le nom est vide.
+func creer_collection(nom: String) -> String:
+	nom = nom.strip_edges().left(NOM_MAX)
+	if nom.is_empty():
+		return ""
+	var id: String = "c%d" % int(Time.get_unix_time_from_system())
+	while not collection(id).is_empty():
+		id += "b"
+	_collections.append({"id": id, "nom": nom, "jeux": []})
+	_enregistrer_collections()
+	return id
+
+
+func renommer_collection(id_collection: String, nom: String) -> void:
+	nom = nom.strip_edges().left(NOM_MAX)
+	var c: Dictionary = collection(id_collection)
+	if c.is_empty() or nom.is_empty():
+		return
+	c["nom"] = nom
+	_enregistrer_collections()
+
+
+## Supprime la liste seulement : les jeux, eux, ne bougent pas.
+func supprimer_collection(id_collection: String) -> void:
+	var c: Dictionary = collection(id_collection)
+	if c.is_empty():
+		return
+	_collections.erase(c)
+	_enregistrer_collections()
+
+
+## Ajoute le jeu à la collection, ou l'en retire ; renvoie vrai s'il y est.
+func basculer_collection(id_collection: String, id_jeu: String) -> bool:
+	var c: Dictionary = collection(id_collection)
+	if c.is_empty():
+		return false
+	var jeux_c: Array = c["jeux"]
+	var present: bool = jeux_c.has(id_jeu)
+	if present:
+		jeux_c.erase(id_jeu)
+	else:
+		jeux_c.append(id_jeu)
+	_enregistrer_collections()
+	return not present
+
+
+func _charger_collections() -> void:
+	_collections.clear()
+	if Config.mode_demo or Config.dossier_donnees.is_empty():
+		return
+	var donnees: Variant = Fichiers.lire_json(Config.chemin_donnees(FICHIER_COLLECTIONS))
+	if not donnees is Array:
+		return
+	for brut: Variant in donnees:
+		if brut is Dictionary and not String(brut.get("id", "")).is_empty():
+			var jeux_c: Array = []
+			for id: Variant in brut.get("jeux", []):
+				jeux_c.append(String(id))
+			_collections.append({"id": String(brut["id"]), "nom": String(brut.get("nom", "")), "jeux": jeux_c})
+
+
+func _enregistrer_collections() -> void:
+	if not Config.mode_demo and not Config.dossier_donnees.is_empty():
+		if not Fichiers.ecrire_json(Config.chemin_donnees(FICHIER_COLLECTIONS), _collections):
+			Journal.erreur("Impossible d'enregistrer : %s" % Config.chemin_donnees(FICHIER_COLLECTIONS))
+	collections_changees.emit()

@@ -5,8 +5,16 @@ extends Page
 
 const SCENE_LIGNE: PackedScene = preload("res://composants/ligne_jeu.tscn")
 # Les éléments sont créés par lots d'une image à l'autre : une console de
-# 500 jeux s'affiche aussitôt au lieu de figer l'interface.
+# 500 jeux s'affiche aussitôt au lieu de figer l'interface. En grille, ce ne
+# sont que des emplacements vides, remplis à l'approche de l'écran.
 const LOT: int = 40
+const LOT_EMPLACEMENTS: int = 300
+## Marge, en hauteurs d'écran, au-dessus et en dessous de la zone visible :
+## cartes remplies d'avance (1) et cartes gardées avant d'être libérées (3).
+const AVANCE_REMPLIR: float = 1.0
+const AVANCE_LIBERER: float = 3.0
+
+var _defilement: ScrollContainer
 
 const FILTRES: Array = [
 	["tous", "Tous"], ["favoris", "Favoris"], ["en-cours", "En cours"],
@@ -29,6 +37,10 @@ func titre_page() -> String:
 
 func _ready() -> void:
 	var colonne: VBoxContainer = creer_colonne()
+	_defilement = colonne.get_parent().get_parent() as ScrollContainer
+	# Différé : le défilement ne replace son contenu qu'après ce signal.
+	_defilement.get_v_scroll_bar().value_changed.connect(func(_v: float) -> void: _cartes_visibles.call_deferred())
+	_defilement.resized.connect(_cartes_visibles)
 	var sous_titre: String = ""
 	if parametres.has("console"):
 		var id: String = parametres["console"]
@@ -48,13 +60,32 @@ func _ready() -> void:
 			"a_terminer":
 				_titre = tr("À terminer")
 				_source = Bibliotheque.par_statut("en-cours")
+			"introuvables":
+				var console_ss: String = parametres.get("console_ss", "")
+				_titre = tr("Non trouvés sur ScreenScraper")
+				if not console_ss.is_empty():
+					_titre += " · " + Plateformes.nom(console_ss)
+				_source = Bibliotheque.introuvables(console_ss)
+			"perso":
+				_titre = String(Bibliotheque.collection(parametres.get("id", "")).get("nom", tr("Collection")))
+				_source = Bibliotheque.jeux_collection(parametres.get("id", ""))
 		sous_titre = Affichage.nombre(_source.size(), "%d jeu", "%d jeux")
 
 	entete(colonne, _titre, sous_titre)
 	if parametres.has("console"):
 		_personnalisation(colonne, parametres["console"])
+	if parametres.get("collection", "") == "perso":
+		_gestion_collection(colonne)
+	if parametres.get("collection", "") == "introuvables" and not _source.is_empty():
+		message(colonne, tr("Ouvrez un jeu puis Options › Choisir dans une liste… pour indiquer le bon jeu : il sera mémorisé."))
 	if _source.is_empty():
-		message(colonne, tr("Aucun jeu ici pour l'instant."))
+		match parametres.get("collection", ""):
+			"perso":
+				message(colonne, tr("Collection vide : ajoutez des jeux depuis leur fiche, Options › Collections."))
+			"introuvables":
+				message(colonne, tr("Tous les jeux cherchés ont été reconnus."))
+			_:
+				message(colonne, tr("Aucun jeu ici pour l'instant."))
 		return
 	colonne.add_child(_outils())
 	_zone = VBoxContainer.new()
@@ -166,6 +197,8 @@ func _afficher() -> void:
 		_conteneur = liste
 	else:
 		_conteneur = HFlowContainer.new()
+		# Après chaque mise en page (lot ajouté, fenêtre redimensionnée), les cartes bougent.
+		_conteneur.sort_children.connect(func() -> void: _cartes_visibles.call_deferred())
 	_conteneur.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 	var marge := MarginContainer.new()
 	for cote: String in ["left", "top", "right", "bottom"]:
@@ -174,8 +207,12 @@ func _afficher() -> void:
 	_zone.add_child(marge)
 
 	_construits = 0
-	_construire_jusqua(LOT)
+	_construire_jusqua(_lot())
 	_continuer(_generation)
+
+
+func _lot() -> int:
+	return LOT if Config.affichage == "liste" else LOT_EMPLACEMENTS
 
 
 func _continuer(generation: int) -> void:
@@ -184,7 +221,7 @@ func _continuer(generation: int) -> void:
 		# Filtre changé ou page quittée entre-temps : ce lot n'a plus lieu d'être.
 		if generation != _generation or not is_inside_tree():
 			return
-		_construire_jusqua(_construits + LOT)
+		_construire_jusqua(_construits + _lot())
 
 
 func _construire_jusqua(n: int) -> void:
@@ -192,6 +229,8 @@ func _construire_jusqua(n: int) -> void:
 	for i: int in range(_construits, fin):
 		_conteneur.add_child(_element(_fiches[i]))
 	_construits = maxi(_construits, fin)
+	# Les positions ne sont connues qu'après la mise en page.
+	_cartes_visibles.call_deferred()
 
 
 func _element(fiche: Dictionary) -> Control:
@@ -201,9 +240,29 @@ func _element(fiche: Dictionary) -> Control:
 		ligne.jeu_choisi.connect(_ouvrir)
 		return ligne
 	var carte: CarteJeu = CARTE_JEU.instantiate()
-	carte.configurer(fiche)
+	carte.preparer(fiche)
 	carte.jeu_choisi.connect(_ouvrir)
 	return carte
+
+
+# Remplit les cartes proches de la zone visible, libère celles qui s'en sont
+# éloignées : 1 000 jeux ne coûtent que la vingtaine de cartes à l'écran.
+func _cartes_visibles() -> void:
+	if not is_inside_tree() or not is_instance_valid(_conteneur) or not is_instance_valid(_defilement) or Config.affichage == "liste":
+		return
+	var vue: Rect2 = _defilement.get_global_rect()
+	var hauteur: float = vue.size.y
+	var proche: Rect2 = vue.grow_individual(0, hauteur * AVANCE_REMPLIR, 0, hauteur * AVANCE_REMPLIR)
+	var garde: Rect2 = vue.grow_individual(0, hauteur * AVANCE_LIBERER, 0, hauteur * AVANCE_LIBERER)
+	for enfant: Node in _conteneur.get_children():
+		var carte: CarteJeu = enfant as CarteJeu
+		if carte == null:
+			continue
+		var zone: Rect2 = carte.get_global_rect()
+		if proche.intersects(zone):
+			carte.remplir()
+		elif carte.est_remplie() and not garde.intersects(zone):
+			carte.liberer()
 
 
 func _ouvrir(id: String) -> void:
@@ -248,6 +307,55 @@ func _par_session(a: Dictionary, b: Dictionary) -> bool:
 	if sa != sb:
 		return sa > sb
 	return Bibliotheque.trier_par_titre(a, b)
+
+
+# --- Collection personnelle : renommer, supprimer ---
+
+var _champ_nom: LineEdit
+var _bouton_supprimer: Button
+
+
+func _gestion_collection(colonne: VBoxContainer) -> void:
+	var e: float = echelle()
+	var rangee := HFlowContainer.new()
+	rangee.add_theme_constant_override("h_separation", roundi(10 * e))
+	rangee.add_theme_constant_override("v_separation", roundi(10 * e))
+	colonne.add_child(rangee)
+	if parametres.get("renommer", false):
+		_champ_nom = LineEdit.new()
+		_champ_nom.text = _titre
+		_champ_nom.max_length = Bibliotheque.NOM_MAX
+		_champ_nom.custom_minimum_size = Vector2(320, 0) * e
+		_champ_nom.focus_mode = Control.FOCUS_ALL
+		_champ_nom.set_meta("cle", "collection_nom")
+		_champ_nom.text_submitted.connect(func(_t: String) -> void: _renommer())
+		rangee.add_child(_champ_nom)
+		rangee.add_child(bouton(tr("Enregistrer"), "collection_enregistrer", "termine", _renommer))
+		rangee.add_child(bouton(tr("Annuler"), "collection_annuler", "fermer", _basculer_renommer))
+		return
+	rangee.add_child(bouton(tr("Renommer"), "collection_renommer", "", _basculer_renommer))
+	_bouton_supprimer = bouton(tr("Supprimer la collection"), "collection_supprimer", "fermer", _supprimer)
+	rangee.add_child(_bouton_supprimer)
+
+
+func _basculer_renommer() -> void:
+	parametres["renommer"] = not parametres.get("renommer", false)
+	# Le cadre reconstruit la page ; le focus va au champ ou revient au bouton.
+	Bibliotheque.collections_changees.emit()
+
+
+func _renommer() -> void:
+	parametres["renommer"] = false
+	Bibliotheque.renommer_collection(parametres.get("id", ""), _champ_nom.text)
+
+
+# Deux appuis : le premier demande confirmation. Seule la liste disparaît, pas les jeux.
+func _supprimer() -> void:
+	if not _bouton_supprimer.has_meta("confirmer"):
+		_bouton_supprimer.set_meta("confirmer", true)
+		_bouton_supprimer.text = tr("Confirmer : supprimer la liste (les jeux restent)")
+		return
+	Bibliotheque.supprimer_collection(parametres.get("id", ""))
 
 
 # --- Personnalisation de la console : couleur et image du bandeau ---

@@ -121,6 +121,9 @@ func reconstruire() -> void:
 	ordre.append(_entree(liste, "favoris", tr("Favoris"), "favoris", e))
 	ordre.append(_entree(liste, "recents", tr("Récemment joués"), "recents", e))
 	ordre.append(_entree(liste, "a_terminer", tr("À terminer"), "a_terminer", e))
+	# Collections personnelles, sous les collections automatiques.
+	for c: Dictionary in Bibliotheque.collections():
+		ordre.append(_entree(liste, "collection:" + String(c["id"]), String(c["nom"]), "collection", e))
 
 	# En format réduit, les plateformes restent accessibles par « Toutes les consoles ».
 	var consoles: Array[String] = Bibliotheque.consoles()
@@ -161,7 +164,13 @@ func actualiser_compteurs() -> void:
 		var libelle: Label = _compteurs[cle]
 		if not is_instance_valid(libelle):
 			continue
-		var n: int = valeurs[cle] if valeurs.has(cle) else Bibliotheque.nombre_jeux(cle.trim_prefix("console:"))
+		var n: int = 0
+		if valeurs.has(cle):
+			n = valeurs[cle]
+		elif cle.begins_with("collection:"):
+			n = Bibliotheque.compter_collection(cle.trim_prefix("collection:"))
+		else:
+			n = Bibliotheque.nombre_jeux(cle.trim_prefix("console:"))
 		libelle.text = _milliers(n) if n > 0 else ""
 
 
@@ -332,7 +341,7 @@ func _entree(parent: Control, entree: String, texte: String, icone: String, e: f
 		libelle.text_overrun_behavior = TextServer.OVERRUN_TRIM_ELLIPSIS
 		libelle.add_theme_font_size_override("font_size", roundi(13 * e))
 		ligne.add_child(libelle)
-		if entree in ["consoles", "favoris", "a_terminer"] or entree.begins_with("console:"):
+		if entree in ["consoles", "favoris", "a_terminer"] or entree.begins_with("console:") or entree.begins_with("collection:"):
 			var compte := Label.new()
 			compte.auto_translate_mode = Node.AUTO_TRANSLATE_MODE_DISABLED
 			compte.add_theme_font_size_override("font_size", roundi(11 * e))
