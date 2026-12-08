@@ -176,7 +176,7 @@ Finitions Windows : performances, polissage de l'interface, export Windows auton
 La version exportée est fluide sur 1 000+ jeux et chaque console installée lance un jeu
 V6
 Module Android de lancement (intents), accès aux fichiers, tactile, APK signé
-Un jeu SNES se lance depuis la tablette et le S26 Ultra
+Un jeu Mega Drive se lance depuis la tablette et le S26 Ultra (SNES remplacée le 8 décembre 2026 : pas de ROMs SNES dans la collection)
 V7
 Profils familiaux (un par enfant) : favoris, temps de jeu, statut et récents propres à chaque profil ; collection, médias et réglages communs ; choix du profil au démarrage, à la manette
 Deux profils ont chacun leurs favoris et leur temps de jeu, sans se mélanger
