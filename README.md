@@ -1,4 +1,4 @@
-# AegisFE — Votre Musée du Jeu
+# AegisFE — 
 
 AegisFE est un frontend d'émulation gratuit pour Windows et Android. Il trouve vos jeux,
 les range par console, récupère leurs jaquettes et leurs résumés en français, puis les lance
