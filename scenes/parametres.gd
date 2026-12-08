@@ -475,6 +475,7 @@ func _file_ss(e: float) -> void:
 
 	var actions: HFlowContainer = _rangee(bloc, e)
 	if Scraper.ss_en_cours():
+		actions.add_child(bouton(tr("Passer ce jeu"), "ss_passer", "chevron_droite", _passer_ss))
 		actions.add_child(bouton(tr("Pause"), "ss_pause", "recents", _pause_ss))
 		actions.add_child(bouton(tr("Arrêter"), "ss_arreter", "fermer", _arreter_ss))
 	elif Scraper.ss_en_pause():
@@ -496,6 +497,8 @@ func _actualiser_file_ss() -> void:
 		morceaux.append(tr("%d sur %d traités") % [a["fait"], a["total"]])
 		morceaux.append(Affichage.nombre(int(a["reconnus"]), "%d reconnu", "%d reconnus"))
 		morceaux.append(tr("%d en attente") % Scraper.ss_restants())
+		if Scraper.ss_en_cours() and Scraper.ss_postes() > 1:
+			morceaux.append(tr("%d jeux à la fois") % Scraper.ss_postes())
 	var q: Dictionary = Scraper.ss_quotas()
 	if q.get("max", 0) > 0:
 		morceaux.append(tr("Quota du jour : %d / %d") % [q["faites"], q["max"]])
@@ -529,15 +532,15 @@ func _remplir_erreurs_ss() -> void:
 # Bilan par console : de quoi vérifier « 9 jeux sur 10 reconnus, résumés en français ».
 func _bilan_ss(e: float) -> void:
 	var bloc: VBoxContainer = _bloc(tr("Bilan par console"),
-		tr("Reconnus, non trouvés et résumés restés en anglais. « Revoir » ouvre la liste des jeux non trouvés pour les choisir à la main."))
+		tr("Reconnus, non trouvés, exclus (depuis la fiche du jeu) et résumés restés en anglais. « Revoir » ouvre la liste des jeux non trouvés pour les choisir à la main."))
 	var grille := GridContainer.new()
-	grille.columns = 6
+	grille.columns = 7
 	grille.add_theme_constant_override("h_separation", roundi(22 * e))
 	grille.add_theme_constant_override("v_separation", roundi(8 * e))
 	bloc.add_child(grille)
-	for entete_colonne: String in [tr("Console"), tr("Reconnus"), tr("Non trouvés"), tr("À chercher"), tr("Résumé non français"), ""]:
+	for entete_colonne: String in [tr("Console"), tr("Reconnus"), tr("Non trouvés"), tr("À chercher"), tr("Exclus"), tr("Résumé non français"), ""]:
 		grille.add_child(_cellule(entete_colonne, "TexteSecondaire"))
-	var total: Dictionary = {"total": 0, "reconnus": 0, "introuvables": 0, "a_chercher": 0, "sans_resume_fr": 0}
+	var total: Dictionary = {"total": 0, "reconnus": 0, "introuvables": 0, "a_chercher": 0, "exclus": 0, "sans_resume_fr": 0}
 	for console: String in Bibliotheque.consoles():
 		if Plateformes.obtenir(console).get("id_screenscraper") == null:
 			continue
@@ -555,6 +558,7 @@ func _ligne_bilan(grille: GridContainer, nom: String, b: Dictionary, console: St
 	grille.add_child(_cellule("%d / %d (%d %%)" % [b["reconnus"], b["total"], taux], gras))
 	grille.add_child(_cellule(str(b["introuvables"]), "TexteAccent" if b["introuvables"] > 0 else gras))
 	grille.add_child(_cellule(str(b["a_chercher"]), gras))
+	grille.add_child(_cellule(str(b["exclus"]), gras))
 	grille.add_child(_cellule(str(b["sans_resume_fr"]), gras))
 	if b["introuvables"] > 0:
 		var params: Dictionary = {"collection": "introuvables"}
@@ -623,6 +627,12 @@ func _lancer_ss() -> void:
 
 func _arreter_ss() -> void:
 	Scraper.ss_arreter()
+
+
+# Le jeu en cours est laissé de côté (sans être marqué) : il sera repris à la
+# prochaine série. Utile quand une ROM énorme ou un serveur lent bloque la file.
+func _passer_ss() -> void:
+	Scraper.ss_passer()
 
 
 func _pause_ss() -> void:
