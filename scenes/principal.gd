@@ -93,6 +93,36 @@ func _process(delta: float) -> void:
 		_retablir_focus()
 	_defiler_au_stick(delta, _axe_stick_droit() if get_window().has_focus() else 0.0)
 	_glisser_sur_lancee(delta)
+	_garder_champ_visible()
+
+
+# --- Clavier à l'écran ---
+# Sur mobile, le clavier s'affiche par-dessus l'appli et cachait le champ en
+# cours de saisie. Tant qu'il est ouvert, toute l'interface remonte juste assez
+# pour que le champ reste visible au-dessus.
+
+var _decalage_clavier: float = 0.0
+
+
+func _garder_champ_visible() -> void:
+	if not OS.has_feature("mobile"):
+		return
+	var voulu: float = 0.0
+	var focus: Control = get_viewport().gui_get_focus_owner()
+	var clavier_px: int = DisplayServer.virtual_keyboard_get_height()
+	if clavier_px > 0 and (focus is LineEdit or focus is TextEdit) and get_window().size.y > 0:
+		var hauteur_vue: float = get_viewport_rect().size.y
+		var haut_clavier: float = hauteur_vue - clavier_px * hauteur_vue / float(get_window().size.y)
+		var rect: Rect2 = focus.get_global_rect()
+		# Place d'origine du champ, sans le décalage déjà appliqué.
+		var haut: float = rect.position.y + _decalage_clavier
+		# Une grande zone de texte : on en montre le haut, là où l'on écrit.
+		var bas: float = haut + minf(rect.size.y, 160.0 * Config.palette().echelle)
+		voulu = clampf(bas + 12.0 * Config.palette().echelle - haut_clavier, 0.0, haut)
+	if absf(voulu - _decalage_clavier) >= 1.0:
+		_decalage_clavier = voulu
+		offset_top = -voulu
+		offset_bottom = -voulu
 
 
 # --- Défilement au doigt ---
