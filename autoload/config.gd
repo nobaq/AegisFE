@@ -381,9 +381,11 @@ func chemin_ffmpeg() -> String:
 
 
 ## Identifiants développeur ScreenScraper, lus dans secrets.cfg (à côté de
-## l'appli, sinon dans le dossier de données) : {"devid", "devpassword"}, vides s'ils manquent.
+## l'appli, dans le dossier de données, sinon celui intégré à l'export) :
+## {"devid", "devpassword"}, vides s'ils manquent.
 func secrets_screenscraper() -> Dictionary:
-	for dossier: String in [dossier_base(), dossier_donnees]:
+	# Un fichier posé par l'utilisateur passe avant celui intégré à l'appli exportée.
+	for dossier: String in [dossier_base(), dossier_donnees, "res://"]:
 		if dossier.is_empty():
 			continue
 		var fichier := ConfigFile.new()
