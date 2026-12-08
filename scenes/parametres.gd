@@ -53,7 +53,7 @@ func _construire() -> void:
 			_emulateurs_consoles()
 		"apparence":
 			_section(tr("Thème"), tr("Couleurs et taille du texte. Le Mode Canapé agrandit tout pour jouer de loin."),
-				[["musee", tr("Sombre Musée")], ["oled", tr("OLED Noir Pur")], ["canape", tr("Mode Canapé")]],
+				[["musee", tr("Bleu Nuit")], ["oled", tr("OLED Noir Pur")], ["canape", tr("Mode Canapé")]],
 				Config.theme_nom, Config.definir_theme, "theme_")
 			_section(tr("Format d'affichage"), tr("Automatique choisit selon l'écran. F11 bascule entre plein écran et fenêtre."),
 				[["auto", tr("Automatique")], ["bureau", tr("Bureau / TV")], ["portable", tr("Console portable")], ["tactile", tr("Tactile")]],

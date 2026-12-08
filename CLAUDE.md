@@ -130,48 +130,18 @@ Commentaires en français, courts, sur le « pourquoi ».
 Interface (référence : maquette validée)
 Navigation : tout doit être utilisable à la manette seule. Anneau de focus très visible, focus jamais perdu, ui_accept = valider (A / Entrée), ui_cancel = retour (B / Échap), Ctrl+K = recherche.
 Formats : bureau/TV (barre latérale complète), console portable (barre réduite à des icônes), tactile (menu en tiroir, cibles ≥ 52 px).
-Polices : Fraunces (titres), Inter (texte).
-Thèmes :
-Jeton
-Sombre Musée
-OLED Noir Pur
-Mode Canapé
-Fond
-#121418
-#000000
-#14161B
-Surface
-#191C22
-#000000
-#1B1E25
-Surface 2
-#232730
-#121212
-#262A33
-Bordure
-#2D323C
-#262626
-#30353F
-Texte
-#EEE8DE
-#F4F4F4
-#F2ECE2
-Texte secondaire
-#A8A196
-#A0A0A0
-#B0A99E
-Accent
-#E3A85F
-#EDB56C
-#E8AE66
-Texte sur accent
-#1C1206
-#140C02
-#1C1206
-Anneau de focus
-#F4C27C
-#FFD28E
-#FFCF8A
+Polices : Fraunces (titres de pages), Inter (texte), Inter condensée et très grasse (titres de jeu et sections de la fiche, direction « cinéma » du 8 décembre 2026).
+Thèmes (jetons : Bleu Nuit / OLED Noir Pur / Mode Canapé) :
+Fond : #0D1520 / #000000 / #0D1520
+Surface (panneaux) : #172432 / #000000 / #172432
+Surface 2 : #203246 / #121212 / #203246
+Bordure : #2B3E54 / #262626 / #2B3E54
+Texte (ivoire) : #FFF3E5 / #F4F4F4 / #FFF3E5
+Texte secondaire : #A7B3C1 / #A0A0A0 / #A7B3C1
+Accent (cuivre) : #FFAF61 / #FFAF61 / #FFAF61
+Texte sur accent : #1C1206 / #140C02 / #1C1206
+Anneau de focus : #FFC98F / #FFC98F / #FFC98F
+Le cuivre est réservé au bouton Jouer, à la sélection active, au bouton de lecture et à quelques détails.
 Le Mode Canapé agrandit aussi toute la typographie d'environ 20 % et élargit les marges.
 Couleurs par famille : Nintendo #E8625A, PlayStation #6B97F2, SEGA #3DBDAE, Arcade #BC8CEB.
 Chaque console peut aussi avoir sa propre couleur et un sigle (SNES, PS, MD…) dans data/plateformes.json ; la couleur de famille sert de repli.
