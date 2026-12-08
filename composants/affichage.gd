@@ -167,3 +167,66 @@ static func _t(texte: String) -> String:
 static func nombre(n: int, singulier: String, pluriel: String) -> String:
 	var modele: String = singulier if absi(n) <= 1 else pluriel
 	return TranslationServer.translate(modele) % n
+
+
+## Cadre arrondi capable de porter un dégradé ou une image (ce que StyleBoxFlat
+## ne sait pas faire) : le conteneur extérieur porte l'ombre et le liseré, le
+## contenu de cadre.get_meta("interieur") est découpé aux coins arrondis.
+## On y ajoute dans l'ordre le fond (dégradé, image) puis le contenu.
+static func cadre_arrondi(rayon: float, bordure: Color = Color.TRANSPARENT, ombre: Color = Color.TRANSPARENT,
+		ombre_taille: float = 0.0, ombre_decalage: Vector2 = Vector2.ZERO) -> PanelContainer:
+	var exterieur := PanelContainer.new()
+	var porte_ombre := StyleBoxFlat.new()
+	porte_ombre.bg_color = Color(0, 0, 0, 0)
+	porte_ombre.set_corner_radius_all(roundi(rayon))
+	porte_ombre.shadow_color = ombre
+	porte_ombre.shadow_size = roundi(ombre_taille)
+	porte_ombre.shadow_offset = ombre_decalage
+	porte_ombre.anti_aliasing = true
+	exterieur.add_theme_stylebox_override("panel", porte_ombre)
+
+	var interieur := PanelContainer.new()
+	var masque := StyleBoxFlat.new()
+	masque.bg_color = Color.WHITE
+	masque.set_corner_radius_all(roundi(rayon))
+	masque.anti_aliasing = true
+	interieur.add_theme_stylebox_override("panel", masque)
+	# Le fond blanc ne sert que de pochoir : seuls les enfants sont dessinés.
+	interieur.clip_children = CanvasItem.CLIP_CHILDREN_ONLY
+	interieur.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	exterieur.add_child(interieur)
+	exterieur.set_meta("interieur", interieur)
+
+	if bordure.a > 0.0:
+		var contour := Panel.new()
+		var trace := StyleBoxFlat.new()
+		trace.draw_center = false
+		trace.border_color = bordure
+		trace.set_border_width_all(1)
+		trace.set_corner_radius_all(roundi(rayon))
+		trace.anti_aliasing = true
+		contour.add_theme_stylebox_override("panel", trace)
+		contour.mouse_filter = Control.MOUSE_FILTER_IGNORE
+		exterieur.add_child(contour)
+		exterieur.set_meta("contour", contour)
+	return exterieur
+
+
+## Rectangle de dégradé qui remplit son parent (voir FabriqueTheme.degrade).
+static func rect_degrade(couleurs: PackedColorArray, positions: PackedFloat32Array, angle: float) -> TextureRect:
+	var rect := TextureRect.new()
+	rect.texture = FabriqueTheme.degrade(couleurs, positions, angle)
+	rect.expand_mode = TextureRect.EXPAND_IGNORE_SIZE
+	rect.stretch_mode = TextureRect.STRETCH_SCALE
+	rect.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	rect.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
+	return rect
+
+
+## Pose un contenu au-dessus du fond d'un cadre_arrondi, hors de la zone
+## découpée (sous le liseré) : les découpes imbriquées ne s'affichent pas,
+## le contenu qui porte lui-même un cadre_arrondi doit donc passer par ici.
+static func poser_dessus(cadre: PanelContainer, contenu: Control) -> void:
+	var interieur: Control = cadre.get_meta("interieur")
+	cadre.add_child(contenu)
+	cadre.move_child(contenu, interieur.get_index() + 1)
