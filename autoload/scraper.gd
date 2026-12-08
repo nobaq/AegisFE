@@ -660,7 +660,7 @@ func ss_pret() -> String:
 	if Config.mode_demo or Config.dossier_donnees.is_empty():
 		return tr("Choisissez d'abord un dossier de données.")
 	if String(Config.secrets_screenscraper()["devid"]).is_empty():
-		return tr("Identifiants développeur manquants : copiez secrets.cfg.exemple sous le nom secrets.cfg, à côté de l'appli, et remplissez-le.")
+		return tr("Identifiants développeur manquants : placez secrets.cfg (modèle : secrets.cfg.exemple) à côté de l'appli ou dans le dossier de données.")
 	if Config.ss_identifiant.is_empty() or Config.ss_mot_de_passe.is_empty():
 		return tr("Saisissez votre compte ScreenScraper dans les Paramètres.")
 	return ""

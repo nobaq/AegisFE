@@ -178,7 +178,7 @@ keys,fr
 "Grille","Grille"
 "Identifiant ScreenScraper","Identifiant ScreenScraper"
 "Identifiants développeur : trouvés dans secrets.cfg.","Identifiants développeur : trouvés dans secrets.cfg."
-"Identifiants développeur manquants : copiez secrets.cfg.exemple sous le nom secrets.cfg, à côté de l'appli, et remplissez-le.","Identifiants développeur manquants : copiez secrets.cfg.exemple sous le nom secrets.cfg, à côté de l'appli, et remplissez-le."
+"Identifiants développeur manquants : placez secrets.cfg (modèle : secrets.cfg.exemple) à côté de l'appli ou dans le dossier de données.","Identifiants développeur manquants : placez secrets.cfg (modèle : secrets.cfg.exemple) à côté de l'appli ou dans le dossier de données."
 "Identifiants refusés par ScreenScraper : vérifiez secrets.cfg et votre compte dans les Paramètres.","Identifiants refusés par ScreenScraper : vérifiez secrets.cfg et votre compte dans les Paramètres."
 "Illustration","Illustration"
 "Image %d","Image %d"

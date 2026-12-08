@@ -421,7 +421,7 @@ func _screenscraper() -> void:
 		tr("Titres, résumés en français, jaquettes, captures et vidéos des jeux, récupérés sur ScreenScraper.fr."))
 	var secrets_ok: bool = not String(Config.secrets_screenscraper()["devid"]).is_empty()
 	bloc.add_child(_texte(tr("Identifiants développeur : trouvés dans secrets.cfg.") if secrets_ok
-		else tr("Identifiants développeur manquants : copiez secrets.cfg.exemple sous le nom secrets.cfg, à côté de l'appli, et remplissez-le."),
+		else tr("Identifiants développeur manquants : placez secrets.cfg (modèle : secrets.cfg.exemple) à côté de l'appli ou dans le dossier de données."),
 		"TexteSecondaire" if secrets_ok else "TexteAccent"))
 	var compte: HFlowContainer = _rangee(bloc, e)
 	_champ_ss_identifiant = _champ(tr("Identifiant ScreenScraper"), Config.ss_identifiant, "ss_identifiant", false)
