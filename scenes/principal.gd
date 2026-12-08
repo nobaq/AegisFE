@@ -20,6 +20,8 @@ const TAILLE_FENETRE: Vector2i = Vector2i(1280, 720)
 const LARGEUR_TIROIR: float = 340.0
 ## Hauteur logique de l'interface : celle de la maquette (1536 × 1060).
 const HAUTEUR_BASE: float = 1060.0
+## Taille physique minimale d'un point logique sur mobile (tablette 14,6" : 0,18 mm).
+const TAILLE_POINT_MM: float = 0.13
 
 var _historique: Array[Dictionary] = []
 var _actuelle: Dictionary = {}
@@ -562,7 +564,15 @@ func _caler_echelle() -> void:
 	var fenetre: Vector2i = get_window().size
 	if fenetre.x <= 0 or fenetre.y <= 0:
 		return
-	var base := Vector2i(maxi(320, roundi(fenetre.x * HAUTEUR_BASE / fenetre.y)), int(HAUTEUR_BASE))
+	var hauteur: float = HAUTEUR_BASE
+	# Sur un petit écran mobile (téléphone), 1060 points logiques rendraient le
+	# texte illisible : on garde au moins TAILLE_POINT_MM par point, comme sur tablette.
+	if OS.has_feature("mobile"):
+		var dpi: int = DisplayServer.screen_get_dpi()
+		if dpi > 0:
+			var hauteur_mm: float = fenetre.y / float(dpi) * 25.4
+			hauteur = clampf(hauteur_mm / TAILLE_POINT_MM, 360.0, HAUTEUR_BASE)
+	var base := Vector2i(maxi(320, roundi(fenetre.x * hauteur / fenetre.y)), roundi(hauteur))
 	if get_window().content_scale_size != base:
 		get_window().content_scale_size = base
 
