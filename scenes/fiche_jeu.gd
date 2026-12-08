@@ -584,6 +584,9 @@ func _verifier_emulateur() -> void:
 		_message.text = tr("Aucun émulateur n'est prévu pour cette console.")
 	elif Config.mode_demo:
 		_message.text = ""
+	elif Lanceur.par_intent(_console, profil):
+		_message.text = "" if not Lanceur.paquet_installe(_console, profil).is_empty() \
+			else tr("%s n'est pas installé sur cet appareil.") % Lanceur.nom_profil(_console, profil)
 	elif Lanceur.trouver_executable(_console, profil).is_empty():
 		_message.text = tr("%s est introuvable : indiquez son exécutable dans Options.") % Lanceur.nom_profil(_console, profil)
 	else:

@@ -153,6 +153,25 @@ func lancer(id: String) -> bool:
 	return true
 
 
+## Vrai si le profil lance une application Android (intent) plutôt qu'un exécutable.
+func par_intent(console: String, profil: String) -> bool:
+	return _consoles.get(console, {}).get("profils", {}).get(profil, {}).has("intent")
+
+
+## Premier paquet Android installé pour ce profil, "" si aucun (ou hors Android).
+func paquet_installe(console: String, profil: String) -> String:
+	if not Engine.has_singleton("AndroidRuntime"):
+		return ""
+	var intent_profil: Dictionary = _consoles.get(console, {}).get("profils", {}).get(profil, {}).get("intent", {})
+	var gestionnaire: Object = Engine.get_singleton("AndroidRuntime").call("getActivity").call("getPackageManager")
+	for paquet: Variant in intent_profil.get("paquets", []):
+		# resolveActivity ne renvoie jamais null à travers JavaClassWrapper :
+		# l'intent de démarrage du paquet, lui, est bien null s'il manque.
+		if gestionnaire.call("getLaunchIntentForPackage", String(paquet)) != null:
+			return String(paquet)
+	return ""
+
+
 ## Exécutable d'un profil : celui choisi ou déjà trouvé, sinon l'emplacement
 ## prévu par le profil, sinon une recherche par nom dans le dossier des
 ## émulateurs (chacun range ses émulateurs à sa façon). "" si introuvable.
@@ -254,47 +273,40 @@ func _lancer_intent(id: String, fiche: Dictionary, console: String, profil: Stri
 	var runtime: Object = Engine.get_singleton("AndroidRuntime") if Engine.has_singleton("AndroidRuntime") else null
 	if runtime == null:
 		return _echec(id, tr("Ce profil d'émulateur ne fonctionne que sur Android."), "")
-	var activite: Object = runtime.call("getActivity")
-	var classe_intent: Object = JavaClassWrapper.wrap("android.content.Intent")
-	var gestionnaire: Object = activite.call("getPackageManager")
-	# Le même émulateur existe sous plusieurs paquets (version 64 bits, Play
+	# Le même émulateur existe sous plusieurs paquets (site officiel, Play
 	# Store) : on prend le premier installé.
-	var paquets: Array = intent_profil.get("paquets", [])
+	var paquet: String = paquet_installe(console, profil)
+	if paquet.is_empty():
+		return _echec(id, tr("%s n'est pas installé sur cet appareil.") % nom_profil(console, profil),
+			"paquets essayés : " + ", ".join(PackedStringArray(intent_profil.get("paquets", []))))
+	var activite: Object = runtime.call("getActivity")
 	var nom_activite: String = String(intent_profil.get("activite", ""))
-	for paquet_brut: Variant in paquets:
-		var paquet: String = String(paquet_brut)
-		var intent: Object
-		if nom_activite.is_empty():
-			intent = gestionnaire.call("getLaunchIntentForPackage", paquet)
-			if intent == null:
-				continue
-		else:
-			intent = classe_intent.call("Intent")
-			intent.call("setClassName", paquet, nom_activite)
-			if intent.call("resolveActivity", gestionnaire) == null:
-				continue
-		intent.call("setAction", String(intent_profil.get("action", "android.intent.action.MAIN")))
-		var resume: PackedStringArray = ["%s/%s" % [paquet, nom_activite]]
-		var extras: Dictionary = intent_profil.get("extras", {})
-		for cle: String in extras:
-			var valeur: String = _remplacer(String(extras[cle]), rom, "").replace("{paquet}", paquet)
-			intent.call("putExtra", cle, valeur)
-			resume.append("%s=%s" % [cle, valeur])
-		var drapeaux: int = DRAPEAUX_INTENT["new_task"]
-		for nom: Variant in intent_profil.get("drapeaux", []):
-			drapeaux |= int(DRAPEAUX_INTENT.get(String(nom), 0))
-		intent.call("addFlags", drapeaux)
-		_commande = " ".join(resume)
-		activite.call("startActivity", intent)
-		_intent_actif = true
-		_intent_en_pause = false
-		_id = id
-		_debut_ms = Time.get_ticks_msec()
-		Journal.info("Lancement de %s avec %s : %s" % [fiche["titre"], nom_profil(console, profil), _commande])
-		partie_lancee.emit(id)
-		return true
-	return _echec(id, tr("%s n'est pas installé sur cet appareil.") % nom_profil(console, profil),
-		"paquets essayés : " + ", ".join(PackedStringArray(paquets)))
+	var intent: Object
+	if nom_activite.is_empty():
+		intent = activite.call("getPackageManager").call("getLaunchIntentForPackage", paquet)
+	else:
+		intent = JavaClassWrapper.wrap("android.content.Intent").call("Intent")
+		intent.call("setClassName", paquet, nom_activite)
+	intent.call("setAction", String(intent_profil.get("action", "android.intent.action.MAIN")))
+	var resume: PackedStringArray = ["%s/%s" % [paquet, nom_activite]]
+	var extras: Dictionary = intent_profil.get("extras", {})
+	for cle: String in extras:
+		var valeur: String = _remplacer(String(extras[cle]), rom, "").replace("{paquet}", paquet)
+		intent.call("putExtra", cle, valeur)
+		resume.append("%s=%s" % [cle, valeur])
+	var drapeaux: int = DRAPEAUX_INTENT["new_task"]
+	for nom: Variant in intent_profil.get("drapeaux", []):
+		drapeaux |= int(DRAPEAUX_INTENT.get(String(nom), 0))
+	intent.call("addFlags", drapeaux)
+	_commande = " ".join(resume)
+	activite.call("startActivity", intent)
+	_intent_actif = true
+	_intent_en_pause = false
+	_id = id
+	_debut_ms = Time.get_ticks_msec()
+	Journal.info("Lancement de %s avec %s : %s" % [fiche["titre"], nom_profil(console, profil), _commande])
+	partie_lancee.emit(id)
+	return true
 
 
 func _notification(quoi: int) -> void:

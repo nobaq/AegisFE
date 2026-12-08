@@ -200,6 +200,10 @@ func _dossier_propose() -> String:
 		var roms: String = Config.dossiers_roms[0]
 		if roms.length() >= 2 and roms[1] == ":":
 			return roms.left(2) + "/AegisFE"
+	# Android : stockage partagé, visible dans « Mes fichiers » et conservé si
+	# l'appli est réinstallée.
+	if OS.get_name() == "Android":
+		return OS.get_system_dir(OS.SYSTEM_DIR_DOCUMENTS).get_base_dir().path_join("AegisFE")
 	return OS.get_environment("HOME").path_join("AegisFE")
 
 

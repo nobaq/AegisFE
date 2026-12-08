@@ -324,6 +324,12 @@ func _emulateurs_consoles() -> void:
 			Affichage.focus_au_survol(b)
 			puces.add_child(b)
 
+		# Android : l'émulateur est une application, il n'y a pas d'exécutable à choisir.
+		if Lanceur.par_intent(console, actuel):
+			var paquet: String = Lanceur.paquet_installe(console, actuel)
+			contenu.add_child(_texte(tr("Application installée : %s") % paquet, "TexteSecondaire") if not paquet.is_empty()
+				else _texte(tr("Application non installée sur cet appareil."), "TexteAccent"))
+			continue
 		# Où se trouve l'émulateur choisi ; bouton d'abord, pour rester dans l'axe à la manette.
 		var ligne := HBoxContainer.new()
 		ligne.add_theme_constant_override("separation", roundi(14 * e))
