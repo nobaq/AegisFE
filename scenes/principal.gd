@@ -21,7 +21,7 @@ const LARGEUR_TIROIR: float = 340.0
 ## Hauteur logique de l'interface : celle de la maquette (1536 × 1060).
 const HAUTEUR_BASE: float = 1060.0
 ## Taille physique minimale d'un point logique sur mobile (tablette 14,6" : 0,18 mm).
-const TAILLE_POINT_MM: float = 0.13
+const TAILLE_POINT_MM: float = 0.115
 
 var _historique: Array[Dictionary] = []
 var _actuelle: Dictionary = {}
