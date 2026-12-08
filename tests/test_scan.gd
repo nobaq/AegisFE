@@ -46,6 +46,9 @@ func _ready() -> void:
 
 	_egal("normalisation", AnalyseRoms.normaliser("Pokémon : Version Émeraude !"), "pokemon version emeraude")
 	_egal("nettoyage d'un titre", analyse.titre_depuis_fichier("Legend_of_Zelda, The (USA) (Rev 1) [!].sfc"), "The Legend of Zelda")
+	_egal("code de disque retiré", analyse.titre_depuis_fichier("SLES_525.41.Grand Theft Auto - San Andreas.iso"), "Grand Theft Auto : San Andreas")
+	_egal("code de disque avec tiret", AnalyseRoms.sans_code_disque("SLUS-20946 - Shadow of the Colossus.iso"), "Shadow of the Colossus.iso")
+	_egal("titre sans code inchangé", AnalyseRoms.sans_code_disque("Slesh Sisters.iso"), "Slesh Sisters.iso")
 
 	_tester_vitesse_recherche()
 	print("--- %d vérifications, %d échec(s)" % [_verifs, _echecs])

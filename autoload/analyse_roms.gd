@@ -160,7 +160,7 @@ func analyser_console(id: String, dossier: String) -> Array[Dictionary]:
 ## Titre lisible tiré du nom de fichier : sans extension, sans étiquettes
 ## (Europe), [!]…, avec l'article remis devant (« Legend of Zelda, The »).
 func titre_depuis_fichier(chemin: String) -> String:
-	var nom: String = chemin.get_file().get_basename().replace("_", " ")
+	var nom: String = sans_code_disque(chemin.get_file().get_basename()).replace("_", " ")
 	nom = _re_disque.sub(nom, "", true)
 	nom = _re_etiquettes.sub(nom, "", true)
 	nom = _re_version.sub(nom, "", true)
@@ -177,6 +177,18 @@ func titre_depuis_fichier(chemin: String) -> String:
 	if nom == nom.to_lower():
 		nom = nom.left(1).to_upper() + nom.substr(1)
 	return nom
+
+
+# Code de disque Sony en tête du nom (« SLES_525.41. », « SLUS-20946 - ») :
+# il n'aide ni l'affichage ni ScreenScraper, qui cherche par le titre.
+static var _re_code_disque: RegEx = RegEx.create_from_string(
+	"(?i)^(?:SLES|SLUS|SCES|SCUS|SLPS|SLPM|SCPS|SCPM|SLKA|SCKA|SCAJ|SLAJ|SCED|SLED|SCUD|SLUD|PBPX|PAPX)[ _-]?\\d{3}\\.?\\d{2}[ ._-]+(?=\\S)")
+
+
+## Nom sans le code de disque Sony du début, s'il y en a un.
+static func sans_code_disque(nom: String) -> String:
+	var resultat: String = _re_code_disque.sub(nom, "").strip_edges().trim_prefix("- ").strip_edges()
+	return resultat if not resultat.is_empty() else nom
 
 
 ## Fiche complète avec tous les champs prévus, valeurs par défaut comprises.
