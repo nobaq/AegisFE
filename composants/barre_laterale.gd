@@ -238,18 +238,19 @@ func _entete(e: float) -> Control:
 
 # Carré arrondi de 34 px en dégradé cuivré, losange sombre dessiné dedans.
 func _embleme(e: float) -> Control:
+	var p: Palette = Config.palette()
 	var cote: float = 34 * e
-	var cadre: PanelContainer = Affichage.cadre_arrondi(10 * e, Color.TRANSPARENT, Color(0.9, 0.51, 0.29, 0.27), 13 * e, Vector2(0, 6) * e)
+	var cadre: PanelContainer = Affichage.cadre_arrondi(10 * e, Color.TRANSPARENT, Color(p.logo_halo, 0.27), 13 * e, Vector2(0, 6) * e)
 	cadre.custom_minimum_size = Vector2(cote, cote)
 	cadre.size_flags_vertical = Control.SIZE_SHRINK_CENTER
 	var interieur: Control = cadre.get_meta("interieur")
 	var fond := TextureRect.new()
-	fond.texture = FabriqueTheme.degrade(PackedColorArray([Color("#ffd998"), Color("#e47c46")]), PackedFloat32Array([0.0, 1.0]), 145.0)
+	fond.texture = FabriqueTheme.degrade(PackedColorArray([p.logo_clair, p.logo_fonce]), PackedFloat32Array([0.0, 1.0]), 145.0)
 	fond.expand_mode = TextureRect.EXPAND_IGNORE_SIZE
 	fond.stretch_mode = TextureRect.STRETCH_SCALE
 	interieur.add_child(fond)
 	var dessin := Control.new()
-	var trait_sombre := Color("#27190f")
+	var trait_sombre: Color = p.logo_trait
 	dessin.draw.connect(func() -> void:
 		var m: Vector2 = dessin.size / 2.0
 		var r: float = cote * 0.3

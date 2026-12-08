@@ -75,7 +75,7 @@ func _dessiner_image(contour: PackedVector2Array, l: float, h: float) -> void:
 
 	var voile: PackedColorArray = []
 	for point: Vector2 in contour:
-		voile.append(Color(0, 0, 0, 0.25 * clampf(point.y / h, 0.0, 1.0) ** 1.6))
+		voile.append(Color(Config.palette().ombre, 0.25 * clampf(point.y / h, 0.0, 1.0) ** 1.6))
 	draw_polygon(contour, voile)
 	# Liseré de la couleur de la console, en bas du bandeau.
 	draw_rect(Rect2(0, h - 3, l, 3), couleur)

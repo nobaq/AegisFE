@@ -161,7 +161,7 @@ static func _fonds(t: Theme, p: Palette, e: float) -> void:
 
 	# Voile sombre derrière le tiroir tactile et les messages.
 	t.set_type_variation("Voile", "Panel")
-	t.set_stylebox("panel", "Voile", _boite(Color(0, 0, 0, 0.6), 0))
+	t.set_stylebox("panel", "Voile", _boite(Color(p.ombre, 0.6), 0))
 
 
 static func _textes(t: Theme, p: Palette, e: float) -> void:

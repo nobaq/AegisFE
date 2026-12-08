@@ -55,7 +55,7 @@ func _reprise(fiche: Dictionary) -> Control:
 	var console: String = Bibliotheque.console_de(fiche["id"])
 	var couleur: Color = Plateformes.couleur(console)
 
-	var cadre: PanelContainer = Affichage.cadre_arrondi(16 * e, Color(p.accent, 0.25), Color(0, 0, 0, 0.35), 18 * e, Vector2(0, 8) * e)
+	var cadre: PanelContainer = Affichage.cadre_arrondi(16 * e, Color(p.accent, 0.25), Color(p.ombre, 0.35), 18 * e, Vector2(0, 8) * e)
 	cadre.custom_minimum_size.y = HAUTEUR_REPRISE * e
 	var interieur: Control = cadre.get_meta("interieur")
 	# Fond : aux couleurs de la console, puis l'illustration du jeu quand elle arrive.

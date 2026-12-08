@@ -310,7 +310,7 @@ func _bandeau(e: float) -> void:
 	var tactile: bool = Config.format_effectif() == "tactile" or vw <= 650.0
 	var couleur: Color = Plateformes.couleur(_console)
 
-	var cadre: PanelContainer = Affichage.cadre_arrondi(16 * e, Color(p.accent, 0.25), Color(0, 0, 0, 0.35), 18 * e, Vector2(0, 8) * e)
+	var cadre: PanelContainer = Affichage.cadre_arrondi(16 * e, Color(p.accent, 0.25), Color(p.ombre, 0.35), 18 * e, Vector2(0, 8) * e)
 	cadre.custom_minimum_size.y = (HAUTEUR_BANDEAU_TACTILE if tactile else HAUTEUR_BANDEAU) * e
 	_colonne.add_child(cadre)
 	var interieur: Control = cadre.get_meta("interieur")
@@ -448,7 +448,7 @@ func _interligne_css(label: Label, facteur: float) -> MarginContainer:
 
 # Le texte reste lisible quelle que soit l'illustration derrière.
 func _ombre(label: Label, force: float = 0.6) -> void:
-	label.add_theme_color_override("font_shadow_color", Color(0.024, 0.043, 0.063, force))
+	label.add_theme_color_override("font_shadow_color", Color(Config.palette().ombre_teintee, force))
 	label.add_theme_constant_override("shadow_offset_x", 0)
 	label.add_theme_constant_override("shadow_offset_y", roundi(4 * echelle()))
 	label.add_theme_constant_override("shadow_outline_size", roundi(10 * echelle()))
@@ -493,7 +493,7 @@ func _bouton_or(texte: String, e: float) -> Button:
 	cadre.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
 	b.add_child(cadre)
 	var interieur: Control = cadre.get_meta("interieur")
-	interieur.add_child(Affichage.rect_degrade(PackedColorArray([p.accent.lightened(0.22), p.accent.lerp(Color(1.0, 0.5, 0.25), 0.25)]),
+	interieur.add_child(Affichage.rect_degrade(PackedColorArray([p.accent.lightened(0.22), p.accent.lerp(p.accent_chaud, 0.25)]),
 		PackedFloat32Array([0.0, 1.0]), 109.0))
 	var centre := CenterContainer.new()
 	interieur.add_child(centre)
@@ -608,7 +608,7 @@ func _creer_notice() -> void:
 	style.content_margin_right = 14 * e
 	style.content_margin_top = 9 * e
 	style.content_margin_bottom = 9 * e
-	style.shadow_color = Color(0, 0, 0, 0.4)
+	style.shadow_color = Color(p.ombre, 0.4)
 	style.shadow_size = roundi(12 * e)
 	style.anti_aliasing = true
 	_notice.add_theme_stylebox_override("panel", style)
@@ -635,7 +635,7 @@ func _creer_notice() -> void:
 func _informations(parent: BoxContainer, e: float, large: bool) -> void:
 	var p: Palette = Config.palette()
 	var cadre: PanelContainer = Affichage.cadre_arrondi(12 * e, Color(p.texte_secondaire.lightened(0.1), 0.29),
-		Color(0.04, 0.07, 0.11, 0.38), 17 * e, Vector2(0, 10) * e)
+		Color(p.ombre_teintee, 0.38), 17 * e, Vector2(0, 10) * e)
 	cadre.size_flags_vertical = Control.SIZE_SHRINK_BEGIN
 	cadre.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 	cadre.size_flags_stretch_ratio = 1.0
@@ -1407,7 +1407,7 @@ func _tuile(index: int, grande: bool, e: float, entiere: bool = false) -> Button
 
 	var bordure: Color = Color(p.accent, 0.63) if grande else Color(p.texte_secondaire.lightened(0.15), 0.27)
 	var cadre: PanelContainer = Affichage.cadre_arrondi(10 * e, bordure,
-		Color(0.027, 0.05, 0.094, 0.7) if grande else Color.TRANSPARENT, 13 * e if grande else 0.0, Vector2(0, 8) * e)
+		Color(p.ombre_teintee, 0.7) if grande else Color.TRANSPARENT, 13 * e if grande else 0.0, Vector2(0, 8) * e)
 	cadre.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
 	carte.add_child(cadre)
 	var interieur: Control = cadre.get_meta("interieur")
@@ -1466,12 +1466,12 @@ func _tuile(index: int, grande: bool, e: float, entiere: bool = false) -> Button
 	nom.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 	nom.add_theme_font_override("font", FabriqueTheme.police(650))
 	nom.add_theme_font_size_override("font_size", roundi((14 if grande else 11) * e))
-	nom.add_theme_color_override("font_color", Color.WHITE)
+	nom.add_theme_color_override("font_color", p.texte_sur_image)
 	ligne.add_child(nom)
 	if duree != null:
 		ligne.add_child(duree.get_parent())
 	if not video:
-		ligne.add_child(_icone("res://icones/plein_ecran.svg", 14 * e, Color.WHITE))
+		ligne.add_child(_icone("res://icones/plein_ecran.svg", 14 * e, p.texte_sur_image))
 
 	Affichage.ignorer_souris(cadre)
 	Affichage.animer_focus(carte, 1.02)
@@ -1498,7 +1498,7 @@ func _bouton_lecture(e: float) -> Control:
 	rond.custom_minimum_size = Vector2(54, 54) * e
 	anneau.add_child(rond)
 	var interieur: Control = rond.get_meta("interieur")
-	interieur.add_child(Affichage.rect_degrade(PackedColorArray([p.accent_doux().lightened(0.2), p.accent.lerp(Color(1.0, 0.5, 0.25), 0.25)]),
+	interieur.add_child(Affichage.rect_degrade(PackedColorArray([p.accent_doux().lightened(0.2), p.accent.lerp(p.accent_chaud, 0.25)]),
 		PackedFloat32Array([0.0, 1.0]), 135.0))
 	var centre := CenterContainer.new()
 	interieur.add_child(centre)
@@ -1531,7 +1531,7 @@ func _contenu_video(interieur: Control, e: float) -> Label:
 	duree.autowrap_mode = TextServer.AUTOWRAP_OFF
 	duree.add_theme_font_override("font", FabriqueTheme.police(600, false, roundi(0.3 * e)))
 	duree.add_theme_font_size_override("font_size", roundi(10 * e))
-	duree.add_theme_color_override("font_color", Color.WHITE)
+	duree.add_theme_color_override("font_color", p.texte_sur_image)
 	pastille.add_child(duree)
 
 	# Affiche de repli (capture), visible tant que l'image du clip n'est pas prête.
@@ -1608,7 +1608,7 @@ func _creer_visionneuse() -> void:
 	_visionneuse.hide()
 	add_child(_visionneuse)
 	var fond := ColorRect.new()
-	fond.color = Color(0, 0, 0, 0.94)
+	fond.color = Color(Config.palette().ombre, 0.94)
 	fond.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
 	_visionneuse.add_child(fond)
 

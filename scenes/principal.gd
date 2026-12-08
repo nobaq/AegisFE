@@ -528,7 +528,7 @@ func _appliquer_apparence() -> void:
 	_fond_degrade.texture = FabriqueTheme.degrade(PackedColorArray([p.fond, p.fond.lerp(p.surface, 0.45)]), PackedFloat32Array([0.35, 1.0]), 154.0)
 	var lueur := Gradient.new()
 	lueur.offsets = PackedFloat32Array([0.0, 0.42])
-	var bleu: Color = p.surface_2.lerp(Color("#153449"), 0.7)
+	var bleu: Color = p.surface_2.lerp(p.lueur, 0.7)
 	lueur.colors = PackedColorArray([bleu, Color(bleu, 0.0)])
 	var halo := GradientTexture2D.new()
 	halo.gradient = lueur
