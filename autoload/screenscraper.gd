@@ -68,6 +68,8 @@ static func analyser_jeu(jeu: Dictionary, elements: Dictionary) -> Dictionary:
 		infos["titre"] = texte_region(jeu.get("noms", []))
 	if elements.get("resume", true):
 		infos["resume"] = texte_langue(jeu.get("synopsis", []))
+		# Langue réellement obtenue : le bilan signale les résumés restés en anglais.
+		infos["resume_langue"] = _valeur_choisie(jeu.get("synopsis", []), "langue", LANGUES) if not String(infos["resume"]).is_empty() else ""
 	if elements.get("infos", true):
 		infos["genre"] = _genre(jeu.get("genres", []))
 		infos["joueurs"] = _texte(jeu.get("joueurs", {}))
@@ -90,7 +92,8 @@ static func analyser_jeu(jeu: Dictionary, elements: Dictionary) -> Dictionary:
 	return {"infos": infos, "medias": medias}
 
 
-## Résultats de jeuRecherche -> [{gameid, titre, annee}], sans les entrées vides.
+## Résultats de jeuRecherche -> [{gameid, titre, annee, region, studio, jaquette}],
+## sans les entrées vides. « jaquette » : adresse de la boîte, pour l'aperçu.
 static func analyser_recherche(reponse: Dictionary) -> Array[Dictionary]:
 	var resultats: Array[Dictionary] = []
 	var jeux: Variant = reponse.get("response", {}).get("jeux", [])
@@ -99,10 +102,15 @@ static func analyser_recherche(reponse: Dictionary) -> Array[Dictionary]:
 	for jeu: Variant in jeux:
 		if not jeu is Dictionary or not str(jeu.get("id", "")).is_valid_int():
 			continue
+		var boite: Dictionary = _meilleur_media(jeu.get("medias", []), "box-2D")
+		var studio: String = _texte(jeu.get("developpeur", {}))
 		resultats.append({
 			"gameid": int(jeu["id"]),
 			"titre": texte_region(jeu.get("noms", [])),
 			"annee": _annee(jeu.get("dates", [])),
+			"region": _valeur_choisie(jeu.get("noms", []), "region", REGIONS).to_upper(),
+			"studio": studio if not studio.is_empty() else _texte(jeu.get("editeur", {})),
+			"jaquette": String(boite.get("url", "")),
 		})
 	return resultats
 
@@ -150,6 +158,18 @@ static func _choisir(liste: Variant, champ: String, ordre: Array[String]) -> Str
 				return String(entree.get("text", "")).strip_edges()
 	var premier: Variant = liste[0]
 	return String(premier.get("text", "")).strip_edges() if premier is Dictionary else ""
+
+
+# Région ou langue de l'entrée que _choisir retiendrait ("" si liste vide).
+static func _valeur_choisie(liste: Variant, champ: String, ordre: Array[String]) -> String:
+	if not liste is Array or (liste as Array).is_empty():
+		return ""
+	for voulu: String in ordre:
+		for entree: Variant in liste:
+			if entree is Dictionary and String(entree.get(champ, "")) == voulu:
+				return voulu
+	var premier: Variant = liste[0]
+	return String(premier.get(champ, "")) if premier is Dictionary else ""
 
 
 static func _texte(valeur: Variant) -> String:

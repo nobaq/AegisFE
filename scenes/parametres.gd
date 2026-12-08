@@ -13,6 +13,9 @@ var _etat_videos: Label
 var _etat_ss: Label
 var _champ_ss_identifiant: LineEdit
 var _champ_ss_mot_de_passe: LineEdit
+var _barre_ss: ProgressBar
+var _detail_ss: Label
+var _erreurs_ss: VBoxContainer
 ## Récupération ScreenScraper : console visée ("" = toutes) et jeux déjà cherchés refaits ou non.
 var _ss_refaire: bool = false
 
@@ -446,13 +449,121 @@ func _screenscraper() -> void:
 		var active: bool = Config.ss_consoles.is_empty() if c[0].is_empty() else Config.ss_consoles.has(c[0])
 		consoles.add_child(_puce(c[1], "ss_console_" + (c[0] if not c[0].is_empty() else "toutes"), active, _choisir_console_ss.bind(c[0])))
 	var actions: HFlowContainer = _rangee(bloc, e)
-	if Scraper.ss_en_cours():
-		actions.add_child(bouton(tr("Arrêter"), "ss_arreter", "fermer", _arreter_ss))
-	else:
-		actions.add_child(bouton(tr("Lancer la récupération"), "ss_lancer", "actualiser", _lancer_ss))
+	var lancer: Button = bouton(tr("Lancer la récupération"), "ss_lancer", "actualiser", _lancer_ss)
+	lancer.disabled = Scraper.ss_en_cours()
+	actions.add_child(lancer)
 	actions.add_child(_puce(tr("Refaire les jeux déjà cherchés"), "ss_refaire", _ss_refaire, func() -> void: _ss_refaire = not _ss_refaire))
-	_etat_ss = _texte(_resume_ss(), "TexteSecondaire")
+
+	_file_ss(e)
+	_bilan_ss(e)
+
+
+# File d'attente : jeu en cours, avancement, quota, pause / reprise, erreurs récentes.
+func _file_ss(e: float) -> void:
+	var bloc: VBoxContainer = _bloc(tr("File d'attente"),
+		tr("La file est enregistrée à chaque jeu : une pause, un arrêt de l'appli ou le quota du jour ne font rien perdre."))
+	_etat_ss = _texte(_resume_ss(), "Gras")
 	bloc.add_child(_etat_ss)
+	_barre_ss = ProgressBar.new()
+	_barre_ss.show_percentage = false
+	_barre_ss.custom_minimum_size.y = 10 * e
+	_barre_ss.visible = Scraper.ss_en_cours() or Scraper.ss_en_pause()
+	bloc.add_child(_barre_ss)
+	_detail_ss = _texte("", "TexteSecondaire")
+	bloc.add_child(_detail_ss)
+	_actualiser_file_ss()
+
+	var actions: HFlowContainer = _rangee(bloc, e)
+	if Scraper.ss_en_cours():
+		actions.add_child(bouton(tr("Pause"), "ss_pause", "recents", _pause_ss))
+		actions.add_child(bouton(tr("Arrêter"), "ss_arreter", "fermer", _arreter_ss))
+	elif Scraper.ss_en_pause():
+		actions.add_child(bouton(tr("Reprendre"), "ss_reprendre", "actualiser", _reprendre_ss))
+		actions.add_child(bouton(tr("Vider la file"), "ss_vider", "fermer", _vider_ss))
+
+	_erreurs_ss = VBoxContainer.new()
+	_erreurs_ss.add_theme_constant_override("separation", roundi(6 * e))
+	bloc.add_child(_erreurs_ss)
+	_remplir_erreurs_ss()
+
+
+func _actualiser_file_ss() -> void:
+	if not is_instance_valid(_detail_ss):
+		return
+	var a: Dictionary = Scraper.ss_avancement()
+	var morceaux: PackedStringArray = []
+	if Scraper.ss_en_cours() or Scraper.ss_en_pause():
+		morceaux.append(tr("%d sur %d traités") % [a["fait"], a["total"]])
+		morceaux.append(Affichage.nombre(int(a["reconnus"]), "%d reconnu", "%d reconnus"))
+		morceaux.append(tr("%d en attente") % Scraper.ss_restants())
+	var q: Dictionary = Scraper.ss_quotas()
+	if q.get("max", 0) > 0:
+		morceaux.append(tr("Quota du jour : %d / %d") % [q["faites"], q["max"]])
+	_detail_ss.text = "  ·  ".join(morceaux)
+	_detail_ss.visible = not morceaux.is_empty()
+	if is_instance_valid(_barre_ss):
+		_barre_ss.max_value = maxi(1, int(a["total"]))
+		_barre_ss.value = int(a["fait"])
+
+
+# Jeux non reconnus ou en erreur pendant cette session : un appui ouvre la fiche
+# (Options › Choisir dans une liste… pour corriger).
+func _remplir_erreurs_ss() -> void:
+	if not is_instance_valid(_erreurs_ss):
+		return
+	vider(_erreurs_ss)
+	var erreurs: Array[Dictionary] = Scraper.ss_erreurs()
+	if erreurs.is_empty():
+		return
+	_erreurs_ss.add_child(_texte(tr("Derniers jeux non reconnus"), "Gras"))
+	for i: int in mini(erreurs.size(), 8):
+		var err: Dictionary = erreurs[i]
+		var b: Button = bouton("%s — %s" % [err["titre"], err["erreur"]], "ss_erreur_%d" % i, "",
+			demander.bind("fiche_jeu", {"id": err["id"]}))
+		b.alignment = HORIZONTAL_ALIGNMENT_LEFT
+		b.text_overrun_behavior = TextServer.OVERRUN_TRIM_ELLIPSIS
+		b.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+		_erreurs_ss.add_child(b)
+
+
+# Bilan par console : de quoi vérifier « 9 jeux sur 10 reconnus, résumés en français ».
+func _bilan_ss(e: float) -> void:
+	var bloc: VBoxContainer = _bloc(tr("Bilan par console"),
+		tr("Reconnus, non trouvés et résumés restés en anglais. « Revoir » ouvre la liste des jeux non trouvés pour les choisir à la main."))
+	var grille := GridContainer.new()
+	grille.columns = 6
+	grille.add_theme_constant_override("h_separation", roundi(22 * e))
+	grille.add_theme_constant_override("v_separation", roundi(8 * e))
+	bloc.add_child(grille)
+	for entete_colonne: String in [tr("Console"), tr("Reconnus"), tr("Non trouvés"), tr("À chercher"), tr("Résumé non français"), ""]:
+		grille.add_child(_cellule(entete_colonne, "TexteSecondaire"))
+	var total: Dictionary = {"total": 0, "reconnus": 0, "introuvables": 0, "a_chercher": 0, "sans_resume_fr": 0}
+	for console: String in Bibliotheque.consoles():
+		if Plateformes.obtenir(console).get("id_screenscraper") == null:
+			continue
+		var b: Dictionary = Bibliotheque.bilan_screenscraper(console)
+		for cle: String in total:
+			total[cle] += b[cle]
+		_ligne_bilan(grille, Plateformes.nom(console), b, console)
+	_ligne_bilan(grille, tr("Toute la collection"), total, "")
+
+
+func _ligne_bilan(grille: GridContainer, nom: String, b: Dictionary, console: String) -> void:
+	var gras: String = "Gras" if console.is_empty() else ""
+	grille.add_child(_cellule(nom, gras))
+	var taux: int = roundi(100.0 * b["reconnus"] / b["total"]) if b["total"] > 0 else 0
+	grille.add_child(_cellule("%d / %d (%d %%)" % [b["reconnus"], b["total"], taux], gras))
+	grille.add_child(_cellule(str(b["introuvables"]), "TexteAccent" if b["introuvables"] > 0 else gras))
+	grille.add_child(_cellule(str(b["a_chercher"]), gras))
+	grille.add_child(_cellule(str(b["sans_resume_fr"]), gras))
+	if b["introuvables"] > 0:
+		var params: Dictionary = {"collection": "introuvables"}
+		if not console.is_empty():
+			params["console_ss"] = console
+		grille.add_child(bouton(tr("Revoir"), "ss_revoir_" + (console if not console.is_empty() else "tout"), "liste",
+			demander.bind("liste_jeux", params)))
+	else:
+		grille.add_child(Control.new())
 
 
 func _rangee(parent: Control, e: float) -> HFlowContainer:
@@ -476,20 +587,12 @@ func _champ(indication: String, valeur: String, cle: String, secret: bool) -> Li
 
 
 func _resume_ss() -> String:
-	var reconnus: int = 0
-	for console: String in Bibliotheque.consoles():
-		for fiche: Dictionary in Bibliotheque.jeux(console):
-			if fiche.get("screenscraper_id") != null:
-				reconnus += 1
-	var texte: String = tr("%d jeux sur %d reconnus sur ScreenScraper.") % [reconnus, Bibliotheque.nombre_total()]
 	if Scraper.ss_en_cours():
-		texte = tr("Recherche sur ScreenScraper en cours…")
-	elif Scraper.ss_restants() > 0:
-		texte += " " + tr("%d jeux en attente.") % Scraper.ss_restants()
-	var q: Dictionary = Scraper.ss_quotas()
-	if q.get("max", 0) > 0:
-		texte += " " + tr("Quota du jour : %d / %d.") % [q["faites"], q["max"]]
-	return texte
+		var titre: String = Scraper.ss_titre_courant()
+		return tr("En cours : %s") % titre if not titre.is_empty() else tr("Recherche sur ScreenScraper en cours…")
+	if Scraper.ss_en_pause():
+		return Affichage.nombre(Scraper.ss_restants(), "En pause : %d jeu en attente.", "En pause : %d jeux en attente.")
+	return tr("Aucune recherche en cours.")
 
 
 func _enregistrer_compte_ss() -> void:
@@ -522,18 +625,44 @@ func _arreter_ss() -> void:
 	Scraper.ss_arreter()
 
 
-func _sur_ss_progression(fait: int, total: int, titre: String) -> void:
+func _pause_ss() -> void:
+	Scraper.ss_mettre_en_pause()
+
+
+func _reprendre_ss() -> void:
+	var erreur: String = Scraper.ss_reprendre()
+	if not erreur.is_empty():
+		_etat_ss.text = erreur
+		return
+	_reconstruire("ss_pause")
+
+
+func _vider_ss() -> void:
+	Scraper.ss_vider_file()
+	_reconstruire("ss_lancer")
+
+
+func _sur_ss_progression(_fait: int, _total: int, _titre: String) -> void:
 	if not is_instance_valid(_etat_ss):
 		return
-	_etat_ss.text = tr("ScreenScraper : %d sur %d") % [fait, total] + ("" if titre.is_empty() else " · " + titre)
+	_etat_ss.text = _resume_ss()
+	_actualiser_file_ss()
+	# Une nouvelle erreur s'ajoute à la liste, sans voler le focus.
+	var focus: Control = get_viewport().gui_get_focus_owner()
+	if is_instance_valid(_erreurs_ss) and (focus == null or not _erreurs_ss.is_ancestor_of(focus)):
+		var nombre: int = mini(Scraper.ss_erreurs().size(), 8)
+		if _erreurs_ss.get_child_count() != (0 if nombre == 0 else nombre + 1):
+			_remplir_erreurs_ss()
 
 
 func _sur_ss_termine(message: String) -> void:
-	# Le focus reste où il était, sauf sur « Arrêter » qui disparaît.
+	# Le focus reste où il était, sauf sur les boutons qui disparaissent.
 	var cle: String = _cle_focus()
-	_reconstruire("ss_lancer" if cle == "ss_arreter" else cle)
+	if cle in ["ss_arreter", "ss_pause"]:
+		cle = "ss_reprendre" if Scraper.ss_en_pause() else "ss_lancer"
+	_reconstruire(cle)
 	if is_instance_valid(_etat_ss) and _onglet == "screenscraper":
-		_etat_ss.text = message + " " + _resume_ss()
+		_etat_ss.text = message
 
 
 ## Clé du contrôle qui a le focus, pour le lui rendre après reconstruction.
@@ -612,4 +741,13 @@ func _texte(texte: String, variation: String) -> Label:
 	l.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
 	if not variation.is_empty():
 		l.theme_type_variation = variation
+	return l
+
+
+# Cellule de tableau : sur une ligne, centrée verticalement (pas de retour à la
+# ligne, qui casserait chaque mot dans une colonne étroite).
+func _cellule(texte: String, variation: String) -> Label:
+	var l: Label = _texte(texte, variation)
+	l.autowrap_mode = TextServer.AUTOWRAP_OFF
+	l.vertical_alignment = VERTICAL_ALIGNMENT_CENTER
 	return l

@@ -257,6 +257,68 @@ func _image_chargee(cle: String, image: Image) -> void:
 	_attentes.erase(cle)
 
 
+# --- Vignettes des grilles ---
+# Une jaquette de 860 px pour une carte de 250 px gaspille mémoire et décodage :
+# les grilles reçoivent une copie réduite, à la taille réellement affichée
+# (par paliers), rangée dans <données>/cache/vignettes/<palier>/. Elle est
+# refaite d'elle-même si la jaquette d'origine est plus récente.
+
+const PALIERS_VIGNETTE: Array[int] = [180, 270, 400, 600]
+const QUALITE_VIGNETTE: float = 0.8
+
+
+## Comme texture(), en version réduite pour une image affichée sur « hauteur »
+## pixels de l'interface (avant mise à l'échelle de la fenêtre).
+func vignette(relatif: String, hauteur: float, rappel: Callable) -> void:
+	if relatif.is_empty() or Config.dossier_donnees.is_empty():
+		rappel.call(null)
+		return
+	var palier: int = palier_vignette(hauteur * facteur_ecran())
+	if palier == 0:
+		texture(relatif, rappel)
+		return
+	var source: String = Config.chemin_donnees(relatif)
+	var cle: String = "%s@v%d" % [source, palier]
+	if _textures.has(cle):
+		rappel.call(_textures[cle])
+		return
+	if _attentes.has(cle):
+		_attentes[cle].append(rappel)
+		return
+	_attentes[cle] = [rappel]
+	var cible: String = Config.chemin_donnees("cache/vignettes/%d/%s.webp" % [palier, relatif.get_basename()])
+	_taches_images[cle] = WorkerThreadPool.add_task(_charger_vignette.bind(cle, source, cible, palier), false, "Vignette")
+
+
+## Plus petit palier qui couvre « pixels » ; 0 au-delà (image d'origine).
+static func palier_vignette(pixels: float) -> int:
+	for palier: int in PALIERS_VIGNETTE:
+		if pixels <= palier:
+			return palier
+	return 0
+
+
+## Pixels réels par pixel d'interface (la fenêtre agrandit l'interface).
+func facteur_ecran() -> float:
+	var fenetre: Window = get_tree().root
+	if fenetre.content_scale_size.y <= 0:
+		return 1.0
+	return maxf(1.0, float(fenetre.size.y) / fenetre.content_scale_size.y)
+
+
+func _charger_vignette(cle: String, source: String, cible: String, palier: int) -> void:
+	var image: Image = null
+	if FileAccess.file_exists(cible) and FileAccess.get_modified_time(cible) >= FileAccess.get_modified_time(source):
+		image = _lire_image(cible)
+	if image == null and FileAccess.file_exists(source):
+		image = _lire_image(source)
+		if image != null and image.get_height() > palier:
+			image.resize(maxi(1, roundi(image.get_width() * float(palier) / image.get_height())), palier, Image.INTERPOLATE_LANCZOS)
+			DirAccess.make_dir_recursive_absolute(cible.get_base_dir())
+			image.save_webp(cible, true, QUALITE_VIGNETTE)
+	_image_chargee.call_deferred(cle, image)
+
+
 func _oublier_texture(chemin: String) -> void:
 	for cle: String in _textures.keys():
 		if cle.begins_with(chemin + "@"):
@@ -508,12 +570,22 @@ var _ss_http_media: HTTPRequest
 var _ss_http_recherche: HTTPRequest
 var _ss_tache: int = -1
 var _ss_tache_finale: int = -1
+## Numéro du jeu en cours : une réponse tardive d'un jeu abandonné (pause puis
+## reprise rapide) est reconnue et ignorée.
+var _ss_jeton: int = 0
+## File mise en pause par l'utilisateur : elle n'est pas reprise au démarrage.
+var _ss_pause: bool = false
+var _ss_titre: String = ""
+## Derniers jeux non reconnus ou en erreur : [{id, titre, erreur}], le plus récent d'abord.
+var _ss_erreurs: Array[Dictionary] = []
+const ERREURS_MAX: int = 30
 
 
 func _ss_installer() -> void:
 	_ss_http = _nouvelle_requete(60.0, _sur_reponse_ss)
 	_ss_http_media = _nouvelle_requete(600.0, _sur_media_ss)
 	_ss_http_recherche = _nouvelle_requete(60.0, _sur_recherche_ss)
+	_ss_http_apercu = _nouvelle_requete(30.0, _sur_apercu_ss)
 	# Laisse l'interface démarrer avant de reprendre une file inachevée.
 	get_tree().create_timer(3.0).timeout.connect(_ss_reprendre)
 
@@ -544,6 +616,46 @@ func ss_en_cours() -> bool:
 
 func ss_restants() -> int:
 	return _ss_file.size()
+
+
+## Vrai si une file attend, mise en pause (ou arrêtée par le quota).
+func ss_en_pause() -> bool:
+	return not _ss_actif and not _ss_file.is_empty()
+
+
+## Titre du jeu en cours de recherche ("" entre deux jeux).
+func ss_titre_courant() -> String:
+	return _ss_titre if _ss_actif else ""
+
+
+## Progression de la série en cours : {fait, total, reconnus}.
+func ss_avancement() -> Dictionary:
+	return {"fait": _ss_fait, "total": _ss_total, "reconnus": _ss_reconnus}
+
+
+func ss_erreurs() -> Array[Dictionary]:
+	return _ss_erreurs
+
+
+## Met la file en pause : le jeu en cours y retourne, rien n'est perdu.
+func ss_mettre_en_pause() -> void:
+	if not _ss_actif:
+		return
+	_ss_pause = true
+	_ss_http.cancel_request()
+	_ss_interrompre(tr("En pause : %d jeux en attente.") % (_ss_file.size() + (0 if _ss_courant.is_empty() else 1)))
+
+
+## Reprend une file en pause ou arrêtée par le quota. Renvoie une erreur ou "".
+func ss_reprendre() -> String:
+	var erreur: String = ss_pret()
+	if not erreur.is_empty():
+		return erreur
+	if _ss_file.is_empty():
+		return tr("Aucun jeu en attente.")
+	_ss_pause = false
+	_ss_demarrer()
+	return ""
 
 
 ## Quotas connus du compte : {"faites", "max", "threads"} ({} avant la première réponse).
@@ -602,6 +714,17 @@ func ss_arreter() -> void:
 	_ss_finir(tr("Arrêté : %d jeux reconnus sur %d.") % [_ss_reconnus, _ss_fait])
 
 
+## Oublie la file, qu'elle tourne ou soit en pause.
+func ss_vider_file() -> void:
+	if _ss_actif:
+		ss_arreter()
+		return
+	_ss_file.clear()
+	_ss_pause = false
+	_ss_sauver_file()
+	ss_termine.emit(tr("File vidée."))
+
+
 ## Recherche par titre pour le choix manuel ; réponse par ss_recherche_terminee.
 func ss_rechercher(id: String, texte: String) -> String:
 	var erreur: String = ss_pret()
@@ -629,12 +752,17 @@ func _ss_reprendre() -> void:
 	for id: Variant in donnees.get("file", []):
 		if not Bibliotheque.jeu(String(id)).is_empty() and not String(id) in _ss_file:
 			_ss_file.append(String(id))
-	if not _ss_file.is_empty():
+	# Une file mise en pause attend que l'utilisateur la relance.
+	_ss_pause = bool(donnees.get("pause", false))
+	if not _ss_file.is_empty() and _ss_pause:
+		Journal.info("ScreenScraper : file en pause (%d jeux)" % _ss_file.size())
+	elif not _ss_file.is_empty():
 		Journal.info("ScreenScraper : reprise de la file (%d jeux)" % _ss_file.size())
 		_ss_demarrer()
 
 
 func _ss_demarrer() -> void:
+	_ss_pause = false
 	_ss_sauver_file()
 	if _ss_actif:
 		_ss_total = _ss_fait + _ss_file.size() + (0 if _ss_courant.is_empty() else 1)
@@ -655,7 +783,7 @@ func _ss_sauver_file() -> void:
 		if FileAccess.file_exists(chemin):
 			DirAccess.remove_absolute(chemin)
 		return
-	Fichiers.ecrire_json(chemin, {"file": _ss_file})
+	Fichiers.ecrire_json(chemin, {"file": _ss_file, "pause": _ss_pause})
 
 
 func _ss_suivant() -> void:
@@ -670,10 +798,12 @@ func _ss_suivant() -> void:
 	if fiche.is_empty():
 		_ss_suivant.call_deferred()
 		return
-	_ss_courant = {"id": id, "console": Bibliotheque.console_de(id), "base": _base_media(fiche), "infos": {}, "medias": {}, "a_telecharger": []}
-	ss_progression.emit(_ss_fait, _ss_total, String(fiche["titre"]))
+	_ss_jeton += 1
+	_ss_courant = {"id": id, "jeton": _ss_jeton, "console": Bibliotheque.console_de(id), "base": _base_media(fiche), "infos": {}, "medias": {}, "a_telecharger": []}
+	_ss_titre = String(fiche["titre"])
+	ss_progression.emit(_ss_fait, _ss_total, _ss_titre)
 	# Empreinte calculée hors du fil principal : une ROM peut peser des gigaoctets.
-	_ss_tache = WorkerThreadPool.add_task(_ss_empreinte.bind(id, _chemin_rom(fiche)), false, "Empreinte ScreenScraper")
+	_ss_tache = WorkerThreadPool.add_task(_ss_empreinte.bind(id, _chemin_rom(fiche), _ss_jeton), false, "Empreinte ScreenScraper")
 
 
 # Fichier à identifier : le premier disque pour une liste .m3u.
@@ -686,7 +816,7 @@ func _chemin_rom(fiche: Dictionary) -> String:
 	return chemin
 
 
-func _ss_empreinte(id: String, chemin: String) -> void:
+func _ss_empreinte(id: String, chemin: String, jeton: int) -> void:
 	var taille: int = 0
 	var md5: String = ""
 	var f := FileAccess.open(chemin, FileAccess.READ) if FileAccess.file_exists(chemin) else null
@@ -699,20 +829,26 @@ func _ss_empreinte(id: String, chemin: String) -> void:
 				ctx.update(f.get_buffer(1024 * 1024))
 			md5 = ctx.finish().hex_encode()
 		f.close()
-	_ss_demander.call_deferred(id, chemin.get_file(), taille, md5)
+	_ss_demander.call_deferred(id, chemin.get_file(), taille, md5, jeton)
 
 
-func _ss_demander(id: String, nom: String, taille: int, md5: String) -> void:
-	WorkerThreadPool.wait_for_task_completion(_ss_tache)
-	if not _ss_actif or _ss_courant.get("id", "") != id:
+func _ss_demander(id: String, nom: String, taille: int, md5: String, jeton: int) -> void:
+	if jeton == _ss_jeton:
+		WorkerThreadPool.wait_for_task_completion(_ss_tache)
+	if not _ss_actif or _ss_courant.get("id", "") != id or _ss_courant.get("jeton", -1) != jeton:
 		return
 	var systeme: Variant = Plateformes.obtenir(_ss_courant["console"]).get("id_screenscraper")
 	if systeme == null:
 		_ss_jeu_fini(tr("Console inconnue de ScreenScraper."))
 		return
 	var parametres: Dictionary = {"systemeid": int(systeme)}
+	var memorise: Variant = Bibliotheque.jeu(id).get("screenscraper_id")
 	if _ss_choix.has(id):
 		parametres["gameid"] = _ss_choix[id]
+	elif memorise != null and int(memorise) > 0:
+		# Jeu déjà reconnu (ou choisi à la main) : on redemande la même fiche,
+		# sans risquer qu'une autre soit trouvée par le nom du fichier.
+		parametres["gameid"] = int(memorise)
 	else:
 		parametres["romtype"] = "rom"
 		parametres["romnom"] = nom
@@ -981,7 +1117,10 @@ func _ss_jeu_fini(erreur: String) -> void:
 	_ss_fait += 1
 	if erreur.is_empty():
 		_ss_reconnus += 1
+	else:
+		_noter_erreur(id, erreur)
 	_ss_courant = {}
+	_ss_titre = ""
 	ss_jeu_traite.emit(id, erreur)
 	ss_progression.emit(_ss_fait, _ss_total, "")
 	if not isole and _ss_fait % ANNONCE_TOUS_LES == 0:
@@ -990,6 +1129,16 @@ func _ss_jeu_fini(erreur: String) -> void:
 		_ss_interrompre(ScreenScraper.message_erreur(430))
 		return
 	_ss_suivant()
+
+
+func _noter_erreur(id: String, erreur: String) -> void:
+	for ancienne: Dictionary in _ss_erreurs:
+		if ancienne["id"] == id:
+			_ss_erreurs.erase(ancienne)
+			break
+	_ss_erreurs.push_front({"id": id, "titre": String(Bibliotheque.jeu(id).get("titre", id)), "erreur": erreur})
+	if _ss_erreurs.size() > ERREURS_MAX:
+		_ss_erreurs.resize(ERREURS_MAX)
 
 
 # Arrêt sans perdre la file : le jeu en cours y retourne, en tête.
@@ -1006,6 +1155,7 @@ func _ss_interrompre(message: String) -> void:
 
 func _ss_finir(message: String) -> void:
 	_ss_actif = false
+	_ss_titre = ""
 	_ss_sauver_file()
 	Bibliotheque.annoncer_changement()
 	Journal.info("ScreenScraper : %s" % message)
@@ -1020,3 +1170,73 @@ func _sur_recherche_ss(resultat: int, code: int, _entetes: PackedStringArray, co
 		ss_recherche_terminee.emit(id, [], ScreenScraper.message_erreur(code))
 	else:
 		ss_recherche_terminee.emit(id, ScreenScraper.analyser_recherche(ScreenScraper.lire(corps)), "")
+
+
+# --- Aperçus des jaquettes pour le choix manuel ---
+# Petites images (160 px de large) téléchargées une à une et gardées dans
+# <données>/cache/apercus_ss/ : rouvrir la liste ne les redemande pas.
+
+const LARGEUR_APERCU: int = 160
+
+var _ss_http_apercu: HTTPRequest
+var _apercus_file: Array[Dictionary] = []
+var _apercu_courant: Dictionary = {}
+
+
+## Fournit à « rappel » l'aperçu de la boîte d'un jeu ScreenScraper (Texture2D ou null).
+func apercu_ss(gameid: int, url: String, rappel: Callable) -> void:
+	if url.is_empty() or gameid <= 0 or Config.mode_demo or Config.dossier_donnees.is_empty():
+		rappel.call(null)
+		return
+	var cible: String = Config.chemin_donnees("cache/apercus_ss/%d.img" % gameid)
+	if FileAccess.file_exists(cible):
+		texture_fichier(cible, 0, rappel)
+		return
+	for attente: Dictionary in _apercus_file + ([_apercu_courant] if not _apercu_courant.is_empty() else []):
+		if attente["cible"] == cible:
+			(attente["rappels"] as Array).append(rappel)
+			return
+	var adresse: String = url + ("&" if url.contains("?") else "?") + "maxwidth=%d" % LARGEUR_APERCU
+	_apercus_file.append({"url": adresse, "cible": cible, "rappels": [rappel]})
+	if _apercu_courant.is_empty():
+		_apercu_suivant()
+
+
+## Oublie les aperçus en attente (liste de choix fermée).
+func annuler_apercus() -> void:
+	_apercus_file.clear()
+
+
+func _apercu_suivant() -> void:
+	_apercu_courant = {}
+	if _apercus_file.is_empty():
+		return
+	_apercu_courant = _apercus_file.pop_front()
+	DirAccess.make_dir_recursive_absolute(String(_apercu_courant["cible"]).get_base_dir())
+	_ss_http_apercu.download_file = String(_apercu_courant["cible"]) + ".part"
+	if _ss_http_apercu.request(_apercu_courant["url"]) != OK:
+		_apercu_fini(false)
+
+
+func _sur_apercu_ss(resultat: int, code: int, _entetes: PackedStringArray, _corps: PackedByteArray) -> void:
+	_apercu_fini(resultat == HTTPRequest.RESULT_SUCCESS and code == 200)
+
+
+func _apercu_fini(reussi: bool) -> void:
+	if _apercu_courant.is_empty():
+		return
+	var cible: String = _apercu_courant["cible"]
+	var partiel: String = cible + ".part"
+	var rappels: Array = _apercu_courant["rappels"]
+	# Un média absent revient parfois comme un court texte : écarté.
+	if reussi and FileAccess.file_exists(partiel) and _lire_image(partiel) != null:
+		DirAccess.rename_absolute(partiel, cible)
+		for rappel: Callable in rappels:
+			texture_fichier(cible, 0, rappel)
+	else:
+		if FileAccess.file_exists(partiel):
+			DirAccess.remove_absolute(partiel)
+		for rappel: Callable in rappels:
+			if rappel.is_valid():
+				rappel.call(null)
+	_apercu_suivant()
