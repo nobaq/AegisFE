@@ -200,6 +200,20 @@ func definir_coeur(id: String, profil: String) -> void:
 	jeu_modifie.emit(id)
 
 
+## Exclut un jeu des séries ScreenScraper (ou l'y réintègre). Le choix est
+## gardé dans la fiche ; une recherche demandée depuis la fiche reste possible.
+func definir_exclu_ss(id: String, exclu: bool) -> void:
+	var fiche: Dictionary = jeu(id)
+	if fiche.is_empty():
+		return
+	if exclu:
+		fiche["ss_exclu"] = true
+	else:
+		fiche.erase("ss_exclu")
+	_enregistrer_console(console_de(id))
+	jeu_modifie.emit(id)
+
+
 ## Fin d'une partie : cumule la durée, date la session, passe « jamais » à « en cours ».
 func enregistrer_session(id: String, duree_s: int) -> void:
 	var fiche: Dictionary = jeu(id)
@@ -535,7 +549,7 @@ func dernier_joue() -> Dictionary:
 ## « sans_resume_fr » compte les jeux reconnus dont le résumé manque ou n'est
 ## pas en français (ScreenScraper n'en avait qu'en anglais).
 func bilan_screenscraper(console: String) -> Dictionary:
-	var bilan: Dictionary = {"total": 0, "reconnus": 0, "introuvables": 0, "a_chercher": 0, "sans_resume_fr": 0}
+	var bilan: Dictionary = {"total": 0, "reconnus": 0, "introuvables": 0, "a_chercher": 0, "exclus": 0, "sans_resume_fr": 0}
 	for fiche: Dictionary in _jeux_par_console.get(console, []):
 		bilan["total"] += 1
 		if fiche.get("screenscraper_id") != null:
@@ -543,6 +557,8 @@ func bilan_screenscraper(console: String) -> Dictionary:
 			var langue: String = String(fiche.get("resume_langue", ""))
 			if String(fiche.get("resume", "")).strip_edges().is_empty() or (not langue.is_empty() and langue != "fr"):
 				bilan["sans_resume_fr"] += 1
+		elif bool(fiche.get("ss_exclu", false)):
+			bilan["exclus"] += 1
 		elif bool(fiche.get("ss_introuvable", false)):
 			bilan["introuvables"] += 1
 		else:

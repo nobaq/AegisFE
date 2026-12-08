@@ -1077,6 +1077,8 @@ func _remplir_options() -> void:
 	infos.add_child(bouton(tr("Modifier la description"), "opt_description", "", _apres_options.bind(_modifier_description, "description_texte")))
 	infos.add_child(bouton(tr("Chercher sur ScreenScraper"), "opt_ss", "rechercher", _apres_options.bind(_identifier_ss)))
 	infos.add_child(bouton(tr("Choisir dans une liste…"), "opt_ss_liste", "liste", func() -> void: _rechercher_ss()))
+	var exclu: bool = bool(_fiche.get("ss_exclu", false))
+	infos.add_child(bouton(tr("Réintégrer au scraping") if exclu else tr("Exclure du scraping"), "opt_ss_exclu", "", _apres_options.bind(_basculer_exclu_ss)))
 
 	var fin := HBoxContainer.new()
 	fin.add_child(bouton(tr("Fermer"), "opt_fermer", "fermer", _fermer_options.bind("options")))
@@ -1161,6 +1163,14 @@ func _sur_medias(id: String, erreur: String) -> void:
 
 
 # --- ScreenScraper : identification et choix manuel ---
+
+# Un jeu exclu n'est plus repris par les séries ScreenScraper (le choix est
+# gardé dans sa fiche), mais « Chercher sur ScreenScraper » reste possible.
+func _basculer_exclu_ss() -> void:
+	var exclu: bool = not bool(_fiche.get("ss_exclu", false))
+	Bibliotheque.definir_exclu_ss(_fiche["id"], exclu)
+	_message.text = tr("Ce jeu ne sera plus cherché sur ScreenScraper lors des séries.") if exclu else tr("Ce jeu sera de nouveau cherché sur ScreenScraper.")
+
 
 func _identifier_ss() -> void:
 	_choix_ss.clear()
