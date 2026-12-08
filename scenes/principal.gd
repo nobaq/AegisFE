@@ -21,7 +21,7 @@ const LARGEUR_TIROIR: float = 340.0
 ## Hauteur logique de l'interface : celle de la maquette (1536 × 1060).
 const HAUTEUR_BASE: float = 1060.0
 ## Taille physique minimale d'un point logique sur mobile (tablette 14,6" : 0,18 mm).
-const TAILLE_POINT_MM: float = 0.115
+const TAILLE_POINT_MM: float = 0.095
 
 var _historique: Array[Dictionary] = []
 var _actuelle: Dictionary = {}
@@ -92,6 +92,97 @@ func _process(delta: float) -> void:
 	if get_viewport().gui_get_focus_owner() == null:
 		_retablir_focus()
 	_defiler_au_stick(delta, _axe_stick_droit() if get_window().has_focus() else 0.0)
+	_glisser_sur_lancee(delta)
+
+
+# --- Défilement au doigt ---
+# Godot ne fait pas défiler une zone quand le doigt glisse sur un bouton : le
+# bouton garde le toucher et s'active au relâcher. Une grande vignette qui
+# remplit l'écran devenait impossible à quitter. On fait donc défiler nous-mêmes
+# et, dès que le doigt glisse, l'appui en cours est annulé.
+
+## Distance (points d'interface) au-delà de laquelle un toucher devient un glissement.
+const SEUIL_GLISSEMENT: float = 10.0
+## Appareil des événements souris imités à partir du toucher.
+const APPAREIL_IMITE: int = -1
+
+var _doigt_zone: ScrollContainer
+var _doigt_depart: Vector2
+var _doigt_glisse: bool = false
+var _lancee: float = 0.0
+var _lancee_zone: ScrollContainer
+
+
+## Traite le toucher ; vrai si l'événement est consommé (glissement en cours).
+func _defiler_au_doigt(event: InputEvent) -> bool:
+	if event is InputEventScreenTouch:
+		var toucher := event as InputEventScreenTouch
+		if toucher.index != 0:
+			return false
+		if toucher.pressed:
+			_lancee = 0.0
+			_doigt_zone = _zone_sous(toucher.position)
+			_doigt_depart = toucher.position
+			_doigt_glisse = false
+			return false
+		var glissait: bool = _doigt_glisse
+		_lancee_zone = _doigt_zone if glissait else null
+		_doigt_zone = null
+		_doigt_glisse = false
+		return glissait
+	if event is InputEventScreenDrag:
+		var glisse := event as InputEventScreenDrag
+		if glisse.index != 0 or not is_instance_valid(_doigt_zone):
+			return false
+		if not _doigt_glisse:
+			if absf(glisse.position.y - _doigt_depart.y) < SEUIL_GLISSEMENT * Config.palette().echelle:
+				return false
+			_doigt_glisse = true
+			_annuler_appui.call_deferred()
+		_doigt_zone.scroll_vertical -= roundi(glisse.relative.y)
+		_lancee = -glisse.velocity.y
+		return true
+	# Pendant un glissement, la souris imitée ne doit rien activer.
+	return _doigt_glisse and event.device == APPAREIL_IMITE \
+		and (event is InputEventMouseButton or event is InputEventMouseMotion)
+
+
+# Le bouton qui a reçu l'appui le voit relâché loin de lui : il ne s'active pas.
+func _annuler_appui() -> void:
+	var loin := Vector2(-10000, -10000)
+	var mouvement := InputEventMouseMotion.new()
+	mouvement.position = loin
+	mouvement.global_position = loin
+	get_viewport().push_input(mouvement)
+	var lacher := InputEventMouseButton.new()
+	lacher.button_index = MOUSE_BUTTON_LEFT
+	lacher.pressed = false
+	lacher.position = loin
+	lacher.global_position = loin
+	get_viewport().push_input(lacher)
+
+
+# La zone continue sur sa lancée après le lâcher, en ralentissant.
+func _glisser_sur_lancee(delta: float) -> void:
+	if absf(_lancee) < 30.0 or not is_instance_valid(_lancee_zone):
+		_lancee = 0.0
+		return
+	_lancee_zone.scroll_vertical += roundi(_lancee * delta)
+	_lancee *= pow(0.04, delta)
+
+
+# Zone défilante la plus profonde sous le doigt.
+func _zone_sous(point: Vector2) -> ScrollContainer:
+	var meilleure: ScrollContainer = null
+	for noeud: Node in find_children("*", "ScrollContainer", true, false):
+		var zone := noeud as ScrollContainer
+		if zone.vertical_scroll_mode == ScrollContainer.SCROLL_MODE_DISABLED or not zone.is_visible_in_tree():
+			continue
+		if not zone.get_global_rect().has_point(point):
+			continue
+		if meilleure == null or meilleure.is_ancestor_of(zone):
+			meilleure = zone
+	return meilleure
 
 
 # --- Stick droit : défilement ---
@@ -230,6 +321,9 @@ func _input(event: InputEvent) -> void:
 		return
 	if _alerte.visible or _ecran_partie.visible:
 		_filtrer_recouvrement(event)
+		return
+	if _defiler_au_doigt(event):
+		get_viewport().set_input_as_handled()
 		return
 
 	var focus: Control = get_viewport().gui_get_focus_owner()

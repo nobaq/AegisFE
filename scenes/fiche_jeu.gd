@@ -18,6 +18,8 @@ const LARGEUR_MIN_INFOS: float = 226.0
 ## Carte vidéo 1,14 part, vignettes 1 part ; la carte vidéo est au format 4 / 2,5.
 const PARTS_VIDEO: float = 1.14
 const FORMAT_VIDEO: float = 4.0 / 2.5
+## Part maximale de la hauteur de fenêtre occupée par une image de la galerie.
+const HAUTEUR_MEDIAS_MAX: float = 0.5
 ## Cartes de l'onglet Boîte & disque : format 4 / 4,5.
 const FORMAT_BOITE: float = 4.0 / 4.5
 const VIGNETTES_MAX: int = 4
@@ -750,7 +752,8 @@ func _a_propos(parent: VBoxContainer, e: float) -> void:
 	colonne.add_theme_constant_override("separation", roundi(4 * e))
 	cadre.add_child(colonne)
 	colonne.add_child(_titre_section(tr("À propos"), e, 16.0, false))
-	var resume: String = String(_fiche["resume"])
+	# xml_unescape : les fiches récupérées avant la correction gardent des &quot;.
+	var resume: String = String(_fiche["resume"]).xml_unescape()
 	var texte: Label = _texte(resume if not resume.is_empty() else tr("Aucune description pour l'instant. Options › Modifier la description pour en écrire une."), "Texte13")
 	texte.add_theme_color_override("font_color", p.texte_secondaire.lightened(0.3) if not resume.is_empty() else p.texte_secondaire)
 	texte.set_meta("cle", "description_texte_lu")
@@ -782,7 +785,7 @@ func _modifier_description() -> void:
 	var rang: int = ancre.get_index()
 	texte.hide()
 	_edition = TextEdit.new()
-	_edition.text = String(_fiche["resume"])
+	_edition.text = String(_fiche["resume"]).xml_unescape()
 	_edition.placeholder_text = tr("Écrivez ici la description du jeu…")
 	_edition.wrap_mode = TextEdit.LINE_WRAPPING_BOUNDARY
 	_edition.custom_minimum_size = Vector2(0, 220) * e
@@ -1326,7 +1329,9 @@ func _choisir_onglet_medias(onglet: String) -> void:
 # écarts de 10 et 8 px. En format étroit, la carte puis les vignettes dessous.
 func _remplir_en_jeu(e: float) -> void:
 	var autres: Array[int] = _en_jeu.slice(1, 1 + VIGNETTES_MAX)
-	var etroit: bool = Config.format_effectif() == "tactile" or _largeur_fenetre() <= 650.0
+	# Selon la largeur seulement : sur un téléphone en paysage, la carte vidéo
+	# pleine largeur remplissait tout l'écran.
+	var etroit: bool = _largeur_fenetre() <= 650.0
 	var grande: Button = _tuile(_en_jeu[0], true, e)
 	if etroit:
 		_zone_medias.add_theme_constant_override("separation", roundi(7 * e))
@@ -1373,7 +1378,7 @@ func _remplir_en_jeu(e: float) -> void:
 # Onglet Boîte & disque : trois colonnes de cartes au format 4 / 4,5, images entières.
 func _remplir_boite(e: float) -> void:
 	var grille_boite := GridContainer.new()
-	grille_boite.columns = 2 if Config.format_effectif() == "tactile" else 3
+	grille_boite.columns = 2 if _largeur_fenetre() <= 650.0 else 3
 	grille_boite.add_theme_constant_override("h_separation", roundi(10 * e))
 	grille_boite.add_theme_constant_override("v_separation", roundi(10 * e))
 	_zone_medias.add_child(grille_boite)
@@ -1385,9 +1390,11 @@ func _remplir_boite(e: float) -> void:
 
 
 ## La hauteur de « cible » suit la largeur de « reference » selon « format » (largeur / hauteur).
+## Elle ne dépasse pas HAUTEUR_MEDIAS_MAX de la fenêtre : sur un écran peu haut
+## (téléphone en paysage), une image doit laisser voir et toucher le reste.
 func _garder_format(reference: Control, cible: Control, format: float) -> void:
 	reference.resized.connect(func() -> void:
-		var hauteur: float = roundf(reference.size.x / format)
+		var hauteur: float = minf(roundf(reference.size.x / format), roundf(get_viewport_rect().size.y * HAUTEUR_MEDIAS_MAX))
 		if absf(cible.custom_minimum_size.y - hauteur) >= 1.0:
 			cible.custom_minimum_size.y = hauteur)
 

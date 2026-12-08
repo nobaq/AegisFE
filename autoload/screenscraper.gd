@@ -155,9 +155,10 @@ static func _choisir(liste: Variant, champ: String, ordre: Array[String]) -> Str
 	for voulu: String in ordre:
 		for entree: Variant in liste:
 			if entree is Dictionary and String(entree.get(champ, "")) == voulu:
-				return String(entree.get("text", "")).strip_edges()
+				# ScreenScraper renvoie parfois des entités HTML (&quot; &amp;…) dans ses textes.
+				return String(entree.get("text", "")).strip_edges().xml_unescape()
 	var premier: Variant = liste[0]
-	return String(premier.get("text", "")).strip_edges() if premier is Dictionary else ""
+	return String(premier.get("text", "")).strip_edges().xml_unescape() if premier is Dictionary else ""
 
 
 # Région ou langue de l'entrée que _choisir retiendrait ("" si liste vide).

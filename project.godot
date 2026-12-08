@@ -43,6 +43,10 @@ window/stretch/mode="canvas_items"
 window/stretch/aspect="expand"
 window/handheld/orientation=4
 
+[gui]
+
+timers/tooltip_delay_sec.mobile=100000.0
+
 [internationalization]
 
 locale/translations=PackedStringArray("res://i18n/textes.fr.translation")
