@@ -23,6 +23,7 @@ var _minuteur: Timer
 # en arrière-plan, et se termine quand il revient au premier plan.
 var _intent_actif: bool = false
 var _intent_en_pause: bool = false
+var _copie_en_cours: bool = false
 
 
 func _ready() -> void:
@@ -92,7 +93,7 @@ func profil_du_jeu(fiche: Dictionary) -> String:
 
 
 func en_cours() -> bool:
-	return _pid > 0 or _intent_actif
+	return _pid > 0 or _intent_actif or _copie_en_cours
 
 
 func jeu_en_cours() -> String:
@@ -279,7 +280,62 @@ func _lancer_intent(id: String, fiche: Dictionary, console: String, profil: Stri
 	if paquet.is_empty():
 		return _echec(id, tr("%s n'est pas installé sur cet appareil.") % nom_profil(console, profil),
 			"paquets essayés : " + ", ".join(PackedStringArray(intent_profil.get("paquets", []))))
-	var activite: Object = runtime.call("getActivity")
+	# Certains émulateurs (RetroArch du Play Store) ne lisent que leur propre
+	# dossier : le jeu y est d'abord copié, en arrière-plan. L'original n'est que lu.
+	var copies: Dictionary = intent_profil.get("copies", {})
+	if copies.has(paquet):
+		_copie_en_cours = true
+		_id = id
+		var tache: Dictionary = {"id": id, "fiche": fiche, "console": console, "profil": profil,
+			"intent": intent_profil, "paquet": paquet, "rom": rom,
+			"dossier": String(copies[paquet]).path_join(console)}
+		WorkerThreadPool.add_task(_copier_fond.bind(tache))
+		Journal.info("Copie de %s vers %s avant lancement" % [rom, tache["dossier"]])
+		return true
+	return _demarrer_intent(id, fiche, console, profil, intent_profil, paquet, rom)
+
+
+## Fichiers qui accompagnent un jeu sur disque (pistes d'un .cue, disques d'un .m3u…) :
+## par convention, ils commencent par le même nom dans le même dossier.
+const EXTENSIONS_A_COMPAGNONS: PackedStringArray = ["cue", "m3u", "gdi", "ccd", "toc"]
+
+
+# Fil secondaire : copie le jeu (et ses compagnons) s'il n'y est pas déjà.
+func _copier_fond(tache: Dictionary) -> void:
+	var rom: String = tache["rom"]
+	var dossier: String = tache["dossier"]
+	var fichiers: PackedStringArray = [rom]
+	if rom.get_extension().to_lower() in EXTENSIONS_A_COMPAGNONS:
+		var base: String = rom.get_file().get_basename()
+		for nom: String in DirAccess.get_files_at(rom.get_base_dir()):
+			if nom.begins_with(base) and rom.get_base_dir().path_join(nom) != rom:
+				fichiers.append(rom.get_base_dir().path_join(nom))
+	var erreur: String = ""
+	DirAccess.make_dir_recursive_absolute(dossier)
+	for source: String in fichiers:
+		var cible: String = dossier.path_join(source.get_file())
+		# Déjà copié et de même taille : rien à refaire.
+		if FileAccess.file_exists(cible) and FileAccess.get_size(cible) == FileAccess.get_size(source):
+			continue
+		if DirAccess.copy_absolute(source, cible) != OK:
+			erreur = cible
+			break
+	tache["erreur"] = erreur
+	tache["copie"] = dossier.path_join(rom.get_file())
+	_apres_copie.call_deferred(tache)
+
+
+func _apres_copie(tache: Dictionary) -> void:
+	_copie_en_cours = false
+	_id = ""
+	if not String(tache["erreur"]).is_empty():
+		_echec(tache["id"], tr("Impossible de copier le jeu dans le dossier de l'émulateur. Vérifiez la place libre sur l'appareil."), "copie vers " + String(tache["erreur"]))
+		return
+	_demarrer_intent(tache["id"], tache["fiche"], tache["console"], tache["profil"], tache["intent"], tache["paquet"], tache["copie"])
+
+
+func _demarrer_intent(id: String, fiche: Dictionary, console: String, profil: String, intent_profil: Dictionary, paquet: String, rom: String) -> bool:
+	var activite: Object = Engine.get_singleton("AndroidRuntime").call("getActivity")
 	var nom_activite: String = String(intent_profil.get("activite", ""))
 	var intent: Object
 	if nom_activite.is_empty():

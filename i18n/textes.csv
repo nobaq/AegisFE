@@ -193,6 +193,7 @@ keys,fr
 "Importer les jaquettes","Importer les jaquettes"
 "Impossible de copier l'image dans %s.","Impossible de copier l'image dans %s."
 "Impossible de copier la vidéo dans %s.","Impossible de copier la vidéo dans %s."
+"Impossible de copier le jeu dans le dossier de l'émulateur. Vérifiez la place libre sur l'appareil.","Impossible de copier le jeu dans le dossier de l'émulateur. Vérifiez la place libre sur l'appareil."
 "Impossible de créer le dossier %s.","Impossible de créer le dossier %s."
 "Impossible de démarrer %s.","Impossible de démarrer %s."
 "Impossible de mémoriser l'emplacement dans %s.","Impossible de mémoriser l'emplacement dans %s."
