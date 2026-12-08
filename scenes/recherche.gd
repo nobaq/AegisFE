@@ -6,10 +6,12 @@ const SCENE_BARRE: PackedScene = preload("res://composants/barre_recherche.tscn"
 const SCENE_LIGNE: PackedScene = preload("res://composants/ligne_jeu.tscn")
 # Au-delà, on invite à préciser : afficher 1 000 lignes ne sert à personne.
 const MAX_RESULTATS: int = 60
+const DELAI_FRAPPE: float = 0.09
 
 var _barre: BarreRecherche
 var _compte: Label
 var _resultats: VBoxContainer
+var _attente: Timer
 
 
 func titre_page() -> String:
@@ -28,8 +30,21 @@ func _ready() -> void:
 	_barre = SCENE_BARRE.instantiate()
 	colonne.add_child(_barre)
 	_barre.champ.text = parametres.get("texte", "")
-	_barre.texte_change.connect(_actualiser)
-	_barre.valide.connect(func(_t: String) -> void: _focaliser_premier())
+	# Frappe rapide : on attend une courte pause avant de redessiner les résultats.
+	_attente = Timer.new()
+	_attente.one_shot = true
+	_attente.wait_time = DELAI_FRAPPE
+	_attente.timeout.connect(func() -> void: _actualiser(_barre.champ.text))
+	add_child(_attente)
+	_barre.texte_change.connect(func(t: String) -> void:
+		parametres["texte"] = t
+		_attente.start())
+	_barre.valide.connect(func(t: String) -> void:
+		# Entrée avant la fin du délai : les résultats doivent être à jour.
+		if not _attente.is_stopped():
+			_attente.stop()
+			_actualiser(t)
+		_focaliser_premier())
 
 	_compte = Label.new()
 	_compte.theme_type_variation = "TexteSecondaire"

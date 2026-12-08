@@ -95,30 +95,39 @@ static func jaquette(fiche: Dictionary, console: String, taille: Vector2, e: flo
 	var relatif: String = String(medias.get("jaquette", "")) if medias is Dictionary else ""
 	if relatif.is_empty():
 		return cadre
-	Scraper.texture(relatif, func(tex: Texture2D) -> void:
+	# Image déjà en mémoire : posée telle quelle ; sinon elle arrive en fondu.
+	var attente: Array[bool] = [false]
+	# Référence faible : la carte peut être libérée avant l'arrivée de l'image.
+	var ref: WeakRef = weakref(cadre)
+	Scraper.vignette(relatif, taille.y, func(tex: Texture2D) -> void:
 		# La carte a pu être détruite entre-temps (filtre changé, page quittée).
-		if tex == null or not is_instance_valid(cadre):
+		var c: PanelContainer = ref.get_ref() as PanelContainer
+		if tex == null or c == null:
 			return
 		if not (medias as Dictionary).has("ratio"):
 			var ratio: float = float(tex.get_width()) / tex.get_height()
 			Bibliotheque.memoriser_ratio(fiche["id"], ratio)
 			if sur_ratio.is_valid():
 				sur_ratio.call(ratio)
-		for enfant: Node in cadre.get_children():
+		for enfant: Node in c.get_children():
 			(enfant as Control).hide()
 		var fond := StyleBoxFlat.new()
 		fond.bg_color = Plateformes.couleur(console).darkened(0.78)
 		fond.set_corner_radius_all(roundi(10 * e))
 		fond.anti_aliasing = true
-		cadre.add_theme_stylebox_override("panel", fond)
+		c.add_theme_stylebox_override("panel", fond)
 		var image := TextureRect.new()
 		image.texture = tex
 		image.expand_mode = TextureRect.EXPAND_IGNORE_SIZE
 		# La carte a la forme de la jaquette : l'image la remplit, sans bandes vides.
 		image.stretch_mode = TextureRect.STRETCH_KEEP_ASPECT_COVERED
 		image.mouse_filter = Control.MOUSE_FILTER_IGNORE
-		cadre.add_child(image)
+		c.add_child(image)
+		if attente[0]:
+			image.modulate.a = 0.0
+			image.create_tween().tween_property(image, "modulate:a", 1.0, 0.18)
 	)
+	attente[0] = true
 	return cadre
 
 
