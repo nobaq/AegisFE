@@ -1,16 +1,17 @@
 extends Page
-## Fiche d'un jeu. En haut, un bandeau illustré : jaquette, titre, sous-titre,
-## année · genre · studio et les actions (Jouer, Favoris, Options). Dessous, à
-## gauche les médias du jeu en deux onglets (En jeu / Jaquette & disque) puis
-## « À propos » ; à droite l'encadré Informations (le statut s'y change).
-## Les réglages plus rares (émulateur, exécutable, médias, ScreenScraper,
-## description) sont regroupés dans le menu Options.
+## Fiche d'un jeu, en affiche de cinéma. En haut, un bandeau panoramique tiré
+## du visuel du jeu : plateforme, titre, sous-titre, année · genre · studio,
+## Jouer / Favoris / Options, et la jaquette en objet de collection à droite.
+## Dessous, « En images » (Captures & vidéo / Boîte & disque) puis « À propos »,
+## et le panneau Informations (le statut s'y change). Les réglages plus rares
+## (émulateur, exécutable, médias, ScreenScraper, description) sont dans Options.
 # Paramètres : {"id": identifiant du jeu}.
 
-const HAUTEUR_JAQUETTE: float = 300.0
-const LARGEUR_INFOS: float = 440.0
-## Hauteur de la grande tuile des médias « En jeu ».
-const HAUTEUR_MEDIAS: float = 440.0
+## Hauteur du bandeau sur grand écran (la jaquette en prend les deux tiers).
+const HAUTEUR_BANDEAU: float = 520.0
+const LARGEUR_INFOS: float = 420.0
+## Hauteur de la grande carte « Captures & vidéo ».
+const HAUTEUR_MEDIAS: float = 400.0
 const HAUTEUR_VIGNETTE: float = 190.0
 const STATUTS: Array[String] = ["jamais", "en-cours", "termine"]
 const FILTRES_IMAGES: PackedStringArray = ["*.png, *.jpg, *.jpeg, *.webp, *.bmp ; Images"]
@@ -42,7 +43,9 @@ var _boite: Array[int] = []
 ## Jeux proposés par ScreenScraper pour le choix manuel : [{gameid, titre, annee}].
 var _choix_ss: Array = []
 
-# Vidéo de la grande tuile, lue en boucle et sans le son.
+var _hauteur_jaquette: float = 0.0
+
+# Clip de la carte vidéo, figé sur une image (miniature).
 var _video: VideoStreamPlayer
 
 # Menu Options (par-dessus la page).
@@ -123,8 +126,8 @@ func _construire() -> void:
 	var e: float = echelle()
 	_construire_galerie()
 	_bandeau(e)
-	# Dessous : médias et « À propos » à gauche, Informations à droite
-	# (l'un sous l'autre sur les écrans étroits).
+	# Grand écran : « En images » et « À propos » à gauche, Informations à droite.
+	# Petit écran : tout s'empile (bandeau, vidéo, galerie, informations, à propos).
 	var large: bool = Config.format_effectif() == "bureau"
 	var corps: BoxContainer = HBoxContainer.new() if large else VBoxContainer.new()
 	corps.add_theme_constant_override("separation", roundi(36 * e))
@@ -134,8 +137,15 @@ func _construire() -> void:
 	gauche.add_theme_constant_override("separation", roundi(22 * e))
 	corps.add_child(gauche)
 	_medias(gauche, e)
-	_a_propos(gauche, e)
-	_informations(corps, e, large)
+	if large:
+		_a_propos(gauche, e)
+		_informations(corps, e, true)
+	else:
+		_informations(corps, e, false)
+		var bas := VBoxContainer.new()
+		bas.add_theme_constant_override("separation", roundi(14 * e))
+		corps.add_child(bas)
+		_a_propos(bas, e)
 
 
 func _reconstruire(cle: String) -> void:
@@ -165,14 +175,16 @@ func _rangee(e: float) -> HFlowContainer:
 	return rangee
 
 
-func _titre_bloc(texte: String, e: float) -> Label:
-	var l: Label = _texte(texte, "SousTitre")
-	l.add_theme_font_size_override("font_size", roundi(30 * e))
+## Titre de section de la fiche, dans la police condensée des titres de jeu.
+func _titre_bloc(texte: String, e: float, taille: float = 34.0) -> Label:
+	var l: Label = _texte(texte, "")
+	var px: int = roundi(taille * e)
+	l.add_theme_font_override("font", FabriqueTheme.police_condensee(750, px))
+	l.add_theme_font_size_override("font_size", px)
 	l.autowrap_mode = TextServer.AUTOWRAP_OFF
 	return l
 
 
-## Dégradé d'une couleur, du transparent à l'opaque, dans le sens donné.
 func _degrade(couleurs: PackedColorArray, positions: PackedFloat32Array, vers: Vector2) -> TextureRect:
 	var degrade := Gradient.new()
 	degrade.offsets = positions
@@ -191,65 +203,75 @@ func _degrade(couleurs: PackedColorArray, positions: PackedFloat32Array, vers: V
 	return rect
 
 
-# --- Bandeau : illustration, jaquette, titre, actions ---
+# --- Bandeau panoramique : illustration, titre, actions, jaquette de collection ---
 
 func _bandeau(e: float) -> void:
 	var p: Palette = Config.palette()
+	var large: bool = Config.format_effectif() == "bureau"
 	var cadre := PanelContainer.new()
 	var style := StyleBoxFlat.new()
 	style.bg_color = p.surface
 	style.set_corner_radius_all(roundi(18 * e))
 	style.anti_aliasing = true
+	style.shadow_color = Color(0, 0, 0, 0.35)
+	style.shadow_size = roundi(18 * e)
+	style.shadow_offset = Vector2(0, 8 * e)
 	cadre.add_theme_stylebox_override("panel", style)
-	# L'illustration et ses voiles restent dans les coins arrondis du bandeau.
-	cadre.clip_children = CanvasItem.CLIP_CHILDREN_AND_DRAW
+	cadre.custom_minimum_size.y = (HAUTEUR_BANDEAU if large else 0.0) * e
 	_colonne.add_child(cadre)
 
+	# L'illustration et ses voiles restent dans les coins arrondis.
+	var scene := Control.new()
+	scene.clip_contents = true
+	scene.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	cadre.add_child(scene)
 	var image := TextureRect.new()
 	image.expand_mode = TextureRect.EXPAND_IGNORE_SIZE
-	image.stretch_mode = TextureRect.STRETCH_KEEP_ASPECT_COVERED
+	image.stretch_mode = TextureRect.STRETCH_SCALE
 	image.mouse_filter = Control.MOUSE_FILTER_IGNORE
-	cadre.add_child(image)
-	_charger_illustration(image)
-	# Voiles : sombre à gauche sous le texte, l'illustration se dévoile vers la droite.
-	cadre.add_child(_degrade(PackedColorArray([Color(p.fond, 0.94), Color(p.fond, 0.72), Color(p.fond, 0.1)]),
-		PackedFloat32Array([0.0, 0.4, 1.0]), Vector2(1, 0)))
-	cadre.add_child(_degrade(PackedColorArray([Color(p.fond, 0.0), Color(p.fond, 0.55)]),
-		PackedFloat32Array([0.55, 1.0]), Vector2(0, 1)))
-	# Le contour se dessine par-dessus l'illustration, sinon les voiles le couvrent.
+	scene.add_child(image)
+	scene.resized.connect(_cadrer_illustration.bind(scene, image))
+	_charger_illustration(scene, image)
+	# Dégradés localisés : à gauche sous le texte, en bas sous les boutons ;
+	# le reste de l'illustration garde sa lumière.
+	var gauche: TextureRect = _degrade(PackedColorArray([Color(p.fond, 0.96), Color(p.fond, 0.78), Color(p.fond, 0.0)]),
+		PackedFloat32Array([0.0, 0.32, 0.66]), Vector2(1, 0))
+	gauche.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
+	scene.add_child(gauche)
+	var bas: TextureRect = _degrade(PackedColorArray([Color(p.fond, 0.0), Color(p.fond, 0.82)]),
+		PackedFloat32Array([0.58, 1.0]), Vector2(0, 1))
+	bas.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
+	scene.add_child(bas)
+	# Liseré fin par-dessus l'image.
 	var contour := Panel.new()
 	var trace := StyleBoxFlat.new()
 	trace.draw_center = false
-	trace.border_color = p.bordure
+	trace.border_color = Color(p.texte, 0.1)
 	trace.set_border_width_all(1)
 	trace.set_corner_radius_all(roundi(18 * e))
 	trace.anti_aliasing = true
 	contour.add_theme_stylebox_override("panel", trace)
 	contour.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	cadre.add_child(contour)
+	cadre.clip_children = CanvasItem.CLIP_CHILDREN_AND_DRAW
 
 	var marge := MarginContainer.new()
-	for cote: String in ["left", "right"]:
-		marge.add_theme_constant_override("margin_" + cote, roundi(48 * e))
-	for cote: String in ["top", "bottom"]:
-		marge.add_theme_constant_override("margin_" + cote, roundi(44 * e))
+	marge.add_theme_constant_override("margin_left", roundi(56 * e))
+	marge.add_theme_constant_override("margin_right", roundi(64 * e))
+	marge.add_theme_constant_override("margin_top", roundi(44 * e))
+	marge.add_theme_constant_override("margin_bottom", roundi(48 * e))
 	cadre.add_child(marge)
 	var corps := HBoxContainer.new()
-	corps.add_theme_constant_override("separation", roundi(36 * e))
+	corps.add_theme_constant_override("separation", roundi(40 * e))
 	marge.add_child(corps)
-
-	var ratio: float = Bibliotheque.ratio_jaquette(_fiche)
-	_jaquette = Affichage.jaquette(_fiche, _console, Vector2(HAUTEUR_JAQUETTE * ratio, HAUTEUR_JAQUETTE) * e, e, _ajuster_jaquette)
-	_jaquette.size_flags_vertical = Control.SIZE_SHRINK_CENTER
-	corps.add_child(_jaquette)
 
 	var infos := VBoxContainer.new()
 	infos.size_flags_horizontal = Control.SIZE_EXPAND_FILL
-	infos.size_flags_vertical = Control.SIZE_SHRINK_CENTER
-	infos.add_theme_constant_override("separation", roundi(10 * e))
+	infos.size_flags_vertical = Control.SIZE_SHRINK_END
+	infos.add_theme_constant_override("separation", roundi(8 * e))
 	corps.add_child(infos)
 
-	# Surtitre : un filet puis le nom de la console, couleur d'accent.
+	# Plateforme : un filet cuivré puis son nom.
 	var surtitre := HBoxContainer.new()
 	surtitre.add_theme_constant_override("separation", roundi(12 * e))
 	infos.add_child(surtitre)
@@ -260,17 +282,25 @@ func _bandeau(e: float) -> void:
 	surtitre.add_child(filet)
 	var nom_console: Label = _texte(Plateformes.nom(_console).to_upper(), "Surtitre")
 	nom_console.autowrap_mode = TextServer.AUTOWRAP_OFF
-	nom_console.add_theme_color_override("font_color", p.accent)
+	nom_console.add_theme_color_override("font_color", Color(p.texte, 0.82))
+	_ombre(nom_console)
 	surtitre.add_child(nom_console)
 
 	var parties: PackedStringArray = _decouper_titre(String(_fiche["titre"]))
-	var titre: Label = _texte(parties[0], "Titre")
-	titre.add_theme_font_size_override("font_size", roundi(76 * e))
+	var titre: Label = _texte(parties[0], "")
+	var taille_titre: int = roundi((100 if large else 66) * e)
+	titre.add_theme_font_override("font", FabriqueTheme.police_condensee(850, taille_titre))
+	titre.add_theme_font_size_override("font_size", taille_titre)
+	titre.add_theme_constant_override("line_spacing", roundi(-14 * e))
+	titre.add_theme_color_override("font_color", p.texte)
 	_ombre(titre)
 	infos.add_child(titre)
 	if parties.size() > 1:
 		var sous_titre: Label = _texte(parties[1], "")
-		sous_titre.add_theme_font_size_override("font_size", roundi(40 * e))
+		var taille_sous_titre: int = roundi((42 if large else 30) * e)
+		sous_titre.add_theme_font_override("font", FabriqueTheme.police_condensee(550, taille_sous_titre))
+		sous_titre.add_theme_font_size_override("font_size", taille_sous_titre)
+		sous_titre.add_theme_color_override("font_color", Color(p.texte, 0.9))
 		_ombre(sous_titre)
 		infos.add_child(sous_titre)
 
@@ -279,13 +309,13 @@ func _bandeau(e: float) -> void:
 		if not valeur.strip_edges().is_empty() and valeur != "—":
 			details.append(valeur)
 	if not details.is_empty():
-		var ligne: Label = _texte("  •  ".join(details), "")
-		ligne.add_theme_color_override("font_color", Color(p.texte, 0.88))
+		var ligne: Label = _texte("  ·  ".join(details), "")
+		ligne.add_theme_color_override("font_color", Color(p.texte, 0.84))
 		_ombre(ligne)
 		infos.add_child(ligne)
 
 	var espace := Control.new()
-	espace.custom_minimum_size.y = 8 * e
+	espace.custom_minimum_size.y = 14 * e
 	infos.add_child(espace)
 	_actions_haut = _actions(e)
 	infos.add_child(_actions_haut)
@@ -293,6 +323,36 @@ func _bandeau(e: float) -> void:
 	infos.add_child(_message)
 	_afficher_choix_ss(infos, e)
 	_verifier_emulateur()
+
+	# Jaquette, objet de collection : légèrement inclinée, liseré fin, ombre douce.
+	var hauteur: float = (HAUTEUR_BANDEAU * 0.66 if large else 210.0) * e
+	var ratio: float = Bibliotheque.ratio_jaquette(_fiche)
+	var vitrine := PanelContainer.new()
+	var cadre_jaquette := StyleBoxFlat.new()
+	cadre_jaquette.bg_color = Color(0, 0, 0, 0)
+	cadre_jaquette.border_color = Color(p.texte, 0.22)
+	cadre_jaquette.set_border_width_all(1)
+	cadre_jaquette.set_corner_radius_all(roundi(10 * e))
+	cadre_jaquette.shadow_color = Color(0, 0, 0, 0.6)
+	cadre_jaquette.shadow_size = roundi(30 * e)
+	cadre_jaquette.shadow_offset = Vector2(6, 16) * e
+	cadre_jaquette.anti_aliasing = true
+	vitrine.add_theme_stylebox_override("panel", cadre_jaquette)
+	# Les conteneurs annulent la rotation de leurs enfants : la vitrine est posée
+	# dans un simple support qui prend sa taille.
+	var support := Control.new()
+	support.size_flags_vertical = Control.SIZE_SHRINK_CENTER
+	support.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	vitrine.rotation_degrees = 3.0
+	vitrine.resized.connect(func() -> void:
+		vitrine.pivot_offset = vitrine.size / 2.0
+		support.custom_minimum_size = vitrine.size)
+	vitrine.minimum_size_changed.connect(func() -> void: vitrine.size = vitrine.get_combined_minimum_size())
+	_hauteur_jaquette = hauteur
+	_jaquette = Affichage.jaquette(_fiche, _console, Vector2(hauteur * ratio, hauteur), e, _ajuster_jaquette)
+	vitrine.add_child(_jaquette)
+	support.add_child(vitrine)
+	corps.add_child(support)
 
 
 ## « Brothers in Arms : Road to Hill 30 » -> titre et sous-titre.
@@ -304,54 +364,77 @@ func _decouper_titre(titre: String) -> PackedStringArray:
 	return PackedStringArray([titre])
 
 
-# Illustration (fanart), sinon capture, sinon écran titre, sinon jaquette (discrète),
-# sinon un halo à la couleur de la console.
-func _charger_illustration(image: TextureRect) -> void:
+# Illustration (fanart), sinon capture, sinon écran titre ; sans visuel, un
+# dégradé discret aux couleurs de la plateforme.
+func _charger_illustration(scene: Control, image: TextureRect) -> void:
 	var medias: Dictionary = _fiche["medias"]
-	for cle: String in ["fanart", "capture", "titre_ecran", "jaquette"]:
+	for cle: String in ["fanart", "capture", "titre_ecran"]:
 		var relatif: String = String(medias.get(cle, ""))
 		if relatif.is_empty() or not FileAccess.file_exists(Config.chemin_donnees(relatif)):
 			continue
-		var opacite: float = 0.35 if cle == "jaquette" else 1.0
 		Scraper.texture(relatif, func(tex: Texture2D) -> void:
 			if is_instance_valid(image) and tex != null:
 				image.texture = tex
-				image.modulate.a = opacite)
+				_cadrer_illustration(scene, image))
 		return
+	var couleur: Color = Plateformes.couleur(_console)
 	var degrade := Gradient.new()
-	degrade.colors = PackedColorArray([Plateformes.couleur(_console).darkened(0.45), Color(Plateformes.couleur(_console), 0.0)])
+	degrade.colors = PackedColorArray([couleur.darkened(0.55), Color(couleur.darkened(0.7), 0.0)])
 	var halo := GradientTexture2D.new()
 	halo.gradient = degrade
 	halo.fill = GradientTexture2D.FILL_RADIAL
-	halo.fill_from = Vector2(0.75, 0.3)
-	halo.fill_to = Vector2(0.0, 1.0)
+	halo.fill_from = Vector2(0.8, 0.35)
+	halo.fill_to = Vector2(0.15, 1.1)
 	image.texture = halo
+	image.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
+
+
+# Cadrage « couverture » calé à droite : le sujet, souvent au centre-droit de
+# l'illustration, reste visible à côté du titre au lieu de passer dessous.
+func _cadrer_illustration(scene: Control, image: TextureRect) -> void:
+	if not is_instance_valid(image) or image.texture == null or image.texture is GradientTexture2D:
+		return
+	var zone: Vector2 = scene.size
+	var source: Vector2 = image.texture.get_size()
+	if zone.x <= 0 or source.x <= 0 or source.y <= 0:
+		return
+	var echelle_image: float = maxf(zone.x / source.x, zone.y / source.y)
+	var taille: Vector2 = source * echelle_image
+	image.size = taille
+	# Calé à droite, un peu au-dessus du centre (les visages sont rarement en bas).
+	image.position = Vector2(zone.x - taille.x, (zone.y - taille.y) * 0.35)
 
 
 # Le texte reste lisible quelle que soit l'illustration derrière.
 func _ombre(label: Label) -> void:
-	label.add_theme_color_override("font_shadow_color", Color(0, 0, 0, 0.75))
+	label.add_theme_color_override("font_shadow_color", Color(0, 0, 0, 0.6))
 	label.add_theme_constant_override("shadow_offset_x", 0)
 	label.add_theme_constant_override("shadow_offset_y", roundi(2 * echelle()))
-	label.add_theme_constant_override("shadow_outline_size", roundi(10 * echelle()))
+	label.add_theme_constant_override("shadow_outline_size", roundi(12 * echelle()))
 
 
 # La jaquette garde sa hauteur et prend la largeur de l'image.
 func _ajuster_jaquette(ratio: float) -> void:
 	if is_instance_valid(_jaquette):
-		_jaquette.custom_minimum_size.x = HAUTEUR_JAQUETTE * echelle() * ratio
+		_jaquette.custom_minimum_size.x = _hauteur_jaquette * ratio
 
 
 func _actions(e: float) -> Control:
 	var ligne: HFlowContainer = _rangee(e)
+	# Jouer domine : plus grand, seul bouton cuivré du bandeau.
 	_bouton_jouer = bouton(tr("Jouer"), "jouer", "jouer", _jouer)
 	_bouton_jouer.theme_type_variation = "BoutonAccent"
+	_bouton_jouer.custom_minimum_size = Vector2(210, 62) * e
+	_bouton_jouer.add_theme_font_size_override("font_size", roundi(22 * e))
 	ligne.add_child(_bouton_jouer)
 	_bouton_favori = bouton(tr("Favoris"), "favori", "favoris", _basculer_favori)
+	_bouton_favori.custom_minimum_size.y = 62 * e
 	ligne.add_child(_bouton_favori)
 	_actualiser_favori()
 	var options: Button = bouton("", "options", "plus_options", _ouvrir_options)
 	options.tooltip_text = tr("Options")
+	options.custom_minimum_size = Vector2(62, 62) * e
+	options.icon_alignment = HORIZONTAL_ALIGNMENT_CENTER
 	ligne.add_child(options)
 	# Au toucher, pas de touche Retour : un bouton la remplace.
 	if Config.format_effectif() == "tactile":
@@ -389,14 +472,14 @@ func _actualiser_statut() -> void:
 
 func _actualiser_technique() -> void:
 	if is_instance_valid(_valeur_emulateur):
-		_valeur_emulateur.text = _nom_emulateur_court()
+		_valeur_emulateur.text = _nom_emulateur_case()
 
 
-func _nom_emulateur_court() -> String:
+## Nom seul, pour la case Émulateur (« par défaut » ne tiendrait pas).
+func _nom_emulateur_case() -> String:
 	if Lanceur.profils(_console).is_empty():
-		return tr("Aucun émulateur prévu")
-	var nom: String = Lanceur.nom_profil(_console, Lanceur.profil_du_jeu(_fiche))
-	return tr("%s (par défaut)") % nom if _fiche["coeur"] == null else nom
+		return tr("Aucun")
+	return Lanceur.nom_profil(_console, Lanceur.profil_du_jeu(_fiche))
 
 
 func _nom_emulateur() -> String:
@@ -419,7 +502,9 @@ func _verifier_emulateur() -> void:
 		_message.text = ""
 
 
-# --- Informations (encadré de droite) ---
+# --- Informations : panneau secondaire compact ---
+# L'essentiel d'un coup d'œil (statut, temps de jeu, console, émulateur) en
+# quatre cases, le reste en lignes plus discrètes.
 
 func _informations(parent: BoxContainer, e: float, large: bool) -> void:
 	var p: Palette = Config.palette()
@@ -430,56 +515,89 @@ func _informations(parent: BoxContainer, e: float, large: bool) -> void:
 		cadre.custom_minimum_size.x = LARGEUR_INFOS * e
 	parent.add_child(cadre)
 	var liste := VBoxContainer.new()
-	liste.add_theme_constant_override("separation", roundi(4 * e))
+	liste.add_theme_constant_override("separation", roundi(12 * e))
 	cadre.add_child(liste)
-	liste.add_child(_titre_bloc(tr("Informations"), e))
-	var espace := Control.new()
-	espace.custom_minimum_size.y = 6 * e
-	liste.add_child(espace)
+	var titre: Label = _titre_bloc(tr("Informations"), e, 28.0)
+	liste.add_child(titre)
 
+	var cases := GridContainer.new()
+	cases.columns = 2
+	cases.add_theme_constant_override("h_separation", roundi(10 * e))
+	cases.add_theme_constant_override("v_separation", roundi(10 * e))
+	liste.add_child(cases)
 	# Le statut se change ici, d'un appui : Jamais lancé -> En cours -> Terminé.
 	_bouton_statut = Button.new()
-	_bouton_statut.theme_type_variation = "BoutonDiscret"
+	_bouton_statut.theme_type_variation = "Carte"
 	_bouton_statut.focus_mode = Control.FOCUS_ALL
 	_bouton_statut.tooltip_text = tr("Changer le statut")
 	_bouton_statut.set_meta("cle", "statut")
-	_bouton_statut.custom_minimum_size.y = 46 * e
+	_bouton_statut.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 	_bouton_statut.pressed.connect(_statut_suivant)
 	Affichage.focus_au_survol(_bouton_statut)
-	var ligne_statut: HBoxContainer = _ligne_info(tr("Statut"), "", e)
-	ligne_statut.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT, Control.PRESET_MODE_MINSIZE, roundi(10 * e))
-	_valeur_statut = ligne_statut.get_child(1)
-	_valeur_statut.add_theme_color_override("font_color", p.accent)
-	_bouton_statut.add_child(ligne_statut)
-	Affichage.ignorer_souris(ligne_statut)
-	liste.add_child(_bouton_statut)
+	var contenu_statut: VBoxContainer = _case(tr("Statut"), "", e)
+	contenu_statut.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT, Control.PRESET_MODE_MINSIZE, roundi(12 * e))
+	_valeur_statut = contenu_statut.get_child(1)
+	_bouton_statut.add_child(contenu_statut)
+	_bouton_statut.custom_minimum_size.y = 74 * e
+	Affichage.ignorer_souris(contenu_statut)
+	cases.add_child(_bouton_statut)
 	_actualiser_statut()
+	cases.add_child(_case_fixe(tr("Temps de jeu"), Affichage.duree(_fiche["temps_jeu_s"]), e))
+	cases.add_child(_case_fixe(tr("Console"), Plateformes.nom(_console), e))
+	var emulateur: PanelContainer = _case_fixe(tr("Émulateur"), _nom_emulateur_case(), e)
+	_valeur_emulateur = emulateur.get_child(0).get_child(1)
+	cases.add_child(emulateur)
 
-	var lignes: Array = [
-		[tr("Temps de jeu"), Affichage.duree(_fiche["temps_jeu_s"])],
+	var lignes := VBoxContainer.new()
+	lignes.add_theme_constant_override("separation", roundi(2 * e))
+	liste.add_child(lignes)
+	for paire: Array in [
 		[tr("Dernière session"), Affichage.date(_fiche["derniere_session"])],
-		[tr("Console"), Plateformes.nom(_console)],
 		[tr("Sortie"), Affichage.annee(_fiche["annee"])],
 		[tr("Genre"), String(_fiche["genre"])],
 		[tr("Développeur"), String(_fiche["studio"])],
 		[tr("Joueurs"), Affichage.joueurs(_fiche["joueurs"])],
-		[tr("Émulateur"), _nom_emulateur_court()],
 		[tr("Fichier"), String(_fiche["fichier"])],
-	]
-	for i: int in lignes.size():
-		liste.add_child(_separateur(p))
-		var ligne: HBoxContainer = _ligne_info(lignes[i][0], lignes[i][1], e)
+	]:
+		lignes.add_child(_separateur(p))
+		var ligne: HBoxContainer = _ligne_info(paire[0], paire[1], e)
 		var marge := MarginContainer.new()
-		for cote: String in ["left", "right"]:
-			marge.add_theme_constant_override("margin_" + cote, roundi(10 * e))
-		for cote: String in ["top", "bottom"]:
-			marge.add_theme_constant_override("margin_" + cote, roundi(8 * e))
+		marge.add_theme_constant_override("margin_top", roundi(7 * e))
+		marge.add_theme_constant_override("margin_bottom", roundi(7 * e))
 		marge.add_child(ligne)
-		liste.add_child(marge)
-		if lignes[i][0] == tr("Émulateur"):
-			_valeur_emulateur = ligne.get_child(1)
-		elif lignes[i][0] == tr("Fichier"):
+		lignes.add_child(marge)
+		if paire[0] == tr("Fichier"):
 			(ligne.get_child(1) as Label).autowrap_mode = TextServer.AUTOWRAP_ARBITRARY
+
+
+## Case « libellé / valeur » : petit libellé en capitales, valeur bien lisible.
+func _case(libelle: String, valeur: String, e: float) -> VBoxContainer:
+	var boite := VBoxContainer.new()
+	boite.add_theme_constant_override("separation", roundi(2 * e))
+	var haut: Label = _texte(libelle.to_upper(), "TexteSecondaire")
+	haut.autowrap_mode = TextServer.AUTOWRAP_OFF
+	haut.add_theme_font_size_override("font_size", roundi(12 * e))
+	boite.add_child(haut)
+	var bas: Label = _texte(valeur if not valeur.strip_edges().is_empty() else "—", "")
+	bas.autowrap_mode = TextServer.AUTOWRAP_OFF
+	bas.text_overrun_behavior = TextServer.OVERRUN_TRIM_ELLIPSIS
+	bas.add_theme_font_override("font", FabriqueTheme.police(600))
+	bas.add_theme_font_size_override("font_size", roundi(19 * e))
+	boite.add_child(bas)
+	return boite
+
+
+func _case_fixe(libelle: String, valeur: String, e: float) -> PanelContainer:
+	var panneau := PanelContainer.new()
+	var style := StyleBoxFlat.new()
+	style.bg_color = Config.palette().surface_2
+	style.set_corner_radius_all(roundi(12 * e))
+	style.set_content_margin_all(roundi(12 * e))
+	panneau.add_theme_stylebox_override("panel", style)
+	panneau.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	panneau.custom_minimum_size.y = 74 * e
+	panneau.add_child(_case(libelle, valeur, e))
+	return panneau
 
 
 ## « libellé ........ valeur » ; une valeur vide s'affiche « — ».
@@ -489,10 +607,12 @@ func _ligne_info(libelle: String, valeur: String, e: float) -> HBoxContainer:
 	var gauche: Label = _texte(libelle, "TexteSecondaire")
 	gauche.autowrap_mode = TextServer.AUTOWRAP_OFF
 	gauche.size_flags_vertical = Control.SIZE_SHRINK_BEGIN
+	gauche.add_theme_font_size_override("font_size", roundi(15 * e))
 	ligne.add_child(gauche)
 	var droite: Label = _texte(valeur if not valeur.strip_edges().is_empty() else "—", "")
 	droite.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 	droite.horizontal_alignment = HORIZONTAL_ALIGNMENT_RIGHT
+	droite.add_theme_font_size_override("font_size", roundi(15 * e))
 	ligne.add_child(droite)
 	return ligne
 
@@ -765,7 +885,7 @@ func _choisir_ss(gameid: int) -> void:
 	_message.text = erreur if not erreur.is_empty() else tr("Récupération des infos…")
 
 
-# --- Médias du jeu : onglets « En jeu » et « Jaquette & disque » ---
+# --- En images : onglets « Captures & vidéo » et « Boîte & disque » ---
 
 func _construire_galerie() -> void:
 	_galerie.clear()
@@ -807,13 +927,13 @@ func _ajouter_media(cle: String, legende: String) -> int:
 
 func _medias(parent: VBoxContainer, e: float) -> void:
 	var entete := HBoxContainer.new()
-	entete.add_theme_constant_override("separation", roundi(12 * e))
+	entete.add_theme_constant_override("separation", roundi(10 * e))
 	parent.add_child(entete)
-	var titre: Label = _titre_bloc(tr("Médias du jeu"), e)
+	var titre: Label = _titre_bloc(tr("En images"), e)
 	titre.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 	entete.add_child(titre)
 	if _en_jeu.is_empty() and _boite.is_empty():
-		parent.add_child(_texte(tr("Aucun média pour l'instant : Options › Ajouter des images… ou Chercher sur ScreenScraper."), "TexteSecondaire"))
+		parent.add_child(_texte(tr("Aucune image pour l'instant : Options › Ajouter des images… ou Chercher sur ScreenScraper."), "TexteSecondaire"))
 		return
 	var onglet: String = _onglet_medias
 	if onglet == "en_jeu" and _en_jeu.is_empty():
@@ -821,7 +941,7 @@ func _medias(parent: VBoxContainer, e: float) -> void:
 	elif onglet == "boite" and _boite.is_empty():
 		onglet = "en_jeu"
 	if not _en_jeu.is_empty() and not _boite.is_empty():
-		for choix: Array in [["en_jeu", tr("En jeu")], ["boite", tr("Jaquette & disque")]]:
+		for choix: Array in [["en_jeu", tr("Captures & vidéo")], ["boite", tr("Boîte & disque")]]:
 			var puce := Button.new()
 			puce.theme_type_variation = "Puce"
 			puce.text = choix[1]
@@ -851,47 +971,53 @@ func _choisir_onglet_medias(onglet: String) -> void:
 	_reconstruire("medias_" + onglet)
 
 
-# Grande tuile à gauche (la vidéo s'il y en a une), deux plus petites à droite.
+# Grande carte à gauche (la vidéo s'il y en a une), les captures à côté en grille.
+# Petit écran : la grande carte, puis les captures deux par deux.
 func _remplir_en_jeu(e: float) -> void:
-	var h: float = HAUTEUR_MEDIAS * e
-	var ecart: int = roundi(16 * e)
+	var ecart: int = roundi(14 * e)
+	var autres: Array[int] = _en_jeu.slice(1)
 	if Config.format_effectif() != "bureau":
-		for index: int in _en_jeu:
-			var tuile: Button = _tuile(index, h * 0.62)
-			tuile.size_flags_horizontal = Control.SIZE_EXPAND_FILL
-			_zone_medias.add_child(tuile)
+		var grande: Button = _tuile(_en_jeu[0], HAUTEUR_MEDIAS * 0.6 * e)
+		grande.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+		_zone_medias.add_child(grande)
+		if not autres.is_empty():
+			var petites := GridContainer.new()
+			petites.columns = 2
+			petites.add_theme_constant_override("h_separation", ecart)
+			petites.add_theme_constant_override("v_separation", ecart)
+			_zone_medias.add_child(petites)
+			for index: int in autres:
+				var tuile: Button = _tuile(index, 170 * e)
+				tuile.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+				petites.add_child(tuile)
 		return
+	var h: float = HAUTEUR_MEDIAS * e
 	var rangee := HBoxContainer.new()
 	rangee.add_theme_constant_override("separation", ecart)
 	_zone_medias.add_child(rangee)
-	var grande: Button = _tuile(_en_jeu[0], h)
-	grande.size_flags_horizontal = Control.SIZE_EXPAND_FILL
-	grande.size_flags_stretch_ratio = 2.2
-	rangee.add_child(grande)
-	if _en_jeu.size() > 1:
-		var cote := VBoxContainer.new()
-		cote.add_theme_constant_override("separation", ecart)
-		cote.size_flags_horizontal = Control.SIZE_EXPAND_FILL
-		cote.size_flags_stretch_ratio = 1.0
-		rangee.add_child(cote)
-		var nombre: int = mini(_en_jeu.size(), 3) - 1
-		for k: int in range(1, nombre + 1):
-			var petite: Button = _tuile(_en_jeu[k], (h - ecart) / 2.0 if nombre == 2 else h)
-			petite.size_flags_horizontal = Control.SIZE_EXPAND_FILL
-			cote.add_child(petite)
-	# Au-delà de trois, une rangée de plus.
-	if _en_jeu.size() > 3:
-		var suite := HBoxContainer.new()
-		suite.add_theme_constant_override("separation", ecart)
-		_zone_medias.add_child(suite)
-		for k: int in range(3, _en_jeu.size()):
-			var tuile: Button = _tuile(_en_jeu[k], h * 0.5)
-			tuile.size_flags_horizontal = Control.SIZE_EXPAND_FILL
-			suite.add_child(tuile)
+	var grande_carte: Button = _tuile(_en_jeu[0], h)
+	grande_carte.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	grande_carte.size_flags_stretch_ratio = 1.9
+	rangee.add_child(grande_carte)
+	if autres.is_empty():
+		return
+	# 1 ou 2 captures : une colonne ; 3 ou plus : deux colonnes.
+	var colonnes: int = 1 if autres.size() <= 2 else 2
+	var lignes: int = ceili(float(autres.size()) / colonnes)
+	var grille_captures := GridContainer.new()
+	grille_captures.columns = colonnes
+	grille_captures.add_theme_constant_override("h_separation", ecart)
+	grille_captures.add_theme_constant_override("v_separation", ecart)
+	grille_captures.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	grille_captures.size_flags_stretch_ratio = 1.0 if colonnes == 1 else 1.4
+	rangee.add_child(grille_captures)
+	var hauteur_case: float = (h - ecart * (lignes - 1)) / lignes
+	for index: int in autres:
+		var tuile: Button = _tuile(index, hauteur_case)
+		tuile.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+		grille_captures.add_child(tuile)
 
 
-## Tuile d'un média « En jeu » : l'image (ou la vidéo) remplit la carte,
-## légende en bas à gauche, plein écran en bas à droite.
 func _tuile(index: int, hauteur: float) -> Button:
 	var e: float = echelle()
 	var p: Palette = Config.palette()
@@ -983,6 +1109,9 @@ func _tuile(index: int, hauteur: float) -> Button:
 
 # Vidéo lue en boucle et sans le son dans la tuile, comme une vitrine de musée.
 # Renvoie l'étiquette de durée (dans sa pastille), remplie une fois la vidéo ouverte.
+# La carte vidéo montre une image tirée du clip ; la lecture (avec le son) se
+# lance à la demande, dans le lecteur intégré en grand.
+# Renvoie l'étiquette de durée (dans sa pastille), remplie une fois le clip ouvert.
 func _contenu_video(carte: Button) -> Label:
 	var e: float = echelle()
 	var chemin: String = Config.chemin_donnees(String(_fiche["medias"].get("video", "")))
@@ -1003,25 +1132,27 @@ func _contenu_video(carte: Button) -> Label:
 	duree.add_theme_color_override("font_color", Color.WHITE)
 	pastille.add_child(duree)
 
+	# Affiche de repli (capture), visible tant que l'image du clip n'est pas prête.
+	var affiche := TextureRect.new()
+	affiche.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
+	affiche.expand_mode = TextureRect.EXPAND_IGNORE_SIZE
+	affiche.stretch_mode = TextureRect.STRETCH_KEEP_ASPECT_COVERED
+	carte.add_child(affiche)
+	var capture: String = String(_fiche["medias"].get("capture", ""))
+	if not capture.is_empty():
+		Scraper.texture(capture, func(tex: Texture2D) -> void:
+			if tex != null and is_instance_valid(affiche):
+				affiche.texture = tex)
 	if not FileAccess.file_exists(chemin) or chemin.get_extension().to_lower() != "ogv":
-		# Pas lisible ici : la capture sert d'affiche, l'appui ouvre le lecteur du système.
-		var affiche := TextureRect.new()
-		affiche.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
-		affiche.expand_mode = TextureRect.EXPAND_IGNORE_SIZE
-		affiche.stretch_mode = TextureRect.STRETCH_KEEP_ASPECT_COVERED
-		affiche.modulate = Color(1, 1, 1, 0.5)
-		carte.add_child(affiche)
-		var capture: String = String(_fiche["medias"].get("capture", ""))
-		if not capture.is_empty():
-			Scraper.texture(capture, func(tex: Texture2D) -> void:
-				if tex != null and is_instance_valid(affiche):
-					affiche.texture = tex)
+		# Pas lisible ici : l'appui ouvre le lecteur du système.
+		affiche.modulate = Color(1, 1, 1, 0.55)
 		return duree
 
 	var cadre := AspectRatioContainer.new()
 	cadre.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
 	cadre.stretch_mode = AspectRatioContainer.STRETCH_COVER
 	cadre.ratio = 4.0 / 3.0
+	cadre.modulate.a = 0.0
 	carte.add_child(cadre)
 	_video = VideoStreamPlayer.new()
 	_video.expand = true
@@ -1029,34 +1160,42 @@ func _contenu_video(carte: Button) -> Label:
 	flux.file = chemin
 	_video.stream = flux
 	_video.volume_db = -80.0
-	_video.finished.connect(func() -> void: _video.play())
 	cadre.add_child(_video)
-	# Lecture lancée une fois la tuile dans la page (impossible avant).
+	# Lecture muette lancée une fois la carte dans la page, le temps d'obtenir une image.
 	_video.autoplay = true
-	_ajuster_format_video.call_deferred(cadre, duree)
+	_figer_miniature.call_deferred(cadre, duree)
 	return duree
 
 
-# La forme réelle et la durée ne sont connues qu'une fois les premières images décodées.
-func _ajuster_format_video(cadre: AspectRatioContainer, duree: Label) -> void:
-	for i: int in 30:
+# Laisse défiler le clip (invisible, sans le son) un court instant pour
+# dépasser l'écran noir du début, puis fige l'image et la montre.
+func _figer_miniature(cadre: AspectRatioContainer, duree: Label) -> void:
+	var images_vues: int = 0
+	for i: int in 240:
 		await get_tree().process_frame
 		if not is_instance_valid(_video) or not is_instance_valid(cadre):
 			return
 		var texture: Texture2D = _video.get_video_texture()
-		if texture != null and texture.get_height() > 0:
+		if texture == null or texture.get_height() <= 0:
+			continue
+		if images_vues == 0:
 			cadre.ratio = float(texture.get_width()) / texture.get_height()
 			var secondes: int = roundi(_video.get_stream_length())
 			if secondes > 0:
 				duree.text = "%d:%02d" % [secondes / 60, secondes % 60]
 				(duree.get_parent() as Control).show()
-			return
-
-
-# Menu ouvert : la vidéo de la page s'arrête, puis reprend.
-func _pauser_video(pause: bool) -> void:
+		images_vues += 1
+		if images_vues >= 75:
+			break
 	if is_instance_valid(_video):
-		_video.paused = pause
+		_video.paused = true
+		create_tween().tween_property(cadre, "modulate:a", 1.0, 0.25)
+
+
+# La miniature reste figée : rien à reprendre après le menu ou la visionneuse.
+func _pauser_video(_pause: bool) -> void:
+	if is_instance_valid(_video) and _video.is_playing():
+		_video.paused = true
 
 
 func _vignette(i: int) -> Control:

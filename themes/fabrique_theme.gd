@@ -47,6 +47,20 @@ static func police(graisse: int, titre: bool = false, espacement: int = 0) -> Fo
 	return _polices[cle]
 
 
+## Inter très grasse et resserrée, pour les titres de jeu (allure d'affiche de cinéma).
+# Le dépôt n'a pas de police condensée : on resserre Inter horizontalement.
+## « taille » : taille d'affichage, pour resserrer aussi l'espace entre les lettres
+## (la transformation n'amincit que le dessin des lettres, pas leur avancée).
+static func police_condensee(graisse: int, taille: int) -> Font:
+	var cle: String = "condensee/%d/%d" % [graisse, taille]
+	if not _polices.has(cle):
+		var variation: FontVariation = _police(POLICE_TEXTE, graisse, -roundi(taille * 0.085)) as FontVariation
+		if variation != null:
+			variation.variation_transform = Transform2D(Vector2(0.84, 0), Vector2(0, 1), Vector2.ZERO)
+		_polices[cle] = variation
+	return _polices[cle]
+
+
 static func _fonds(t: Theme, p: Palette, e: float) -> void:
 	t.set_type_variation("Fond", "PanelContainer")
 	t.set_stylebox("panel", "Fond", _boite(p.fond, 0))
