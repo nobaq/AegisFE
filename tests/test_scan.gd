@@ -51,6 +51,7 @@ func _ready() -> void:
 	_egal("titre sans code inchangé", AnalyseRoms.sans_code_disque("Slesh Sisters.iso"), "Slesh Sisters.iso")
 
 	_tester_vitesse_recherche()
+	_tester_cache_vignettes()
 	print("--- %d vérifications, %d échec(s)" % [_verifs, _echecs])
 	get_tree().quit(1 if _echecs > 0 else 0)
 
@@ -77,6 +78,28 @@ func _tester_vitesse_recherche() -> void:
 	print("       recherche sur 2 000 jeux : %.2f ms en moyenne" % moyenne_ms)
 	_vrai("recherche « pokemon » trouve « Pokémon »", trouves.size() > 0)
 	_vrai("recherche en moins de 16 ms", moyenne_ms < 16.0)
+
+
+# Vignettes regroupées : relues après fermeture, refaites si la source est plus récente.
+func _tester_cache_vignettes() -> void:
+	# Dans .godot/ (ignoré par Git), jamais sur C:.
+	var racine: String = ProjectSettings.globalize_path("res://.godot/test_cache_vignettes")
+	var paquet: String = CacheVignettes.nom_paquet("medias/snes/jaquettes/Zelda.webp", 270)
+	for ext: String in [".paquet", ".index.json"]:
+		if FileAccess.file_exists(racine.path_join(paquet + ext)):
+			DirAccess.remove_absolute(racine.path_join(paquet + ext))
+	var cache := CacheVignettes.new(racine)
+	cache.ecrire(paquet, "a", 100, PackedByteArray([1, 2, 3]))
+	cache.ecrire(paquet, "b", 100, PackedByteArray([4, 5]))
+	cache.ecrire(paquet, "a", 200, PackedByteArray([6, 7, 8, 9]))
+	_egal("vignette relue", cache.lire(paquet, "b", 100), PackedByteArray([4, 5]))
+	cache.fermer()
+	var relu := CacheVignettes.new(racine)
+	_egal("vignette remplacée, relue après fermeture", relu.lire(paquet, "a", 150), PackedByteArray([6, 7, 8, 9]))
+	_egal("source plus récente : vignette à refaire", relu.lire(paquet, "a", 300).size(), 0)
+	_egal("vignette inconnue", relu.lire(paquet, "z", 0).size(), 0)
+	relu.fermer()
+	_egal("un seul fichier par dossier et palier", DirAccess.get_files_at(racine.path_join("270")).size(), 2)
 
 
 func _egal(nom: String, obtenu: Variant, attendu: Variant) -> void:

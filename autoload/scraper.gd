@@ -260,11 +260,29 @@ func _image_chargee(cle: String, image: Image) -> void:
 # --- Vignettes des grilles ---
 # Une jaquette de 860 px pour une carte de 250 px gaspille mémoire et décodage :
 # les grilles reçoivent une copie réduite, à la taille réellement affichée
-# (par paliers), rangée dans <données>/cache/vignettes/<palier>/. Elle est
-# refaite d'elle-même si la jaquette d'origine est plus récente.
+# (par paliers), regroupée avec les autres dans <données>/cache/vignettes/
+# (voir CacheVignettes). Elle est refaite d'elle-même si la jaquette d'origine
+# est plus récente.
 
 const PALIERS_VIGNETTE: Array[int] = [180, 270, 400, 600]
 const QUALITE_VIGNETTE: float = 0.8
+
+var _cache_vignettes: CacheVignettes
+
+
+func _exit_tree() -> void:
+	if _cache_vignettes != null:
+		_cache_vignettes.fermer()
+
+
+# Créé sur le fil principal ; recréé si le dossier de données a changé.
+func _cache() -> CacheVignettes:
+	var racine: String = Config.chemin_donnees("cache/vignettes")
+	if _cache_vignettes == null or _cache_vignettes.racine() != racine:
+		if _cache_vignettes != null:
+			_cache_vignettes.fermer()
+		_cache_vignettes = CacheVignettes.new(racine)
+	return _cache_vignettes
 
 
 ## Comme texture(), en version réduite pour une image affichée sur « hauteur »
@@ -286,8 +304,7 @@ func vignette(relatif: String, hauteur: float, rappel: Callable) -> void:
 		_attentes[cle].append(rappel)
 		return
 	_attentes[cle] = [rappel]
-	var cible: String = Config.chemin_donnees("cache/vignettes/%d/%s.webp" % [palier, relatif.get_basename()])
-	_taches_images[cle] = WorkerThreadPool.add_task(_charger_vignette.bind(cle, source, cible, palier), false, "Vignette")
+	_taches_images[cle] = WorkerThreadPool.add_task(_charger_vignette.bind(cle, source, relatif, palier, _cache()), false, "Vignette")
 
 
 ## Plus petit palier qui couvre « pixels » ; 0 au-delà (image d'origine).
@@ -306,16 +323,21 @@ func facteur_ecran() -> float:
 	return maxf(1.0, float(fenetre.size.y) / fenetre.content_scale_size.y)
 
 
-func _charger_vignette(cle: String, source: String, cible: String, palier: int) -> void:
+func _charger_vignette(cle: String, source: String, relatif: String, palier: int, cache: CacheVignettes) -> void:
 	var image: Image = null
-	if FileAccess.file_exists(cible) and FileAccess.get_modified_time(cible) >= FileAccess.get_modified_time(source):
-		image = _lire_image(cible)
-	if image == null and FileAccess.file_exists(source):
+	var existe: bool = FileAccess.file_exists(source)
+	var date: int = FileAccess.get_modified_time(source) if existe else 0
+	var paquet: String = CacheVignettes.nom_paquet(relatif, palier)
+	var octets: PackedByteArray = cache.lire(paquet, relatif, date)
+	if not octets.is_empty():
+		image = Image.new()
+		if image.load_webp_from_buffer(octets) != OK:
+			image = null
+	if image == null and existe:
 		image = _lire_image(source)
 		if image != null and image.get_height() > palier:
 			image.resize(maxi(1, roundi(image.get_width() * float(palier) / image.get_height())), palier, Image.INTERPOLATE_LANCZOS)
-			DirAccess.make_dir_recursive_absolute(cible.get_base_dir())
-			image.save_webp(cible, true, QUALITE_VIGNETTE)
+			cache.ecrire(paquet, relatif, date, image.save_webp_to_buffer(true, QUALITE_VIGNETTE))
 	_image_chargee.call_deferred(cle, image)
 
 
