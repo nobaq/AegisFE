@@ -137,7 +137,7 @@ func _scan() -> void:
 	_colonne.add_child(_etat)
 	if _scan_fini:
 		_progression.value = 100
-		_etat.text = tr("%d jeux trouvés sur %d consoles.") % [Bibliotheque.nombre_total(), Bibliotheque.consoles().size()]
+		_etat.text = "%s %s." % [Affichage.nombre(Bibliotheque.nombre_total(), "%d jeu trouvé", "%d jeux trouvés"), Affichage.nombre(Bibliotheque.consoles().size(), "sur %d console", "sur %d consoles")]
 		var fin: Button = bouton(tr("Découvrir ma bibliothèque"), "terminer", "jouer", func() -> void: demander("assistant_termine"))
 		fin.theme_type_variation = "BoutonAccent"
 		_ligne([fin])

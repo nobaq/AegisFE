@@ -153,7 +153,7 @@ func _bibliotheque() -> void:
 func _resume_bibliotheque() -> String:
 	if Bibliotheque.scan_en_cours():
 		return tr("Recherche des jeux en cours…")
-	return tr("%d jeux sur %d consoles.") % [Bibliotheque.nombre_total(), Bibliotheque.consoles().size()]
+	return "%s %s." % [Affichage.nombre(Bibliotheque.nombre_total(), "%d jeu", "%d jeux"), Affichage.nombre(Bibliotheque.consoles().size(), "sur %d console", "sur %d consoles")]
 
 
 func _rescanner() -> void:
