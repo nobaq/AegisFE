@@ -79,6 +79,11 @@ var _contenu_options: VBoxContainer
 var _bouton_coeur: Button
 
 # Visionneuse plein écran (images et vidéo).
+# Succès RetroAchievements : réponse gardée d'une reconstruction à l'autre.
+var _ra_resultat: Dictionary = {}
+var _ra_erreur: String = ""
+var _ra_demande: bool = false
+var _ra_zone: VBoxContainer
 var _visionneuse: Control
 var _vue: TextureRect
 var _lecteur: VideoStreamPlayer
@@ -135,6 +140,7 @@ func _ready() -> void:
 	Scraper.ss_jeu_traite.connect(_sur_ss_traite)
 	Scraper.ss_recherche_terminee.connect(_sur_ss_recherche)
 	Scraper.ss_jaquettes_recues.connect(_sur_ss_jaquettes)
+	Succes.progression_recue.connect(_sur_progression_ra)
 	_creer_notice()
 	_construire()
 	_creer_options()
@@ -197,6 +203,7 @@ func _construire() -> void:
 	corps.add_child(gauche)
 	_medias(gauche, e)
 	_a_propos(gauche, e)
+	_succes_ra(gauche, e)
 	_informations(corps, e, large)
 	_afficher_choix_ss(e)
 	_verifier_emulateur()
@@ -1877,3 +1884,100 @@ func _regarder_video() -> void:
 	_visionneuse.show()
 	_lecteur.play()
 	_bouton_fermer.grab_focus()
+
+
+# --- Succès RetroAchievements ---
+# Progression du compte sur ce jeu : compteur, points, barre, et les badges
+# (obtenus en couleur, les autres grisés). Seulement pour les profils autorisés.
+
+const BADGES_MAX: int = 48
+
+
+func _succes_ra(parent: VBoxContainer, e: float) -> void:
+	_ra_zone = null
+	if not Succes.disponible(_fiche):
+		return
+	var p: Palette = Config.palette()
+	var cadre := PanelContainer.new()
+	var style := StyleBoxFlat.new()
+	style.bg_color = Color(p.surface.lerp(p.surface_2, 0.25), 0.6)
+	style.set_border_width_all(1)
+	style.border_color = Color(p.texte_secondaire.lightened(0.1), 0.17)
+	style.set_corner_radius_all(roundi(9 * e))
+	style.set_content_margin_all(15 * e)
+	cadre.add_theme_stylebox_override("panel", style)
+	parent.add_child(cadre)
+	_ra_zone = VBoxContainer.new()
+	_ra_zone.add_theme_constant_override("separation", roundi(8 * e))
+	cadre.add_child(_ra_zone)
+	_remplir_succes_ra()
+	if not _ra_demande:
+		_ra_demande = true
+		Succes.demander(_fiche)
+
+
+func _sur_progression_ra(id: String, resultat: Dictionary, erreur: String) -> void:
+	if _fiche.is_empty() or id != _fiche["id"]:
+		return
+	_ra_resultat = resultat
+	_ra_erreur = erreur
+	_remplir_succes_ra()
+
+
+func _remplir_succes_ra() -> void:
+	if _ra_zone == null or not is_instance_valid(_ra_zone):
+		return
+	vider(_ra_zone)
+	var e: float = echelle()
+	var p: Palette = Config.palette()
+	_ra_zone.add_child(_titre_section(tr("Succès RetroAchievements"), e, 16.0, false))
+	if not _ra_erreur.is_empty():
+		_ra_zone.add_child(_texte(_ra_erreur, "Texte13"))
+		return
+	if _ra_resultat.is_empty():
+		_ra_zone.add_child(_texte(tr("Chargement des succès…"), "Texte13"))
+		return
+	var total: int = int(_ra_resultat["total"])
+	if total == 0:
+		_ra_zone.add_child(_texte(tr("Aucun succès pour ce jeu sur RetroAchievements."), "Texte13"))
+		return
+	var obtenus: int = int(_ra_resultat["obtenus"])
+	_ra_zone.add_child(_texte(tr("%d succès sur %d · %d points sur %d") % [obtenus, total, int(_ra_resultat["points_obtenus"]), int(_ra_resultat["points_total"])], "Texte13"))
+	var barre := ProgressBar.new()
+	barre.show_percentage = false
+	barre.max_value = total
+	barre.value = obtenus
+	barre.custom_minimum_size.y = 6 * e
+	var fond := StyleBoxFlat.new()
+	fond.bg_color = p.surface_2
+	fond.set_corner_radius_all(roundi(3 * e))
+	var plein := StyleBoxFlat.new()
+	plein.bg_color = p.accent
+	plein.set_corner_radius_all(roundi(3 * e))
+	barre.add_theme_stylebox_override("background", fond)
+	barre.add_theme_stylebox_override("fill", plein)
+	_ra_zone.add_child(barre)
+	var liste: Array = _ra_resultat["succes"]
+	if obtenus > 0:
+		var dernier: Dictionary = liste[0]
+		_ra_zone.add_child(_texte(tr("Dernier succès : %s — %s") % [dernier["titre"], dernier["description"]], "Texte13"))
+	# Badges : survol (souris) pour le détail ; les grisés restent à obtenir.
+	var badges := HFlowContainer.new()
+	badges.add_theme_constant_override("h_separation", roundi(6 * e))
+	badges.add_theme_constant_override("v_separation", roundi(6 * e))
+	_ra_zone.add_child(badges)
+	for a: Dictionary in liste.slice(0, BADGES_MAX):
+		var image := TextureRect.new()
+		image.custom_minimum_size = Vector2(44, 44) * e
+		image.expand_mode = TextureRect.EXPAND_IGNORE_SIZE
+		image.stretch_mode = TextureRect.STRETCH_KEEP_ASPECT_CENTERED
+		image.tooltip_text = "%s (%d)\n%s" % [a["titre"], int(a["points"]), a["description"]]
+		image.mouse_filter = Control.MOUSE_FILTER_PASS
+		if not a["obtenu"]:
+			image.modulate = Color(0.45, 0.45, 0.45, 0.55)
+		badges.add_child(image)
+		Succes.badge(String(a["badge"]), func(tex: Texture2D) -> void:
+			if is_instance_valid(image):
+				image.texture = tex)
+	if liste.size() > BADGES_MAX:
+		_ra_zone.add_child(_texte(tr("… et %d autres.") % (liste.size() - BADGES_MAX), "Texte13"))

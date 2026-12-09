@@ -44,6 +44,9 @@ var portable: bool = false
 ## Compte membre ScreenScraper (saisi dans les Paramètres, jamais dans le dépôt).
 var ss_identifiant: String = ""
 var ss_mot_de_passe: String = ""
+## Compte RetroAchievements (nom et clé d'API web), pour afficher les succès sur les fiches.
+var ra_utilisateur: String = ""
+var ra_cle: String = ""
 ## Ce que ScreenScraper doit fournir : élément -> actif. Vidéos (lourdes) désactivées par défaut.
 const SS_ELEMENTS_DEFAUT: Dictionary = {
 	"titre": true, "resume": true, "infos": true,
@@ -418,6 +421,7 @@ func enregistrer() -> void:
 		"emulateurs_consoles": emulateurs_consoles,
 		"consoles_perso": consoles_perso,
 		"screenscraper": {"identifiant": ss_identifiant, "mot_de_passe": ss_mot_de_passe, "elements": ss_elements, "consoles": ss_consoles},
+		"retroachievements": {"utilisateur": ra_utilisateur, "cle": ra_cle},
 		"ffmpeg": ffmpeg,
 	}
 	if not Fichiers.ecrire_json(chemin_donnees("config.json"), donnees):
@@ -486,6 +490,9 @@ func _charger() -> void:
 		emulateurs_consoles = d["emulateurs_consoles"]
 	if d.get("consoles_perso") is Dictionary:
 		consoles_perso = d["consoles_perso"]
+	if d.get("retroachievements") is Dictionary:
+		ra_utilisateur = String(d["retroachievements"].get("utilisateur", ""))
+		ra_cle = String(d["retroachievements"].get("cle", ""))
 	if d.get("screenscraper") is Dictionary:
 		ss_identifiant = String(d["screenscraper"].get("identifiant", ""))
 		ss_mot_de_passe = String(d["screenscraper"].get("mot_de_passe", ""))
@@ -566,4 +573,11 @@ func definir_veille(minutes: int) -> void:
 	if minutes == veille_minutes or not minutes in DELAIS_VEILLE:
 		return
 	veille_minutes = minutes
+	enregistrer()
+
+
+## Compte RetroAchievements : la clé d'API web se trouve dans les réglages du site.
+func definir_compte_retroachievements(utilisateur: String, cle: String) -> void:
+	ra_utilisateur = utilisateur.strip_edges()
+	ra_cle = cle.strip_edges()
 	enregistrer()

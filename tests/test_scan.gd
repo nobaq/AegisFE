@@ -55,6 +55,7 @@ func _ready() -> void:
 	_tester_adresses_android()
 	_tester_complements_switch()
 	_tester_bios()
+	_tester_succes()
 	print("--- %d vérifications, %d échec(s)" % [_verifs, _echecs])
 	get_tree().quit(1 if _echecs > 0 else 0)
 
@@ -193,3 +194,28 @@ func _tester_bios() -> void:
 	DirAccess.remove_absolute(racine.path_join("bios/saturn/sega_101.bin"))
 	for d: String in ["bios/saturn", "bios/gba", "bios", ""]:
 		DirAccess.remove_absolute(racine.path_join(d))
+
+
+# RetroAchievements : titres rapprochés et réponse du site lue sans réseau.
+func _tester_succes() -> void:
+	_egal("article déplacé", Succes.normaliser("Legend of Zelda, The: A Link to the Past"), Succes.normaliser("The Legend of Zelda - A Link to the Past (Europe)"))
+	_egal("accents et régions", Succes.normaliser("Pokémon Version Rouge (France) [!]"), "pokemon version rouge")
+	var liste: Array = Succes._preparer_liste([
+		{"ID": 10, "Title": "Gran Turismo 4", "Hashes": []},
+		{"ID": 11, "Title": "~Hack~ Gran Turismo 4", "Hashes": []},
+		{"ID": 12, "Title": "Sonic the Hedgehog", "Hashes": ["ABCDEF"]},
+	])
+	_egal("hacks écartés", liste.size(), 2)
+	var titres: Array[String] = ["Gran Turismo 4 (Europe)"]
+	_egal("trouvé par titre", Succes._chercher(liste, "", titres), 10)
+	var aucun: Array[String] = ["Autre jeu"]
+	_egal("trouvé par empreinte", Succes._chercher(liste, "abcdef", aucun), 12)
+	var r: Dictionary = Succes.lire_progression({"Title": "GT4", "Achievements": {
+		"1": {"Title": "A", "Description": "", "Points": 5, "BadgeName": "1", "DisplayOrder": 2, "DateEarned": "2026-12-01 10:00:00"},
+		"2": {"Title": "B", "Description": "", "Points": 10, "BadgeName": "2", "DisplayOrder": 1},
+		"3": {"Title": "C", "Description": "", "Points": 25, "BadgeName": "3", "DisplayOrder": 3, "DateEarned": "2026-12-05 10:00:00", "DateEarnedHardcore": "2026-12-05 10:00:00"},
+	}}, 10)
+	_egal("succès obtenus", r["obtenus"], 2)
+	_egal("points obtenus", r["points_obtenus"], 30)
+	_egal("le plus récent en tête", r["succes"][0]["titre"], "C")
+	_egal("à obtenir en dernier", r["succes"][2]["titre"], "B")

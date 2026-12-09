@@ -13,6 +13,9 @@ var _etat_videos: Label
 var _etat_ss: Label
 var _champ_ss_identifiant: LineEdit
 var _champ_ss_mot_de_passe: LineEdit
+var _champ_ra_utilisateur: LineEdit
+var _champ_ra_cle: LineEdit
+var _message_ra: Label
 var _barre_ss: ProgressBar
 var _detail_ss: Label
 var _erreurs_ss: VBoxContainer
@@ -854,6 +857,21 @@ func _profils() -> void:
 	actions.add_child(ajouter)
 	_message_profils = _texte(tr("Avec plusieurs profils, AegisFE demande « Qui joue ? » au démarrage."), "TexteSecondaire")
 	bloc.add_child(_message_profils)
+
+	# Compte RetroAchievements : la progression s'affiche sur la fiche des jeux,
+	# pour les profils dont les succès sont activés.
+	bloc = _bloc(tr("Compte RetroAchievements"),
+		tr("Pour voir vos succès sur la fiche des jeux. Saisissez votre nom d'utilisateur et votre clé d'API web (retroachievements.org, Paramètres du compte, rubrique « Clé d'API web »). Les succès s'affichent pour les profils où ils sont activés."))
+	var compte: HFlowContainer = _rangee(bloc, e)
+	_champ_ra_utilisateur = _champ(tr("Nom d'utilisateur"), Config.ra_utilisateur, "ra_utilisateur", false)
+	_champ_ra_cle = _champ(tr("Clé d'API web"), Config.ra_cle, "ra_cle", true)
+	compte.add_child(_champ_ra_utilisateur)
+	compte.add_child(_champ_ra_cle)
+	compte.add_child(bouton(tr("Enregistrer le compte"), "ra_enregistrer", "termine", func() -> void:
+		Config.definir_compte_retroachievements(_champ_ra_utilisateur.text, _champ_ra_cle.text)
+		_message_ra.text = tr("Compte enregistré.") if Succes.compte_ok() else tr("Compte effacé : les succès ne s'affichent plus.")))
+	_message_ra = _texte(tr("Compte renseigné.") if Succes.compte_ok() else tr("Aucun compte : les succès ne s'affichent pas."), "TexteSecondaire")
+	bloc.add_child(_message_ra)
 
 
 func _carte_profil(profil: Dictionary, e: float) -> PanelContainer:
