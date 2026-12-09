@@ -54,19 +54,31 @@ func couleur(id: String) -> Color:
 	return couleur_famille(p.get("famille", "Autres"))
 
 
-## Image choisie par l'utilisateur pour la console, ou null.
+## Dossier des images de consoles livrées avec l'appli : <id>.png, .jpg ou .webp.
+const DOSSIER_IMAGES: String = "res://images/consoles/"
+
+
+## Image de la console : celle choisie par l'utilisateur, sinon celle livrée
+## avec l'appli (images/consoles/<id>.png), sinon null.
 func image(id: String) -> Texture2D:
 	var relatif: String = String(Config.perso_console(id).get("image", ""))
-	if relatif.is_empty() or Config.dossier_donnees.is_empty():
-		return null
-	var chemin: String = Config.chemin_donnees(relatif)
-	if not FileAccess.file_exists(chemin):
-		return null
+	var chemin: String = "" if relatif.is_empty() or Config.dossier_donnees.is_empty() else Config.chemin_donnees(relatif)
+	if chemin.is_empty() or not FileAccess.file_exists(chemin):
+		return image_livree(id)
 	var cle: String = "%s@%d" % [chemin, FileAccess.get_modified_time(chemin)]
 	if not _images.has(cle):
 		var img := Image.load_from_file(chemin)
 		_images[cle] = ImageTexture.create_from_image(img) if img != null else null
 	return _images[cle]
+
+
+## Image livrée avec l'appli pour cette console, ou null.
+func image_livree(id: String) -> Texture2D:
+	for extension: String in ["png", "jpg", "webp"]:
+		var chemin: String = DOSSIER_IMAGES + id + "." + extension
+		if ResourceLoader.exists(chemin):
+			return load(chemin) as Texture2D
+	return null
 
 
 ## Sigle affiché en grand sur les cartes (SNES, PS, MD…).
