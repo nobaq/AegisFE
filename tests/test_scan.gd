@@ -64,6 +64,7 @@ func _ready() -> void:
 	_tester_controle()
 	_tester_controle_editeurs()
 	_tester_recherche_intelligente()
+	_tester_installation()
 	print("--- %d vérifications, %d échec(s)" % [_verifs, _echecs])
 	get_tree().quit(1 if _echecs > 0 else 0)
 
@@ -359,3 +360,32 @@ func _tester_recherche_intelligente() -> void:
 	_egal("début avec faute", Bibliotheque.rechercher("turimso").size(), 1)
 	_egal("rien d'approchant", Bibliotheque.rechercher("metroid").size(), 0)
 	_vrai("distance", Bibliotheque.distance("kitten", "sitting") == 3)
+
+
+# Installation guidée : bon fichier choisi, archive décompressée sur place.
+func _tester_installation() -> void:
+	var assets: Array = [
+		{"name": "pcsx2-v2.4.0-linux-appimage-x64-Qt.AppImage", "browser_download_url": "a", "size": 1},
+		{"name": "pcsx2-v2.4.0-windows-x64-Qt.7z", "browser_download_url": "b", "size": 50000000},
+		{"name": "pcsx2-v2.4.0-windows-x64-installer.exe", "browser_download_url": "c", "size": 2},
+	]
+	var choix: Dictionary = Installation.choisir_fichier(assets, "(?i)windows-x64-qt[.]7z$")
+	_egal("fichier Windows portable choisi", choix.get("url"), "b")
+	_vrai("rien si aucun fichier", Installation.choisir_fichier(assets, "(?i)macos").is_empty())
+	_egal("taille lisible", Affichage.taille(50000000), "47,7 Mo")
+	var dossier: String = ProjectSettings.globalize_path("res://tests/tmp_installation")
+	DirAccess.make_dir_recursive_absolute(dossier)
+	var zip := ZIPPacker.new()
+	zip.open(dossier.path_join("emu.zip"))
+	zip.start_file("Emu/emu.exe")
+	zip.write_file("MZ".to_utf8_buffer())
+	zip.close_file()
+	zip.close()
+	_egal("décompression", Installation.decompresser(dossier.path_join("emu.zip"), dossier.path_join("ps2")), "")
+	_vrai("exécutable décompressé", FileAccess.file_exists(dossier.path_join("ps2/Emu/emu.exe")))
+	for f: String in ["ps2/Emu/emu.exe", "ps2/Emu", "ps2", "emu.zip", ""]:
+		DirAccess.remove_absolute(dossier.path_join(f))
+	var anciens: PackedStringArray = Config.dossiers_emulateurs
+	Config.dossiers_emulateurs = PackedStringArray(["H:/Retro/emulateurs"])
+	_egal("dossier cible selon le profil", Installation.dossier_cible("ps2", "pcsx2"), "H:/Retro/emulateurs/ps2")
+	Config.dossiers_emulateurs = anciens

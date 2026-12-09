@@ -251,3 +251,12 @@ static func poser_dessus(cadre: PanelContainer, contenu: Control) -> void:
 	var interieur: Control = cadre.get_meta("interieur")
 	cadre.add_child(contenu)
 	cadre.move_child(contenu, interieur.get_index() + 1)
+
+
+## Taille de fichier lisible : « 850 Ko », « 42,5 Mo », « 1,2 Go ».
+static func taille(octets: int) -> String:
+	if octets < 1024 * 1024:
+		return _t("%d Ko") % maxi(1, roundi(octets / 1024.0))
+	if octets < 1024 * 1024 * 1024:
+		return (_t("%.1f Mo") % (octets / 1048576.0)).replace(".", ",")
+	return (_t("%.1f Go") % (octets / 1073741824.0)).replace(".", ",")

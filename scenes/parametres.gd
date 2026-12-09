@@ -35,6 +35,7 @@ func _ready() -> void:
 	Profils.profil_change.connect(_sur_profils)
 	Bibliotheque.scan_progression.connect(_sur_progression)
 	Bibliotheque.scan_termine.connect(_sur_scan_termine)
+	Installation.etat_change.connect(_sur_etat_installation)
 	Scraper.import_progression.connect(_sur_import_progression)
 	Scraper.import_termine.connect(_sur_import_termine)
 	Scraper.ss_progression.connect(_sur_ss_progression)
@@ -455,6 +456,9 @@ func _emulateurs_consoles() -> void:
 		etat.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 		etat.size_flags_vertical = Control.SIZE_SHRINK_CENTER
 		ligne.add_child(etat)
+		# Émulateur absent : installation guidée (version officielle, portable, sur le disque des émulateurs).
+		if exe.is_empty() and not Installation.fiche(actuel).is_empty():
+			_bloc_installation(contenu, console, actuel, e)
 
 
 func _choisir_emulateur(console: String, profil: String) -> void:
@@ -1360,3 +1364,57 @@ func _fin_controle(resultat: Dictionary) -> void:
 		Journal.info("Fichier abîmé : %s (%s)" % [a["id"], a["probleme"]])
 	if is_inside_tree() and _onglet == "bibliotheque":
 		_reconstruire("controle_lancer")
+
+
+# --- Installation guidée des émulateurs ---
+# Recherche de la dernière version officielle, puis confirmation (fichier,
+# taille, source, dossier) avant tout téléchargement.
+
+func _bloc_installation(contenu: VBoxContainer, console: String, profil: String, e: float) -> void:
+	var f: Dictionary = Installation.fiche(profil)
+	var etat: Dictionary = Installation.etat()
+	var concerne: bool = etat.get("profil") == profil and etat.get("console") == console
+	var rangee: HFlowContainer = _rangee(contenu, e)
+	if not concerne or etat.get("etape") in ["erreur", "page"]:
+		var libelle: String = tr("Installer %s…") % f["nom"] if f.has("depot") else tr("Télécharger %s (site officiel)") % f["nom"]
+		var b: Button = bouton(libelle, "installer_" + console, "ajouter", func() -> void: Installation.preparer(console, profil))
+		b.disabled = Installation.occupe()
+		rangee.add_child(b)
+	if not concerne:
+		return
+	match String(etat["etape"]):
+		"confirmation":
+			var oui: Button = bouton(tr("Télécharger et installer"), "installer_oui_" + console, "termine", Installation.installer)
+			oui.theme_type_variation = "BoutonAccent"
+			rangee.add_child(oui)
+			rangee.add_child(bouton(tr("Annuler"), "installer_non_" + console, "fermer", Installation.annuler))
+		"telechargement":
+			rangee.add_child(bouton(tr("Annuler"), "installer_non_" + console, "fermer", Installation.annuler))
+	var message: Label = _texte(String(etat.get("message", "")), "TexteAccent" if etat["etape"] == "erreur" else "TexteSecondaire")
+	contenu.add_child(message)
+	if etat["etape"] == "telechargement":
+		_libelle_installation = message
+		_suivre_installation()
+
+
+var _libelle_installation: Label
+
+
+# Pourcentage du téléchargement, mis à jour chaque demi-seconde.
+func _suivre_installation() -> void:
+	while is_instance_valid(_libelle_installation) and Installation.etat().get("etape") == "telechargement":
+		var p: float = Installation.progression()
+		if p >= 0.0:
+			_libelle_installation.text = tr("Téléchargement de %s… %d %%") % [Installation.etat()["fichier"], roundi(p * 100.0)]
+		await get_tree().create_timer(0.5).timeout
+
+
+func _sur_etat_installation(profil: String) -> void:
+	if not is_inside_tree() or _onglet != "emulateurs":
+		return
+	var etat: Dictionary = Installation.etat()
+	var console: String = String(etat.get("console", ""))
+	var cle: String = "installer_oui_" + console if etat.get("etape") == "confirmation" else ("exe_" + console if etat.get("etape") == "fini" else "installer_" + console)
+	_reconstruire(cle)
+	if etat.get("etape") == "fini":
+		_message.text = String(etat["message"])

@@ -32,6 +32,7 @@ Scraper="*res://autoload/scraper.gd"
 Lanceur="*res://autoload/lanceur.gd"
 Succes="*res://autoload/succes.gd"
 MiseAJour="*res://autoload/mise_a_jour.gd"
+Installation="*res://autoload/installation.gd"
 
 [debug]
 

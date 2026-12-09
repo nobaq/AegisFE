@@ -1,0 +1,12 @@
+{
+  "_note": "Installation guidée des émulateurs (Windows). Clé : identifiant de profil de data/emulateurs_windows.json. depot : dépôt GitHub officiel dont la dernière version est téléchargée ; fichier : expression régulière du fichier à prendre parmi ceux de la version ; page : site officiel (montré à l'utilisateur, et ouvert si l'installation automatique n'est pas possible) ; portable : fichiers vides à créer à côté de l'exécutable pour que l'émulateur garde ses réglages dans son dossier (pas dans Documents ni AppData).",
+  "pcsx2":       { "nom": "PCSX2", "depot": "PCSX2/pcsx2", "fichier": "(?i)windows-x64-qt[.]7z$", "page": "https://pcsx2.net", "portable": ["portable.ini"] },
+  "duckstation": { "nom": "DuckStation", "depot": "stenzek/duckstation", "fichier": "(?i)windows-x64-release[.]zip$", "page": "https://www.duckstation.org", "portable": ["portable.txt"] },
+  "melonds":     { "nom": "melonDS", "depot": "melonDS-emu/melonDS", "fichier": "(?i)windows.*x86_64.*[.]zip$", "page": "https://melonds.kuribo64.net", "portable": [] },
+  "mgba":        { "nom": "mGBA", "depot": "mgba-emu/mgba", "fichier": "(?i)win64[.]7z$", "page": "https://mgba.io", "portable": ["portable.ini"] },
+  "cemu":        { "nom": "Cemu", "depot": "cemu-project/Cemu", "fichier": "(?i)windows-x64[.]zip$", "page": "https://cemu.info", "portable": [], "dossiers_portables": ["portable"] },
+  "azahar":      { "nom": "Azahar", "depot": "azahar-emu/azahar", "fichier": "(?i)windows-msvc.*[.]zip$", "page": "https://azahar-emu.org", "portable": [], "dossiers_portables": ["user"] },
+  "flycast":     { "nom": "Flycast", "depot": "flyinghead/flycast", "fichier": "(?i)win64.*[.]zip$", "page": "https://github.com/flyinghead/flycast", "portable": [] },
+  "dolphin":     { "nom": "Dolphin", "page": "https://dolphin-emu.org/download/", "portable": ["portable.txt"] },
+  "rpcs3":       { "nom": "RPCS3", "depot": "RPCS3/rpcs3-binaries-win", "fichier": "(?i)win64.*[.]7z$", "page": "https://rpcs3.net", "portable": [] }
+}
