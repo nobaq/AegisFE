@@ -18,12 +18,25 @@ var _reglages: Dictionary = {}
 var _disponible: Dictionary = {}
 var _message: String = ""
 var _en_cours: bool = false
+## Avancement ou erreur de l'installation (affiché sous la version disponible).
+var _message_installation: String = ""
+var _suivi: Timer
+var _taille_attendue: int = 0
 
 
 func _ready() -> void:
 	_http = HTTPRequest.new()
 	_http.timeout = 30.0
+	# Fil à part et gros morceaux : le téléchargement ne dépend pas du rythme
+	# d'affichage (ralenti quand l'appli est au repos).
+	_http.use_threads = true
+	_http.download_chunk_size = 1 << 20
 	add_child(_http)
+	# Pourcentage du téléchargement, mis à jour chaque seconde.
+	_suivi = Timer.new()
+	_suivi.wait_time = 1.0
+	_suivi.timeout.connect(_sur_suivi)
+	add_child(_suivi)
 	var lu: Variant = JSON.parse_string(FileAccess.get_file_as_string(REGLAGES))
 	_reglages = lu if lu is Dictionary else {}
 	_nettoyer_ancien()
@@ -56,6 +69,10 @@ func message() -> String:
 
 func en_cours() -> bool:
 	return _en_cours
+
+
+func message_installation() -> String:
+	return _message_installation
 
 
 ## Installation en un appui possible : exécutable exporté sous Windows.
@@ -113,11 +130,13 @@ func _sur_reponse(resultat: int, code: int, _entetes: PackedStringArray, corps: 
 	# Fichier à télécharger selon le système.
 	var voulu: String = String(_reglages.get("fichier_windows" if OS.get_name() == "Windows" else "fichier_android", ""))
 	var fichier: String = ""
+	var taille: int = 0
 	for asset: Variant in d.get("assets", []):
 		if asset is Dictionary and String(asset.get("name", "")) == voulu:
 			fichier = String(asset.get("browser_download_url", ""))
+			taille = int(asset.get("size", 0))
 	var dispo: Dictionary = {"version": version, "notes": String(d.get("body", "")).left(600),
-		"page": String(d.get("html_url", "")), "fichier": fichier}
+		"page": String(d.get("html_url", "")), "fichier": fichier, "taille": taille}
 	_noter(dispo)
 	_disponible = dispo
 	Journal.info("Mise à jour disponible : %s" % version)
@@ -146,18 +165,47 @@ func installer() -> void:
 	DirAccess.make_dir_recursive_absolute(dossier)
 	var cible: String = dossier.path_join("AegisFE-%s.exe" % _disponible["version"])
 	_en_cours = true
-	_message = tr("Téléchargement de la version %s…") % _disponible["version"]
+	_taille_attendue = int(_disponible.get("taille", 0))
+	_message_installation = tr("Téléchargement de la version %s…") % _disponible["version"]
+	Journal.info("Téléchargement de la mise à jour %s" % _disponible["version"])
 	etat_change.emit()
 	_http.download_file = cible
+	# L'exécutable pèse plus de 100 Mo : pas de délai maximal pendant le téléchargement
+	# (le délai de 30 s porte sur toute la requête et le coupait à coup sûr).
+	_http.timeout = 0.0
+	_suivi.start()
 	_http.request_completed.connect(func(resultat: int, code: int, _e: PackedStringArray, _c: PackedByteArray) -> void:
+		_suivi.stop()
 		_http.download_file = ""
-		if resultat != HTTPRequest.RESULT_SUCCESS or code != 200:
+		_http.timeout = 30.0
+		var recu: int = 0
+		var lu: FileAccess = FileAccess.open(cible, FileAccess.READ)
+		if lu != null:
+			recu = lu.get_length()
+			lu.close()
+		if resultat != HTTPRequest.RESULT_SUCCESS or code != 200 or (_taille_attendue > 0 and recu != _taille_attendue):
 			DirAccess.remove_absolute(cible)
-			_fin(tr("Téléchargement interrompu. Réessayez plus tard."))
+			Journal.erreur("Mise à jour : téléchargement interrompu (résultat %d, code %d, %d octets sur %d)" % [resultat, code, recu, _taille_attendue])
+			_echec(tr("Téléchargement interrompu. Réessayez plus tard."))
 			return
 		_remplacer(cible), CONNECT_ONE_SHOT)
 	if _http.request(String(_disponible["fichier"]), ["User-Agent: AegisFE"]) != OK:
-		_fin(tr("Connexion impossible pour télécharger la mise à jour."))
+		_suivi.stop()
+		_http.timeout = 30.0
+		_echec(tr("Connexion impossible pour télécharger la mise à jour."))
+
+
+func _sur_suivi() -> void:
+	if _taille_attendue <= 0:
+		return
+	var pourcent: int = mini(int(100.0 * _http.get_downloaded_bytes() / _taille_attendue), 100)
+	_message_installation = tr("Téléchargement de la version %s : %d %%") % [_disponible["version"], pourcent]
+	etat_change.emit()
+
+
+func _echec(texte: String) -> void:
+	_message_installation = texte
+	_fin(texte)
 
 
 # Windows laisse renommer un exécutable en cours d'exécution : l'ancien devient
@@ -167,11 +215,13 @@ func _remplacer(nouveau: String) -> void:
 	var ancien: String = exe + ".ancien"
 	DirAccess.remove_absolute(ancien)
 	if DirAccess.rename_absolute(exe, ancien) != OK:
-		_fin(tr("Remplacement impossible : fermez AegisFE et remplacez %s par le fichier téléchargé (%s).") % [exe, nouveau])
+		Journal.erreur("Mise à jour : renommage de %s impossible" % exe)
+		_echec(tr("Remplacement impossible : fermez AegisFE et remplacez %s par le fichier téléchargé (%s).") % [exe, nouveau])
 		return
 	if DirAccess.copy_absolute(nouveau, exe) != OK:
 		DirAccess.rename_absolute(ancien, exe)
-		_fin(tr("Remplacement impossible ; l'ancienne version est gardée."))
+		Journal.erreur("Mise à jour : copie vers %s impossible" % exe)
+		_echec(tr("Remplacement impossible ; l'ancienne version est gardée."))
 		return
 	DirAccess.remove_absolute(nouveau)
 	Journal.info("Mise à jour installée : %s, redémarrage" % _disponible["version"])

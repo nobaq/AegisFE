@@ -911,6 +911,9 @@ func _a_propos() -> void:
 	elif etat.is_empty():
 		etat = tr("Version installée : %s.") % MiseAJour.version_actuelle()
 	maj.add_child(_texte(etat, "TexteAccent" if not dispo.is_empty() else "TexteSecondaire"))
+	# Avancement ou erreur de l'installation : avant, il était masqué par « Version disponible ».
+	if not dispo.is_empty() and not MiseAJour.message_installation().is_empty():
+		maj.add_child(_texte(MiseAJour.message_installation(), "TexteAccent"))
 	if not dispo.is_empty() and not String(dispo["notes"]).is_empty():
 		maj.add_child(_texte(String(dispo["notes"]), "TexteSecondaire"))
 	var actions: HFlowContainer = _rangee(maj, e)

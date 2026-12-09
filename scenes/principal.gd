@@ -75,6 +75,10 @@ var _alerte_texte: Label
 var _bouton_alerte: Button
 var _bouton_regler: Button
 var _bouton_bios: Button
+var _bouton_maj: Button
+var _boutons_alerte: HBoxContainer
+## Version déjà annoncée pendant cette session (une seule annonce par version).
+var _maj_annoncee: String = ""
 ## Console du jeu qui n'a pas pu se lancer.
 var _console_alerte: String = ""
 # Économiseur d'écran : démarre après Config.veille_minutes sans rien toucher.
@@ -101,6 +105,7 @@ func _ready() -> void:
 	Lanceur.partie_lancee.connect(_sur_partie_lancee)
 	Lanceur.partie_terminee.connect(_sur_partie_terminee)
 	Lanceur.lancement_echoue.connect(_sur_lancement_echoue)
+	MiseAJour.etat_change.connect(_annoncer_maj)
 	_sons = SonsInterface.new()
 	add_child(_sons)
 	_appliquer_apparence()
@@ -710,11 +715,23 @@ func _construire_alerte() -> void:
 			DirAccess.make_dir_recursive_absolute(dossier)
 			OS.shell_open(ProjectSettings.globalize_path(dossier)))
 	boutons.add_child(_bouton_bios)
+	# Nouvelle version : l'installer d'ici, sans aller la chercher dans À propos.
+	_bouton_maj = Button.new()
+	_bouton_maj.theme_type_variation = "BoutonAccent"
+	_bouton_maj.set_meta("cle", "alerte_maj")
+	_bouton_maj.pressed.connect(func() -> void:
+		# Le focus rendu à la fermeture va au bouton de la page À propos.
+		_cle_avant_partie = "maj_installer"
+		_fermer_alerte()
+		_aller_vers("parametres", {"onglet": "a_propos"}, "maj_installer")
+		MiseAJour.installer())
+	boutons.add_child(_bouton_maj)
 	_bouton_alerte = Button.new()
 	_bouton_alerte.theme_type_variation = "BoutonAccent"
 	_bouton_alerte.text = tr("Compris")
 	_bouton_alerte.pressed.connect(_fermer_alerte)
 	boutons.add_child(_bouton_alerte)
+	_boutons_alerte = boutons
 
 
 func _libelle_centre(parent: Control, variation: String) -> Label:
@@ -1220,6 +1237,9 @@ func _sur_lancement_echoue(id: String, message_erreur: String) -> void:
 	_bouton_regler.visible = not _console_alerte.is_empty() and not Lanceur.profils(_console_alerte).is_empty()
 	var bios: Dictionary = VerifBios.verifier(_console_alerte, Config.dossier_bios) if VerifBios.catalogue().has(_console_alerte) else {}
 	_bouton_bios.visible = String(bios.get("etat", "")) == "manquant" and not Config.dossier_bios.is_empty()
+	_bouton_maj.visible = false
+	_bouton_alerte.text = tr("Compris")
+	_bouton_alerte.theme_type_variation = "BoutonAccent"
 	_alerte_cadre.custom_minimum_size = Vector2(620, 0) * Config.palette().echelle
 	_alerte.visible = true
 	_bouton_alerte.grab_focus()
@@ -1231,6 +1251,45 @@ func _fin_partie() -> void:
 	_ecran_partie.visible = false
 	if not _actuelle.is_empty():
 		_ouvrir(_actuelle, _cle_avant_partie)
+	# Une mise à jour trouvée pendant la partie s'annonce au retour.
+	_annoncer_maj.call_deferred()
+
+
+## Nouvelle version trouvée : une fenêtre l'annonce, une fois par version et par
+## lancement, jamais pendant une partie, l'assistant ou une autre alerte.
+func _annoncer_maj() -> void:
+	var dispo: Dictionary = MiseAJour.disponible()
+	if dispo.is_empty() or String(dispo["version"]) == _maj_annoncee or MiseAJour.en_cours():
+		return
+	if _ecran_partie.visible or _alerte.visible or _mode_assistant or Lanceur.en_cours():
+		return
+	_maj_annoncee = String(dispo["version"])
+	_cle_avant_partie = _cle_de(get_viewport().gui_get_focus_owner())
+	_alerte_titre.text = tr("Nouvelle version d'AegisFE")
+	var texte: String = tr("La version %s est disponible (vous avez la %s).") % [dispo["version"], MiseAJour.version_actuelle()]
+	if MiseAJour.installable():
+		texte += "\n" + tr("Elle s'installe en un appui, puis AegisFE redémarre.")
+	_alerte_texte.text = texte
+	_bouton_regler.visible = false
+	_bouton_bios.visible = false
+	_bouton_maj.visible = true
+	_bouton_maj.text = tr("Installer maintenant") if MiseAJour.installable() else tr("Voir la version")
+	_bouton_alerte.text = tr("Plus tard")
+	_bouton_alerte.theme_type_variation = "BoutonDoux"
+	_alerte_cadre.custom_minimum_size = Vector2(620, 0) * Config.palette().echelle
+	_alerte.visible = true
+	_bouton_maj.grab_focus()
+
+
+func _deplacer_dans_alerte(sens: int) -> void:
+	var visibles: Array[Button] = []
+	for enfant: Node in _boutons_alerte.get_children():
+		if enfant is Button and (enfant as Button).visible:
+			visibles.append(enfant)
+	if visibles.is_empty():
+		return
+	var i: int = visibles.find(get_viewport().gui_get_focus_owner())
+	visibles[clampi(i + sens, 0, visibles.size() - 1) if i >= 0 else 0].grab_focus()
 
 
 func _fermer_alerte() -> void:
@@ -1278,6 +1337,11 @@ func _filtrer_recouvrement(event: InputEvent) -> void:
 	if _alerte.visible and event.is_action_pressed("ui_cancel"):
 		get_viewport().set_input_as_handled()
 		_fermer_alerte()
+		return
+	# Gauche / droite passent d'un bouton de l'alerte à l'autre, sans en sortir.
+	if _alerte.visible and (event.is_action_pressed("ui_left") or event.is_action_pressed("ui_right")):
+		get_viewport().set_input_as_handled()
+		_deplacer_dans_alerte(1 if event.is_action_pressed("ui_right") else -1)
 		return
 	for action: String in ["ui_up", "ui_down", "ui_left", "ui_right", "ui_cancel", "recherche", "ui_focus_next", "ui_focus_prev"]:
 		if event.is_action(action):
