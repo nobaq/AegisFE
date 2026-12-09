@@ -22,6 +22,9 @@ const LARGEUR_PORTABLE: int = 1400
 var theme_nom: String = "musee"
 var format: String = "auto"
 var affichage: String = "grille"
+## Économiseur d'écran : minutes sans rien toucher avant qu'il démarre (0 : jamais).
+var veille_minutes: int = 5
+const DELAIS_VEILLE: Array[int] = [0, 3, 5, 10, 20]
 var dossiers_roms: PackedStringArray = []
 var dossier_donnees: String = ""
 ## Dossiers où sont rangés les émulateurs ({emus} dans data/emulateurs_<systeme>.json) :
@@ -406,6 +409,7 @@ func enregistrer() -> void:
 		"theme": theme_nom,
 		"format": format,
 		"affichage": affichage,
+		"veille_minutes": veille_minutes,
 		"dossiers_roms": Array(dossiers_roms),
 		"dossiers_emulateurs": Array(dossiers_emulateurs),
 		"dossier_bios": dossier_bios,
@@ -464,6 +468,8 @@ func _charger() -> void:
 		theme_nom = d["theme"]
 	if FORMATS.has(d.get("format")):
 		format = d["format"]
+	if int(d.get("veille_minutes", -1)) in DELAIS_VEILLE:
+		veille_minutes = int(d["veille_minutes"])
 	if AFFICHAGES.has(d.get("affichage")):
 		affichage = d["affichage"]
 	dossiers_roms = PackedStringArray(d.get("dossiers_roms", []))
@@ -554,3 +560,10 @@ func _ajouter_axe(action: String, axe: JoyAxis, sens: float) -> void:
 	evenement.axis_value = sens
 	if not InputMap.action_has_event(action, evenement):
 		InputMap.action_add_event(action, evenement)
+
+
+func definir_veille(minutes: int) -> void:
+	if minutes == veille_minutes or not minutes in DELAIS_VEILLE:
+		return
+	veille_minutes = minutes
+	enregistrer()

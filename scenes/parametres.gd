@@ -67,6 +67,9 @@ func _construire() -> void:
 			_section(tr("Format d'affichage"), tr("Automatique choisit selon l'écran. F11 bascule entre plein écran et fenêtre."),
 				[["auto", tr("Automatique")], ["bureau", tr("Bureau / TV")], ["portable", tr("Console portable")], ["tactile", tr("Tactile")]],
 				Config.format, Config.definir_format, "format_")
+			_section(tr("Économiseur d'écran"), tr("Après quelques minutes sans rien toucher, les illustrations de la collection défilent. Une touche le referme."),
+				[["0", tr("Jamais")], ["3", tr("3 min")], ["5", tr("5 min")], ["10", tr("10 min")], ["20", tr("20 min")]],
+				str(Config.veille_minutes), func(v: String) -> void: Config.definir_veille(v.to_int()), "veille_")
 		_:
 			_a_propos()
 

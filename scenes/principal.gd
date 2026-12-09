@@ -66,6 +66,9 @@ var _alerte_cadre: PanelContainer
 var _alerte_titre: Label
 var _alerte_texte: Label
 var _bouton_alerte: Button
+# Économiseur d'écran : démarre après Config.veille_minutes sans rien toucher.
+var _economiseur: Economiseur
+var _derniere_action_ms: int = 0
 
 
 func _ready() -> void:
@@ -95,7 +98,36 @@ func _ready() -> void:
 	Journal.info("Interface prête (format %s)" % _format)
 
 
+# --- Économiseur d'écran ---
+
+## Une vraie action de l'utilisateur (pas un stick au repos ni un frôlement de souris).
+static func _est_une_action(event: InputEvent) -> bool:
+	if event is InputEventKey or event is InputEventJoypadButton or event is InputEventMouseButton \
+			or event is InputEventScreenTouch or event is InputEventScreenDrag:
+		return event.is_pressed() or event is InputEventScreenDrag
+	if event is InputEventJoypadMotion:
+		return absf((event as InputEventJoypadMotion).axis_value) > 0.5
+	if event is InputEventMouseMotion:
+		return (event as InputEventMouseMotion).relative.length() > 4.0
+	return false
+
+
+func _surveiller_veille() -> void:
+	if _economiseur.visible or Config.veille_minutes <= 0:
+		return
+	if _derniere_action_ms == 0:
+		_derniere_action_ms = Time.get_ticks_msec()
+	# Ni pendant une partie, ni dans l'assistant, ni par-dessus un message.
+	if _ecran_partie.visible or _alerte.visible or _mode_assistant or Lanceur.en_cours():
+		_derniere_action_ms = Time.get_ticks_msec()
+		return
+	if Time.get_ticks_msec() - _derniere_action_ms >= Config.veille_minutes * 60000:
+		if not _economiseur.demarrer():
+			_derniere_action_ms = Time.get_ticks_msec()
+
+
 func _process(delta: float) -> void:
+	_surveiller_veille()
 	# Gardien du focus : si l'élément focalisé disparaît, on le replace aussitôt.
 	if get_viewport().gui_get_focus_owner() == null:
 		_retablir_focus()
@@ -352,6 +384,16 @@ func _notification(what: int) -> void:
 
 
 func _input(event: InputEvent) -> void:
+	if _est_une_action(event):
+		_derniere_action_ms = Time.get_ticks_msec()
+		# Économiseur affiché : la touche le referme et ne fait rien d'autre.
+		if _economiseur.visible:
+			get_viewport().set_input_as_handled()
+			_economiseur.arreter()
+			return
+	elif _economiseur.visible:
+		get_viewport().set_input_as_handled()
+		return
 	_suivre_appareil(event)
 	if event.is_action_pressed("plein_ecran"):
 		get_viewport().set_input_as_handled()
@@ -538,6 +580,8 @@ func _construire() -> void:
 
 	_construire_ecran_partie()
 	_construire_alerte()
+	_economiseur = Economiseur.new()
+	add_child(_economiseur)
 
 
 func _construire_ecran_partie() -> void:
