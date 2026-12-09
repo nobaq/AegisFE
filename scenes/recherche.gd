@@ -29,6 +29,12 @@ func _ready() -> void:
 
 	_barre = SCENE_BARRE.instantiate()
 	colonne.add_child(_barre)
+	# Titre, console, genre, studio ou année ; les fautes de frappe sont tolérées.
+	var astuce := Label.new()
+	astuce.theme_type_variation = "TexteSecondaire"
+	astuce.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
+	astuce.text = tr("Titre, console, genre, studio ou année : « course PS2 », « zelda », « 1998 ». À la voix : le micro du clavier sur Android, Windows + H sur PC.")
+	colonne.add_child(astuce)
 	_barre.champ.text = parametres.get("texte", "")
 	# Frappe rapide : on attend une courte pause avant de redessiner les résultats.
 	_attente = Timer.new()

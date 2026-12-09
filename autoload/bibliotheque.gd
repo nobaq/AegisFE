@@ -201,7 +201,7 @@ func temps_total() -> int:
 ## mot passent devant.
 func rechercher(texte: String) -> Array[Dictionary]:
 	var normalise: String = AnalyseRoms.normaliser(texte)
-	var mots: PackedStringArray = normalise.split(" ", false)
+	var mots: PackedStringArray = _sans_mots_vides(normalise.split(" ", false))
 	var en_tete: Array[Dictionary] = []
 	var autres: Array[Dictionary] = []
 	if mots.is_empty():
@@ -229,6 +229,9 @@ func rechercher(texte: String) -> Array[Dictionary]:
 	_derniere_recherche = normalise
 	_derniers_trouves = trouves
 	en_tete.append_array(autres)
+	# Rien trouvé : on tolère une faute de frappe par mot (« zelad », « pokmon »).
+	if en_tete.is_empty():
+		en_tete = _rechercher_approche(mots)
 	return en_tete
 
 
@@ -241,6 +244,7 @@ func _indexer_recherche() -> void:
 		_ordre_recherche.append(fiche["id"])
 	_derniere_recherche = ""
 	_derniers_trouves.clear()
+	_mots_recherche.clear()
 
 
 func trier_par_titre(a: Dictionary, b: Dictionary) -> bool:
@@ -462,9 +466,32 @@ func _enregistrer_console(console: String) -> void:
 		Journal.erreur("Impossible d'enregistrer : %s" % chemin)
 
 
+## Genres dans les deux langues : « course » trouve aussi « racing », et l'inverse.
+const SYNONYMES_GENRES: Array = [
+	["course", "racing", "pilotage", "conduite", "driving"], ["plates formes", "plateforme", "platform", "platformer"],
+	["combat", "fighting", "baston", "versus"], ["role", "rpg", "jrpg"], ["tir", "shooter", "shoot", "fps"],
+	["sport", "sports", "football", "foot", "soccer", "tennis", "basket"], ["aventure", "adventure"],
+	["reflexion", "puzzle", "casse tete"], ["strategie", "strategy", "tactique"], ["simulation", "simu"],
+	["musique", "rythme", "music", "rhythm", "danse"], ["horreur", "horror", "survival"], ["party", "fete", "multijoueur"],
+]
+## Mots de chaque jeu, préparés à la première recherche tolérante.
+var _mots_recherche: Dictionary = {}
+## Mots sans valeur dans une recherche (« jeux de course sur PS2 »).
+const MOTS_VIDES: Array[String] = ["jeu", "jeux", "de", "des", "du", "le", "la", "les", "un", "une", "sur", "the", "game", "games", "a", "et", "en", "pour"]
+
+
 func _cle_recherche(console: String, fiche: Dictionary) -> String:
 	var p: Dictionary = Plateformes.obtenir(console)
-	return AnalyseRoms.normaliser("%s %s %s %s" % [fiche["titre"], String(fiche["fichier"]).get_file(), p.get("court", ""), p.get("nom", "")])
+	var genre: String = AnalyseRoms.normaliser(String(fiche.get("genre", "")))
+	var extra: PackedStringArray = []
+	for groupe: Array in SYNONYMES_GENRES:
+		for mot: String in groupe:
+			if genre.contains(mot):
+				extra.append(" ".join(PackedStringArray(groupe)))
+				break
+	var annee: String = str(fiche["annee"]) if fiche.get("annee") != null else ""
+	return AnalyseRoms.normaliser("%s %s %s %s %s %s %s %s" % [fiche["titre"], String(fiche["fichier"]).get_file(), p.get("court", ""), p.get("nom", ""),
+		p.get("sigle", ""), genre, String(fiche.get("studio", "")), annee]) + " " + " ".join(extra)
 
 
 # --- Aide à l'assistant ---
@@ -923,3 +950,70 @@ func _enregistrer_masques_et_recharger() -> void:
 	if not Config.mode_demo and not Config.dossier_donnees.is_empty():
 		Fichiers.ecrire_json(Config.chemin_donnees(FICHIER_MASQUES), _masques.keys())
 	charger()
+
+
+static func _sans_mots_vides(mots: PackedStringArray) -> PackedStringArray:
+	var utiles: PackedStringArray = []
+	for m: String in mots:
+		if not m in MOTS_VIDES:
+			utiles.append(m)
+	return utiles if not utiles.is_empty() else mots
+
+
+# Recherche tolérante : chaque mot de 4 lettres ou plus peut différer d'une
+# lettre (deux à partir de 8) d'un mot du jeu, ou du début d'un mot ; une
+# inversion de deux lettres compte pour une. La première lettre doit être juste.
+func _rechercher_approche(mots: PackedStringArray) -> Array[Dictionary]:
+	var resultat: Array[Dictionary] = []
+	if _mots_recherche.is_empty():
+		for id: String in _ordre_recherche:
+			_mots_recherche[id] = String(_cles_recherche.get(id, "")).split(" ", false)
+	for id: String in _ordre_recherche:
+		var mots_cle: PackedStringArray = _mots_recherche.get(id, PackedStringArray())
+		var ok: bool = true
+		for mot: String in mots:
+			if not _mot_proche(mot, mots_cle):
+				ok = false
+				break
+		if ok:
+			resultat.append(_par_id[id])
+	return resultat
+
+
+static func _mot_proche(mot: String, mots_cle: PackedStringArray) -> bool:
+	var tolerance: int = 0 if mot.length() < 4 else (1 if mot.length() < 8 else 2)
+	var initiale: String = mot[0]
+	for m: String in mots_cle:
+		if not m.begins_with(initiale):
+			continue
+		if m.begins_with(mot):
+			return true
+		if tolerance == 0 or m.length() < mot.length() - tolerance:
+			continue
+		# Mot entier, ou début de mot (« turimso » contre « turismo »).
+		if distance(mot, m.left(mot.length() + tolerance) if m.length() > mot.length() + tolerance else m) <= tolerance \
+				or distance(mot, m.left(mot.length())) <= tolerance:
+			return true
+	return false
+
+
+## Distance d'édition avec inversion de deux lettres voisines (Damerau, version simple).
+static func distance(a: String, b: String) -> int:
+	var la: int = a.length()
+	var lb: int = b.length()
+	var d: Array[PackedInt32Array] = []
+	for i: int in la + 1:
+		var ligne := PackedInt32Array()
+		ligne.resize(lb + 1)
+		ligne[0] = i
+		d.append(ligne)
+	for j: int in lb + 1:
+		d[0][j] = j
+	for i: int in range(1, la + 1):
+		for j: int in range(1, lb + 1):
+			var cout: int = 0 if a[i - 1] == b[j - 1] else 1
+			var v: int = mini(mini(d[i - 1][j] + 1, d[i][j - 1] + 1), d[i - 1][j - 1] + cout)
+			if i > 1 and j > 1 and a[i - 1] == b[j - 2] and a[i - 2] == b[j - 1]:
+				v = mini(v, d[i - 2][j - 2] + 1)
+			d[i][j] = v
+	return d[la][lb]

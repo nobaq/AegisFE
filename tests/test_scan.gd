@@ -63,6 +63,7 @@ func _ready() -> void:
 	_tester_statistiques()
 	_tester_controle()
 	_tester_controle_editeurs()
+	_tester_recherche_intelligente()
 	print("--- %d vérifications, %d échec(s)" % [_verifs, _echecs])
 	get_tree().quit(1 if _echecs > 0 else 0)
 
@@ -88,6 +89,10 @@ func _tester_vitesse_recherche() -> void:
 	var moyenne_ms: float = (Time.get_ticks_usec() - debut) / 6000.0
 	print("       recherche sur 2 000 jeux : %.2f ms en moyenne" % moyenne_ms)
 	_vrai("recherche « pokemon » trouve « Pokémon »", trouves.size() > 0)
+	var debut_approche: int = Time.get_ticks_usec()
+	var approches: Array[Dictionary] = Bibliotheque.rechercher("metrodi")
+	print("       recherche tolérante sur 2 000 jeux : %.1f ms" % ((Time.get_ticks_usec() - debut_approche) / 1000.0))
+	_vrai("faute tolérée sur 2 000 jeux", approches.size() > 0)
 	_vrai("recherche en moins de 16 ms", moyenne_ms < 16.0)
 
 
@@ -335,3 +340,22 @@ func _tester_controle() -> void:
 func _tester_controle_editeurs() -> void:
 	_vrai("éditeurs différents = jeux différents", ControleCollection.cle_jeu("Spider-Man (USA, Europe) (Acclaim).zip") != ControleCollection.cle_jeu("Spider-Man (World) (Sega).zip"))
 	_egal("révision neutre", ControleCollection.cle_jeu("Sonic (Europe) (Rev 1).md"), ControleCollection.cle_jeu("Sonic (USA).md"))
+
+
+# Recherche : genres bilingues, mots vides, fautes de frappe.
+func _tester_recherche_intelligente() -> void:
+	var a: Dictionary = AnalyseRoms.fiche_vide("ps2", "Gran Turismo 4 (Europe).iso")
+	a["titre"] = "Gran Turismo 4"
+	a["genre"] = "Course"
+	a["annee"] = 2004
+	var b: Dictionary = AnalyseRoms.fiche_vide("snes", "Legend of Zelda, The (Europe).sfc")
+	b["titre"] = "The Legend of Zelda : A Link to the Past"
+	b["genre"] = "Action-Aventure"
+	Bibliotheque.installer({"ps2": [a], "snes": [b]})
+	_egal("« jeux de course PS2 »", Bibliotheque.rechercher("jeux de course PS2").size(), 1)
+	_egal("genre anglais", Bibliotheque.rechercher("racing").size(), 1)
+	_egal("année", Bibliotheque.rechercher("2004").size(), 1)
+	_egal("faute de frappe", Bibliotheque.rechercher("zelad").size(), 1)
+	_egal("début avec faute", Bibliotheque.rechercher("turimso").size(), 1)
+	_egal("rien d'approchant", Bibliotheque.rechercher("metroid").size(), 0)
+	_vrai("distance", Bibliotheque.distance("kitten", "sitting") == 3)
