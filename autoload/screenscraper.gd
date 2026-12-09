@@ -115,6 +115,64 @@ static func analyser_recherche(reponse: Dictionary) -> Array[Dictionary]:
 	return resultats
 
 
+## Types de boîtes proposés au choix de la jaquette, dans cet ordre.
+const TYPES_JAQUETTE: Array[String] = ["box-2D", "box-3D"]
+
+
+## Toutes les jaquettes d'une fiche ScreenScraper, pour le choix manuel :
+## [{type, region, url, format, cle}], boîtes 2D d'abord, régions dans l'ordre
+## de préférence, sans les images en double (même empreinte).
+## « cle » identifie l'image (cache des aperçus) sans dépendre des identifiants.
+static func jaquettes(jeu: Dictionary) -> Array[Dictionary]:
+	var resultat: Array[Dictionary] = []
+	var liste: Variant = jeu.get("medias", [])
+	if not liste is Array:
+		return resultat
+	var vues: Dictionary = {}
+	for type: String in TYPES_JAQUETTE:
+		var candidats: Array[Dictionary] = []
+		for m: Variant in liste:
+			if m is Dictionary and String(m.get("type", "")) == type and not String(m.get("url", "")).is_empty():
+				candidats.append(m)
+		candidats.sort_custom(func(a: Dictionary, b: Dictionary) -> bool:
+			return _rang_region(String(a.get("region", ""))) < _rang_region(String(b.get("region", ""))))
+		for m: Dictionary in candidats:
+			var empreinte: String = String(m.get("md5", m.get("crc", "")))
+			if not empreinte.is_empty():
+				if vues.has(empreinte):
+					continue
+				vues[empreinte] = true
+			var region: String = String(m.get("region", ""))
+			resultat.append({
+				"type": type,
+				"region": region,
+				"url": String(m["url"]),
+				"format": String(m.get("format", "png")).to_lower(),
+				"cle": "%s-%s-%s" % [str(jeu.get("id", "")), type, empreinte if not empreinte.is_empty() else region],
+			})
+	return resultat
+
+
+## Libellé d'une jaquette proposée : « Boîte 2D · Europe ».
+static func libelle_jaquette(jaquette: Dictionary) -> String:
+	var type: String = {
+		"box-2D": _t("Boîte 2D"), "box-3D": _t("Boîte 3D"),
+	}.get(String(jaquette.get("type", "")), String(jaquette.get("type", "")))
+	var region: String = String(jaquette.get("region", ""))
+	var nom_region: String = {
+		"fr": _t("France"), "eu": _t("Europe"), "wor": _t("Monde"), "us": _t("États-Unis"),
+		"jp": _t("Japon"), "ss": "ScreenScraper", "uk": _t("Royaume-Uni"), "de": _t("Allemagne"),
+		"es": _t("Espagne"), "sp": _t("Espagne"), "it": _t("Italie"), "au": _t("Australie"), "br": _t("Brésil"),
+		"kr": _t("Corée"), "cn": _t("Chine"), "ca": _t("Canada"), "nl": _t("Pays-Bas"),
+	}.get(region, region.to_upper())
+	return type if nom_region.is_empty() else "%s · %s" % [type, nom_region]
+
+
+static func _rang_region(region: String) -> int:
+	var i: int = REGIONS.find(region)
+	return i if i >= 0 else REGIONS.size()
+
+
 ## Message clair pour un code de réponse HTTP de l'API.
 static func message_erreur(code: int) -> String:
 	match code:

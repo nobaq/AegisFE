@@ -86,6 +86,23 @@ func _ready() -> void:
 	_verifier(Bibliotheque.jeu(ID)["resume"] == "Mon résumé", "résumé écrit à la main conservé")
 	_verifier(not Scraper.ss_pret().is_empty(), "ScreenScraper refusé en mode démo")
 
+	# Choix de la jaquette : 2D d'abord, régions dans l'ordre, doublons écartés.
+	var boites: Array[Dictionary] = ScreenScraper.jaquettes({"id": "42", "medias": [
+		{"type": "box-3D", "region": "eu", "url": "http://x/3d-eu", "format": "png", "md5": "c"},
+		{"type": "box-2D", "region": "us", "url": "http://x/2d-us", "format": "jpg", "md5": "a"},
+		{"type": "box-2D", "region": "jp", "url": "http://x/2d-jp", "format": "png", "md5": "b"},
+		{"type": "box-2D", "region": "fr", "url": "http://x/2d-fr", "format": "png", "md5": "d"},
+		{"type": "box-2D", "region": "eu", "url": "http://x/2d-eu", "format": "png", "md5": "d"},
+		{"type": "ss", "region": "eu", "url": "http://x/ss", "format": "png"},
+	]})
+	var ordre: PackedStringArray = []
+	for b: Dictionary in boites:
+		ordre.append("%s/%s" % [b["type"], b["region"]])
+	_verifier(",".join(ordre) == "box-2D/fr,box-2D/us,box-2D/jp,box-3D/eu", "jaquettes proposées dans l'ordre, sans doublon : %s" % ",".join(ordre))
+	_verifier(ScreenScraper.libelle_jaquette(boites[0]) == "Boîte 2D · France", "libellé d'une jaquette")
+	_verifier(not String(boites[0]["cle"]).contains("http"), "clé d'aperçu sans adresse")
+	_verifier(not Scraper.ss_lister_jaquettes(ID).is_empty(), "liste des jaquettes refusée en mode démo")
+
 	print("%d vérifications, %d échecs" % [_verifications, _echecs])
 	get_tree().quit(1 if _echecs > 0 else 0)
 

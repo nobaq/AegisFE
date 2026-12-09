@@ -592,6 +592,8 @@ signal ss_termine(message: String)
 ## Un jeu vient d'être traité (« erreur » vide s'il a été reconnu).
 signal ss_jeu_traite(id: String, erreur: String)
 signal ss_recherche_terminee(id: String, resultats: Array, erreur: String)
+## Jaquettes proposées par ScreenScraper pour un jeu : [{type, region, url, format, cle}].
+signal ss_jaquettes_recues(id: String, jaquettes: Array, erreur: String)
 
 const FICHIER_FILE_SS: String = "screenscraper_file.json"
 ## Au-delà, pas d'empreinte (trop longue à calculer) : nom et taille suffisent.
@@ -630,6 +632,8 @@ var _ss_numero_finition: int = 0
 ## Derniers jeux non reconnus ou en erreur : [{id, titre, erreur}], le plus récent d'abord.
 var _ss_erreurs: Array[Dictionary] = []
 var _ss_http_recherche: HTTPRequest
+var _ss_http_jaquettes: HTTPRequest
+var _ss_http_jaquette: HTTPRequest
 
 
 func _ss_installer() -> void:
@@ -641,6 +645,8 @@ func _ss_installer() -> void:
 			"bloque": false,
 		})
 	_ss_http_recherche = _nouvelle_requete(60.0, _sur_recherche_ss)
+	_ss_http_jaquettes = _nouvelle_requete(60.0, _sur_jaquettes_ss)
+	_ss_http_jaquette = _nouvelle_requete(120.0, _sur_jaquette_ss)
 	_ss_http_apercu = _nouvelle_requete(30.0, _sur_apercu_ss)
 	# Laisse l'interface démarrer avant de reprendre une file inachevée.
 	get_tree().create_timer(3.0).timeout.connect(_ss_reprendre)
@@ -1278,6 +1284,88 @@ func _sur_recherche_ss(resultat: int, code: int, _entetes: PackedStringArray, co
 		ss_recherche_terminee.emit(id, ScreenScraper.analyser_recherche(ScreenScraper.lire(corps)), "")
 
 
+# --- Choix de la jaquette parmi celles de ScreenScraper ---
+# Une demande jeuInfos (fiche déjà identifiée) liste toutes les boîtes, par
+# région ; les aperçus passent par apercu_ss. Les adresses contiennent les
+# identifiants : elles restent en mémoire, jamais écrites sur disque.
+
+## Demande la liste des jaquettes d'un jeu déjà reconnu ; réponse par ss_jaquettes_recues.
+func ss_lister_jaquettes(id: String) -> String:
+	var erreur: String = ss_pret()
+	if not erreur.is_empty():
+		return erreur
+	var fiche: Dictionary = Bibliotheque.jeu(id)
+	var gameid: int = int(fiche.get("screenscraper_id", 0)) if fiche.get("screenscraper_id") != null else 0
+	if gameid <= 0:
+		return tr("Ce jeu n'est pas encore reconnu : cherchez-le d'abord sur ScreenScraper.")
+	var parametres: Dictionary = {"gameid": gameid}
+	var systeme: Variant = Plateformes.obtenir(Bibliotheque.console_de(id)).get("id_screenscraper")
+	if systeme != null:
+		parametres["systemeid"] = int(systeme)
+	_ss_http_jaquettes.cancel_request()
+	_ss_http_jaquettes.set_meta("id", id)
+	if _ss_http_jaquettes.request(_ss_adresse("jeuInfos.php", parametres)) != OK:
+		return tr("Connexion à ScreenScraper impossible.")
+	return ""
+
+
+func _sur_jaquettes_ss(resultat: int, code: int, _entetes: PackedStringArray, corps: PackedByteArray) -> void:
+	var id: String = String(_ss_http_jaquettes.get_meta("id", ""))
+	if resultat != HTTPRequest.RESULT_SUCCESS:
+		ss_jaquettes_recues.emit(id, [], tr("Connexion à ScreenScraper impossible : vérifiez la connexion Internet."))
+		return
+	if code != 200:
+		ss_jaquettes_recues.emit(id, [], ScreenScraper.message_erreur(code))
+		return
+	var reponse: Dictionary = ScreenScraper.lire(corps)
+	var q: Dictionary = ScreenScraper.quotas(reponse)
+	if q["max"] > 0:
+		_ss_quotas = q
+	var jeu: Variant = reponse.get("response", {}).get("jeu", null)
+	var liste: Array[Dictionary] = ScreenScraper.jaquettes(jeu) if jeu is Dictionary else ([] as Array[Dictionary])
+	ss_jaquettes_recues.emit(id, liste, "" if not liste.is_empty() else tr("ScreenScraper ne propose aucune jaquette pour ce jeu."))
+
+
+## Télécharge la jaquette choisie et en fait celle du jeu ; fin par medias_modifies.
+func ss_choisir_jaquette(id: String, jaquette: Dictionary) -> String:
+	var fiche: Dictionary = Bibliotheque.jeu(id)
+	if not _media_possible(id, fiche):
+		return tr("Choisissez d'abord un dossier de données.")
+	var url: String = String(jaquette.get("url", ""))
+	if url.is_empty():
+		return tr("Adresse de la jaquette inconnue.")
+	var cible: String = Config.chemin_donnees("cache/jaquette_choisie.img")
+	DirAccess.make_dir_recursive_absolute(cible.get_base_dir())
+	_ss_http_jaquette.cancel_request()
+	_ss_http_jaquette.set_meta("id", id)
+	_ss_http_jaquette.download_file = cible
+	if _ss_http_jaquette.request(url) != OK:
+		return tr("Connexion à ScreenScraper impossible.")
+	return ""
+
+
+func _sur_jaquette_ss(resultat: int, code: int, _entetes: PackedStringArray, _corps: PackedByteArray) -> void:
+	var id: String = String(_ss_http_jaquette.get_meta("id", ""))
+	var source: String = _ss_http_jaquette.download_file
+	if resultat != HTTPRequest.RESULT_SUCCESS or code != 200 or _lire_image(source) == null:
+		DirAccess.remove_absolute(source)
+		var erreur: String = ScreenScraper.message_erreur(code) if resultat == HTTPRequest.RESULT_SUCCESS and code != 200 \
+			else tr("Jaquette non téléchargée : vérifiez la connexion Internet.")
+		medias_modifies.emit(id, erreur)
+		return
+	var fiche: Dictionary = Bibliotheque.jeu(id)
+	if fiche.is_empty():
+		return
+	var relatif: String = "medias/%s/jaquettes/%s.webp" % [Bibliotheque.console_de(id), _base_media(fiche)]
+	_en_fond(func() -> Dictionary:
+		var ratio: float = _reduire(source, Config.chemin_donnees(relatif))
+		DirAccess.remove_absolute(source)
+		if ratio <= 0.0:
+			return {"erreur": tr("Jaquette illisible.")}
+		return {"medias": {"jaquette": relatif, "ratio": snappedf(ratio, 0.001)}, "oublier": [Config.chemin_donnees(relatif)]}
+	, id)
+
+
 # --- Conversion des vidéos en .ogv (Theora + Vorbis) ---
 # Godot ne lit que ce format sans module ; ffmpeg fait la conversion.
 
@@ -1381,12 +1469,13 @@ var _apercus_file: Array[Dictionary] = []
 var _apercu_courant: Dictionary = {}
 
 
-## Fournit à « rappel » l'aperçu de la boîte d'un jeu ScreenScraper (Texture2D ou null).
-func apercu_ss(gameid: int, url: String, rappel: Callable) -> void:
-	if url.is_empty() or gameid <= 0 or Config.mode_demo or Config.dossier_donnees.is_empty():
+## Fournit à « rappel » l'aperçu d'une image ScreenScraper (Texture2D ou null).
+## « cle » nomme l'aperçu en cache : l'identifiant du jeu, ou la clé d'une jaquette.
+func apercu_ss(cle: String, url: String, rappel: Callable) -> void:
+	if url.is_empty() or cle.is_empty() or cle == "0" or Config.mode_demo or Config.dossier_donnees.is_empty():
 		rappel.call(null)
 		return
-	var cible: String = Config.chemin_donnees("cache/apercus_ss/%d.img" % gameid)
+	var cible: String = Config.chemin_donnees("cache/apercus_ss/%s.img" % cle.validate_filename())
 	if FileAccess.file_exists(cible):
 		texture_fichier(cible, 0, rappel)
 		return

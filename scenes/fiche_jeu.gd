@@ -134,6 +134,7 @@ func _ready() -> void:
 	Scraper.medias_modifies.connect(_sur_medias)
 	Scraper.ss_jeu_traite.connect(_sur_ss_traite)
 	Scraper.ss_recherche_terminee.connect(_sur_ss_recherche)
+	Scraper.ss_jaquettes_recues.connect(_sur_ss_jaquettes)
 	_creer_notice()
 	_construire()
 	_creer_options()
@@ -890,6 +891,9 @@ func _remplir_options() -> void:
 	var medias: HFlowContainer = _groupe_options(tr("Jaquette et médias"), e)
 	var a_jaquette: bool = not String(_fiche["medias"].get("jaquette", "")).is_empty()
 	medias.add_child(bouton(tr("Changer la jaquette…") if a_jaquette else tr("Ajouter une jaquette…"), "opt_jaquette", "dossier", _apres_options.bind(_choisir_jaquette)))
+	# Les autres boîtes connues de ScreenScraper (autres régions, boîte 3D), sans rien télécharger soi-même.
+	if _fiche.get("screenscraper_id") != null and int(_fiche["screenscraper_id"]) > 0:
+		medias.add_child(bouton(tr("Jaquettes ScreenScraper…"), "opt_jaquettes_ss", "liste", func() -> void: _lister_jaquettes_ss()))
 	medias.add_child(bouton(tr("Ajouter des images…"), "opt_images", "dossier", _apres_options.bind(_choisir_images)))
 	if String(_fiche["medias"].get("video", "")).is_empty():
 		medias.add_child(bouton(tr("Ajouter une vidéo…"), "opt_video", "dossier", _apres_options.bind(_choisir_video)))
@@ -1168,7 +1172,7 @@ func _carte_choix(i: int, choix: Dictionary, e: float) -> Button:
 	image.stretch_mode = TextureRect.STRETCH_KEEP_ASPECT_CENTERED
 	fond.add_child(image)
 	var ref: WeakRef = weakref(image)
-	Scraper.apercu_ss(int(choix["gameid"]), String(choix.get("jaquette", "")), func(tex: Texture2D) -> void:
+	Scraper.apercu_ss(str(int(choix["gameid"])), String(choix.get("jaquette", "")), func(tex: Texture2D) -> void:
 		var vivante: TextureRect = ref.get_ref() as TextureRect
 		if tex != null and vivante != null:
 			vivante.texture = tex
@@ -1209,6 +1213,142 @@ func _choisir_ss(gameid: int) -> void:
 	var erreur: String = Scraper.ss_identifier(_fiche["id"], gameid)
 	_fermer_options("options")
 	_message.text = erreur if not erreur.is_empty() else tr("Récupération des infos…")
+
+
+# --- Choix de la jaquette parmi celles de ScreenScraper ---
+# Toutes les boîtes connues du jeu (régions, 2D ou 3D), avec leur aperçu :
+# un appui télécharge celle choisie et elle remplace la jaquette actuelle.
+
+const LARGEUR_CARTE_JAQUETTE: float = 156.0
+const HAUTEUR_APERCU_JAQUETTE: float = 196.0
+## Au-delà, la liste défile dans le panneau.
+const JAQUETTES_SANS_DEFILEMENT: int = 6
+
+var _jaquettes_ss: Array = []
+var _jaquettes_attente: bool = false
+var _jaquettes_erreur: String = ""
+
+
+func _lister_jaquettes_ss() -> void:
+	_jaquettes_ss.clear()
+	_jaquettes_erreur = Scraper.ss_lister_jaquettes(_fiche["id"])
+	_jaquettes_attente = _jaquettes_erreur.is_empty()
+	_mode_options = "jaquettes"
+	_remplir_jaquettes()
+	focaliser.call_deferred("jaq_annuler")
+
+
+func _sur_ss_jaquettes(id: String, jaquettes: Array, erreur: String) -> void:
+	if id != _fiche.get("id", "") or _mode_options != "jaquettes" or not _options.visible:
+		return
+	_jaquettes_ss = jaquettes
+	_jaquettes_erreur = erreur
+	_jaquettes_attente = false
+	_remplir_jaquettes()
+	focaliser.call_deferred("jaq_0" if not jaquettes.is_empty() else "jaq_annuler")
+
+
+func _remplir_jaquettes() -> void:
+	vider(_contenu_options)
+	var e: float = echelle()
+	var titre: Label = _texte(tr("Choisir la jaquette"), "SousTitre")
+	titre.add_theme_font_size_override("font_size", roundi(28 * e))
+	_contenu_options.add_child(titre)
+	var etat: String = ""
+	if _jaquettes_attente:
+		etat = tr("Recherche des jaquettes sur ScreenScraper…")
+	elif not _jaquettes_erreur.is_empty():
+		etat = _jaquettes_erreur
+	else:
+		etat = Affichage.nombre(_jaquettes_ss.size(), "%d jaquette proposée : elle remplacera l'actuelle.", "%d jaquettes proposées : celle choisie remplacera l'actuelle.")
+	_contenu_options.add_child(_texte(etat, "TexteSecondaire"))
+
+	if not _jaquettes_ss.is_empty():
+		var flux := HFlowContainer.new()
+		flux.add_theme_constant_override("h_separation", roundi(12 * e))
+		flux.add_theme_constant_override("v_separation", roundi(12 * e))
+		var marge := MarginContainer.new()
+		marge.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+		# Place pour l'anneau de focus et l'agrandissement des cartes.
+		for cote: String in ["left", "top", "right", "bottom"]:
+			marge.add_theme_constant_override("margin_" + cote, roundi(10 * e))
+		marge.add_child(flux)
+		if _jaquettes_ss.size() > JAQUETTES_SANS_DEFILEMENT:
+			var defilement := ScrollContainer.new()
+			defilement.horizontal_scroll_mode = ScrollContainer.SCROLL_MODE_DISABLED
+			defilement.follow_focus = true
+			defilement.custom_minimum_size = Vector2(0, (HAUTEUR_APERCU_JAQUETTE + 90.0) * 2.0 * e)
+			defilement.add_child(marge)
+			_contenu_options.add_child(defilement)
+		else:
+			_contenu_options.add_child(marge)
+		for i: int in _jaquettes_ss.size():
+			flux.add_child(_carte_jaquette(i, _jaquettes_ss[i], e))
+
+	var fin := HBoxContainer.new()
+	fin.add_child(bouton(tr("Annuler"), "jaq_annuler", "fermer", _fermer_options.bind("options")))
+	_contenu_options.add_child(fin)
+
+
+func _carte_jaquette(i: int, jaquette: Dictionary, e: float) -> Button:
+	var p: Palette = Config.palette()
+	var carte := Button.new()
+	carte.theme_type_variation = "Carte"
+	carte.focus_mode = Control.FOCUS_ALL
+	carte.custom_minimum_size = Vector2(LARGEUR_CARTE_JAQUETTE, HAUTEUR_APERCU_JAQUETTE + 76.0) * e
+	carte.tooltip_text = ScreenScraper.libelle_jaquette(jaquette)
+	carte.set_meta("cle", "jaq_%d" % i)
+	carte.pressed.connect(_choisir_jaquette_ss.bind(i))
+	Affichage.focus_au_survol(carte)
+	Affichage.animer_focus(carte)
+
+	var marge := MarginContainer.new()
+	marge.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
+	for cote: String in ["left", "top", "right", "bottom"]:
+		marge.add_theme_constant_override("margin_" + cote, roundi(8 * e))
+	carte.add_child(marge)
+	var colonne := VBoxContainer.new()
+	colonne.add_theme_constant_override("separation", roundi(6 * e))
+	marge.add_child(colonne)
+
+	# Aperçu entier (jamais rogné), sur un aplat tant qu'il n'est pas arrivé.
+	var fond := PanelContainer.new()
+	var style := StyleBoxFlat.new()
+	style.bg_color = p.surface_2
+	style.set_corner_radius_all(roundi(6 * e))
+	fond.add_theme_stylebox_override("panel", style)
+	fond.custom_minimum_size = Vector2(0, HAUTEUR_APERCU_JAQUETTE) * e
+	colonne.add_child(fond)
+	var image := TextureRect.new()
+	image.expand_mode = TextureRect.EXPAND_IGNORE_SIZE
+	image.stretch_mode = TextureRect.STRETCH_KEEP_ASPECT_CENTERED
+	fond.add_child(image)
+	var ref: WeakRef = weakref(image)
+	Scraper.apercu_ss(String(jaquette["cle"]), String(jaquette["url"]), func(tex: Texture2D) -> void:
+		var vivante: TextureRect = ref.get_ref() as TextureRect
+		if tex != null and vivante != null:
+			vivante.texture = tex
+			vivante.modulate.a = 0.0
+			vivante.create_tween().tween_property(vivante, "modulate:a", 1.0, 0.2))
+
+	var libelle: Label = _texte(ScreenScraper.libelle_jaquette(jaquette), "TexteSecondaire")
+	libelle.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
+	libelle.max_lines_visible = 2
+	libelle.text_overrun_behavior = TextServer.OVERRUN_TRIM_ELLIPSIS
+	libelle.add_theme_font_size_override("font_size", roundi(15 * e))
+	colonne.add_child(libelle)
+	Affichage.ignorer_souris(marge)
+	return carte
+
+
+func _choisir_jaquette_ss(i: int) -> void:
+	if i < 0 or i >= _jaquettes_ss.size():
+		return
+	var jaquette: Dictionary = _jaquettes_ss[i]
+	_jaquettes_ss.clear()
+	var erreur: String = Scraper.ss_choisir_jaquette(_fiche["id"], jaquette)
+	_fermer_options("options")
+	_message.text = erreur if not erreur.is_empty() else tr("Téléchargement de la jaquette…")
 
 
 # --- En images : onglets « Captures & vidéo » et « Boîte & disque » ---
