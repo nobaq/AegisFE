@@ -15,7 +15,8 @@ const QUALITE_JAQUETTE: float = 0.78
 const SUFFIXES_ANNEXES: Array[String] = ["-back", "-backmade", "-disc", "-spine", "-spinemade"]
 const EXTENSIONS_IMAGES: Array[String] = ["png", "jpg", "jpeg", "webp"]
 ## Nombre d'images gardées en mémoire ; au-delà, les plus anciennes sont oubliées.
-const CACHE_MAX: int = 400
+## Images gardées en mémoire ; moins sur Android, où la mémoire graphique est comptée.
+var _cache_max: int = 160 if OS.has_feature("android") else 400
 
 var _tache_import: int = -1
 var _import_en_cours: bool = false
@@ -231,7 +232,7 @@ func texture(relatif: String, rappel: Callable) -> void:
 func texture_fichier(chemin: String, hauteur_max: int, rappel: Callable) -> void:
 	var cle: String = "%s@%d" % [chemin, hauteur_max]
 	if _textures.has(cle):
-		rappel.call(_textures[cle])
+		rappel.call(_toucher(cle))
 		return
 	if _attentes.has(cle):
 		_attentes[cle].append(rappel)
@@ -253,7 +254,7 @@ func _image_chargee(cle: String, image: Image) -> void:
 	var tex: Texture2D = ImageTexture.create_from_image(image) if image != null and not image.is_empty() else null
 	if tex != null:
 		_textures[cle] = tex
-		while _textures.size() > CACHE_MAX:
+		while _textures.size() > _cache_max:
 			_textures.erase(_textures.keys()[0])
 	for rappel: Callable in _attentes.get(cle, []):
 		if rappel.is_valid():
@@ -280,7 +281,7 @@ var _cache_vignettes: CacheVignettes
 ## défilement saccade.
 var _file_vignettes: Array[Array] = []
 var _vignettes_en_cours: int = 0
-var _vignettes_max: int = clampi(OS.get_processor_count() - 2, 1, 4)
+var _vignettes_max: int = 2 if OS.has_feature("android") else clampi(OS.get_processor_count() - 2, 1, 4)
 
 
 func _lancer_vignettes() -> void:
@@ -312,13 +313,16 @@ func vignette(relatif: String, hauteur: float, rappel: Callable) -> void:
 		rappel.call(null)
 		return
 	var palier: int = palier_vignette(hauteur * facteur_ecran())
+	# Android : écrans très denses ; 400 px suffisent pour une carte et ménagent la mémoire.
+	if OS.has_feature("android") and (palier == 0 or palier > 400):
+		palier = 400
 	if palier == 0:
 		texture(relatif, rappel)
 		return
 	var source: String = Config.chemin_donnees(relatif)
 	var cle: String = "%s@v%d" % [source, palier]
 	if _textures.has(cle):
-		rappel.call(_textures[cle])
+		rappel.call(_toucher(cle))
 		return
 	if _attentes.has(cle):
 		_attentes[cle].append(rappel)
@@ -1591,3 +1595,11 @@ func convertir_videos_auto() -> void:
 	if _conversion_en_cours or Config.mode_demo or Config.chemin_ffmpeg().is_empty() or videos_a_convertir() == 0:
 		return
 	convertir_videos()
+
+
+## Image en cache, replacée en fin de file : les plus anciennes non revues partent d'abord.
+func _toucher(cle: String) -> Texture2D:
+	var tex: Texture2D = _textures[cle]
+	_textures.erase(cle)
+	_textures[cle] = tex
+	return tex

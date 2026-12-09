@@ -574,6 +574,15 @@ func _installer_actions() -> void:
 	InputMap.action_add_event("recherche", ctrl_k)
 	_ajouter_bouton("recherche", JOY_BUTTON_Y)
 
+	# Gâchettes hautes (LB / RB) ou Page préc. / Page suiv. : lettre précédente / suivante dans les listes.
+	for action: String in ["lettre_precedente", "lettre_suivante"]:
+		_ajouter_action(action)
+		var touche := InputEventKey.new()
+		touche.physical_keycode = KEY_PAGEUP if action == "lettre_precedente" else KEY_PAGEDOWN
+		InputMap.action_add_event(action, touche)
+	_ajouter_bouton("lettre_precedente", JOY_BUTTON_LEFT_SHOULDER)
+	_ajouter_bouton("lettre_suivante", JOY_BUTTON_RIGHT_SHOULDER)
+
 
 func _ajouter_action(action: String) -> void:
 	if not InputMap.has_action(action):

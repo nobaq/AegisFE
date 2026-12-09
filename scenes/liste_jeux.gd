@@ -559,3 +559,97 @@ func _pas_cadrage(id: String, sens: Vector2) -> float:
 func _recentrer(id: String) -> void:
 	for cle: String in ["zoom", "cadrage_x", "cadrage_y"]:
 		Config.definir_cadrage_console(id, cle, null)
+
+
+# --- Saut par lettre (LB / RB, Page préc. / Page suiv.) ---
+# Dans les longues listes triées de A à Z : on passe d'un coup au premier jeu
+# de la lettre suivante, et la lettre s'affiche en grand un instant.
+
+var _bulle_lettre: Label
+
+
+func _unhandled_input(event: InputEvent) -> void:
+	var sens: int = 0
+	if event.is_action_pressed("lettre_suivante"):
+		sens = 1
+	elif event.is_action_pressed("lettre_precedente"):
+		sens = -1
+	if sens == 0 or _tri() != "titre" or _fiches.is_empty() or not is_instance_valid(_conteneur):
+		return
+	get_viewport().set_input_as_handled()
+	var actuel: int = maxi(0, _index_focus())
+	var cible: int = index_lettre_voisine(_fiches, actuel, sens)
+	if cible < 0:
+		return
+	_construire_jusqua(cible + 1)
+	_focaliser_index.call_deferred(cible)
+	_montrer_lettre(initiale(String(_fiches[cible]["titre"])))
+
+
+## Première lettre de classement : A à Z, ou « # » pour les chiffres et signes.
+static func initiale(titre: String) -> String:
+	var n: String = AnalyseRoms.normaliser(titre).strip_edges()
+	if n.is_empty():
+		return "#"
+	var c: String = n.substr(0, 1).to_upper()
+	return c if c >= "A" and c <= "Z" else "#"
+
+
+## Index du premier jeu de la lettre suivante (sens 1) ou du début de la lettre
+## précédente (sens -1) ; -1 s'il n'y en a pas.
+static func index_lettre_voisine(fiches: Array[Dictionary], depuis: int, sens: int) -> int:
+	var lettre: String = initiale(String(fiches[depuis]["titre"]))
+	if sens > 0:
+		for i: int in range(depuis + 1, fiches.size()):
+			if initiale(String(fiches[i]["titre"])) != lettre:
+				return i
+		return -1
+	# En arrière : si on n'est pas au début de sa lettre, on y revient d'abord.
+	var debut: int = depuis
+	while debut > 0 and initiale(String(fiches[debut - 1]["titre"])) == lettre:
+		debut -= 1
+	if debut < depuis:
+		return debut
+	if debut == 0:
+		return -1
+	var precedente: String = initiale(String(fiches[debut - 1]["titre"]))
+	var i: int = debut - 1
+	while i > 0 and initiale(String(fiches[i - 1]["titre"])) == precedente:
+		i -= 1
+	return i
+
+
+func _index_focus() -> int:
+	var focus: Control = get_viewport().gui_get_focus_owner()
+	while focus != null and focus.get_parent() != _conteneur:
+		focus = focus.get_parent() as Control
+	return focus.get_index() if focus != null else -1
+
+
+func _focaliser_index(i: int) -> void:
+	if not is_instance_valid(_conteneur) or i >= _conteneur.get_child_count():
+		return
+	var element: Control = _conteneur.get_child(i) as Control
+	element.grab_focus()
+	_cartes_visibles.call_deferred()
+
+
+func _montrer_lettre(lettre: String) -> void:
+	if not is_instance_valid(_bulle_lettre):
+		_bulle_lettre = Label.new()
+		_bulle_lettre.theme_type_variation = "Titre"
+		_bulle_lettre.add_theme_font_size_override("font_size", roundi(120 * echelle()))
+		_bulle_lettre.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
+		_bulle_lettre.vertical_alignment = VERTICAL_ALIGNMENT_CENTER
+		_bulle_lettre.add_theme_color_override("font_color", Config.palette().accent)
+		_bulle_lettre.add_theme_constant_override("outline_size", roundi(18 * echelle()))
+		_bulle_lettre.add_theme_color_override("font_outline_color", Color(Config.palette().fond, 0.85))
+		_bulle_lettre.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
+		_bulle_lettre.mouse_filter = Control.MOUSE_FILTER_IGNORE
+		_bulle_lettre.auto_translate_mode = Node.AUTO_TRANSLATE_MODE_DISABLED
+		add_child(_bulle_lettre)
+	_bulle_lettre.text = lettre
+	_bulle_lettre.modulate.a = 1.0
+	var t: Tween = _bulle_lettre.create_tween()
+	t.tween_interval(0.5)
+	t.tween_property(_bulle_lettre, "modulate:a", 0.0, 0.4)

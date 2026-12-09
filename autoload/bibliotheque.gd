@@ -310,14 +310,21 @@ func charger() -> void:
 	if not Config.mode_demo and not Config.dossier_donnees.is_empty():
 		var dossier: String = Config.chemin_donnees(DOSSIER_JEUX)
 		if DirAccess.dir_exists_absolute(dossier):
+			var noms: Array[String] = []
 			for nom: String in DirAccess.get_files_at(dossier):
-				if nom.get_extension() != "json":
-					continue
-				var donnees: Variant = Fichiers.lire_json(dossier.path_join(nom))
-				if donnees is Array:
-					consoles_lues[nom.get_basename()] = donnees
+				if nom.get_extension() == "json":
+					noms.append(nom)
+			# Un fichier par console, lus en parallèle : le démarrage n'attend que le plus gros.
+			var lus: Array = []
+			lus.resize(noms.size())
+			var groupe: int = WorkerThreadPool.add_group_task(func(i: int) -> void:
+				lus[i] = Fichiers.lire_json(dossier.path_join(noms[i])), noms.size(), -1, true, "Lecture des fiches")
+			WorkerThreadPool.wait_for_group_task_completion(groupe)
+			for i: int in noms.size():
+				if lus[i] is Array:
+					consoles_lues[noms[i].get_basename()] = lus[i]
 				else:
-					Journal.erreur("Fiches illisibles, ignorées : %s" % dossier.path_join(nom))
+					Journal.erreur("Fiches illisibles, ignorées : %s" % dossier.path_join(noms[i]))
 	installer(consoles_lues)
 	Journal.info("Bibliothèque chargée : %d jeux sur %d consoles" % [_par_id.size(), consoles().size()])
 
@@ -367,9 +374,9 @@ func installer(par_console: Dictionary) -> void:
 			fiche["temps_jeu_s"] = int(fiche["temps_jeu_s"])
 			liste.append(fiche)
 			_par_id[fiche["id"]] = fiche
-			_cles_recherche[fiche["id"]] = _cle_recherche(console, fiche)
 		liste.sort_custom(trier_par_titre)
 		_jeux_par_console[console] = liste
+	_calculer_cles_recherche()
 	_appliquer_profil()
 	_indexer_recherche()
 	_charger_collections()
@@ -994,3 +1001,18 @@ static func distance(a: String, b: String) -> int:
 				v = mini(v, d[i - 2][j - 2] + 1)
 			d[i][j] = v
 	return d[la][lb]
+
+
+# Clés de recherche de toute la bibliothèque, calculées sur tous les cœurs
+# (c'est l'étape la plus longue du chargement).
+func _calculer_cles_recherche() -> void:
+	var fiches: Array = _par_id.values()
+	# Array (et non PackedStringArray) : la fonction anonyme doit écrire dans le même tableau.
+	var cles: Array = []
+	cles.resize(fiches.size())
+	var groupe: int = WorkerThreadPool.add_group_task(func(i: int) -> void:
+		var fiche: Dictionary = fiches[i]
+		cles[i] = _cle_recherche(console_de(fiche["id"]), fiche), fiches.size(), -1, true, "Clés de recherche")
+	WorkerThreadPool.wait_for_group_task_completion(groupe)
+	for i: int in fiches.size():
+		_cles_recherche[fiches[i]["id"]] = cles[i]
