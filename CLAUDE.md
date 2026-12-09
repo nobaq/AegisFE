@@ -180,7 +180,7 @@ Un jeu Mega Drive se lance depuis la tablette et le S26 Ultra (SNES remplacée l
 V7
 Profils familiaux (un par enfant) : favoris, temps de jeu, statut et récents propres à chaque profil ; collection, médias et réglages communs ; choix du profil au démarrage, à la manette
 Deux profils ont chacun leurs favoris et leur temps de jeu, sans se mélanger
-Étape en cours : V6 (V0, V1, V2 et V3 validées le 7 décembre 2026 ; V3 testée sur PS2, PS3, Switch et Switch 2, seuls émulateurs installés à cette date. V4 validée le 8 décembre 2026 sur PlayStation 2 : 74 jeux sur 75 reconnus, 75 résumés en français. V5 validée le 8 décembre 2026 sur l'exécutable exporté).
+Étape en cours : V7 (V0, V1, V2 et V3 validées le 7 décembre 2026 ; V3 testée sur PS2, PS3, Switch et Switch 2, seuls émulateurs installés à cette date. V4 validée le 8 décembre 2026 sur PlayStation 2 : 74 jeux sur 75 reconnus, 75 résumés en français. V5 validée le 8 décembre 2026 sur l'exécutable exporté. V6 validée le 9 décembre 2026 avec l'APK signé : Mega Drive sur la tablette et le S26 Ultra, et sur le S26 Switch (Eden) et PS2 (AetherSX2) lancés par lien du stockage Android).
 Git
 Commits petits et fréquents, messages en français à l'impératif (« Ajoute le scan des dossiers de ROMs »).
 .gitignore : .godot/, secrets.cfg, export_credentials.cfg. Les fichiers .import de Godot 4 se versionnent.
