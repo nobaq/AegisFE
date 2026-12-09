@@ -32,11 +32,17 @@ func _ready() -> void:
 	var dernier: Dictionary = Bibliotheque.dernier_joue()
 	if not dernier.is_empty():
 		colonne.add_child(_reprise(dernier))
+	else:
+		# Nouveau profil : pas de partie à reprendre, mais de quoi commencer.
+		var depart := HBoxContainer.new()
+		depart.add_child(_bouton_hasard())
+		colonne.add_child(depart)
 	statistiques_collection(colonne)
 	# Le dernier jeu est déjà mis en avant : l'étagère montre les suivants.
 	var recents: Array[Dictionary] = Bibliotheque.recents(13)
 	etagere(colonne, tr("Récemment joués"), cartes_jeux(recents.slice(1)))
 	etagere(colonne, tr("Favoris"), cartes_jeux(Bibliotheque.favoris()))
+	etagere(colonne, tr("À découvrir"), cartes_jeux(Bibliotheque.a_decouvrir()))
 	# Les consoles en briques, sur plusieurs rangées : plus lisible qu'un long défilement.
 	titre_section(colonne, tr("Vos consoles"))
 	grille(colonne, cartes_consoles(consoles))
@@ -134,6 +140,7 @@ func _reprise(fiche: Dictionary) -> Control:
 	var voir: Button = bouton(tr("Voir la fiche"), "reprendre_fiche", "", demander.bind("fiche_jeu", {"id": fiche["id"]}))
 	voir.theme_type_variation = "BoutonDoux"
 	actions.add_child(voir)
+	actions.add_child(_bouton_hasard())
 
 	# Jaquette à droite, sauf au format étroit.
 	if Config.format_effectif() != "tactile" and get_viewport_rect().size.x > 900.0:
@@ -147,3 +154,13 @@ func _reprise(fiche: Dictionary) -> Control:
 
 func _relancer(id: String) -> void:
 	Lanceur.lancer(id)
+
+
+# Un jeu tiré au sort (jamais lancé de préférence) : sa fiche s'ouvre.
+func _bouton_hasard() -> Button:
+	var b: Button = bouton(tr("Un jeu au hasard"), "hasard", "decouvrir", func() -> void:
+		var fiche: Dictionary = Bibliotheque.jeu_au_hasard()
+		if not fiche.is_empty():
+			demander("fiche_jeu", {"id": fiche["id"]}))
+	b.theme_type_variation = "BoutonDoux"
+	return b
