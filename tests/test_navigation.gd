@@ -102,6 +102,13 @@ func _parcours(format: String) -> void:
 	await _appuyer("ui_accept")
 	await _appuyer("ui_cancel" if tactile else "ui_left")
 	_exiger_entree("Rechercher")
+	# Statistiques : la page s'ouvre et rend la main à la barre.
+	await _appuyer("ui_down")
+	_exiger_entree("Statistiques")
+	await _appuyer("ui_accept")
+	await _images(3)
+	await _appuyer("ui_cancel" if tactile else "ui_left")
+	_exiger_entree("Statistiques")
 	# Consoles -> liste (barre d'outils, filtre) -> fiche -> retours.
 	await _appuyer("ui_down")
 	_exiger_entree("Toutes les consoles")

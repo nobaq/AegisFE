@@ -60,6 +60,7 @@ func _ready() -> void:
 	_tester_versions()
 	_tester_manette()
 	_tester_collections_intelligentes()
+	_tester_statistiques()
 	print("--- %d vérifications, %d échec(s)" % [_verifs, _echecs])
 	get_tree().quit(1 if _echecs > 0 else 0)
 
@@ -287,3 +288,26 @@ func _tester_collections_intelligentes() -> void:
 	_vrai("autre console refusée", not Bibliotheque.correspond(f, {"consoles": ["snes"]}))
 	_vrai("année inconnue refusée", not Bibliotheque.correspond({"id": "snes/x", "annee": null}, {"annee_min": 1990}))
 	_vrai("terminé refusé", not Bibliotheque.correspond({"id": "snes/x", "statut": "termine"}, {"jamais_termine": true}))
+
+
+# Statistiques : semaines, séries et bilan de l'année.
+func _tester_statistiques() -> void:
+	# 9 décembre 2026 : un mercredi.
+	var sessions: Array = [
+		{"jeu": "ps2/a.iso", "date": "2026-12-07T20:00:00", "duree_s": 3600},
+		{"jeu": "ps2/a.iso", "date": "2026-12-08T20:00:00", "duree_s": 1800},
+		{"jeu": "snes/b.sfc", "date": "2026-12-09T10:00:00", "duree_s": 600},
+		{"jeu": "snes/b.sfc", "date": "2026-12-01T10:00:00", "duree_s": 1200},
+		{"jeu": "snes/b.sfc", "date": "2025-06-01T10:00:00", "duree_s": 999},
+	]
+	var fiches: Array = [{"id": "ps2/a.iso", "temps_jeu_s": 5400}, {"id": "snes/b.sfc", "temps_jeu_s": 2799}, {"id": "snes/c.sfc", "temps_jeu_s": 0}]
+	var s: Dictionary = Statistiques.calculer(sessions, fiches, "2026-12-09T22:00:00")
+	_egal("cette semaine (lundi 7)", s["cette_semaine_s"], 6000)
+	_egal("semaine précédente", s["semaines"][Statistiques.SEMAINES - 2], 1200)
+	_egal("série en cours", s["serie"], 3)
+	_egal("total", s["total_s"], 8199)
+	_egal("le plus joué", s["plus_joues"][0][0], "ps2/a.iso")
+	_egal("année : sessions", s["annee"]["sessions"], 4)
+	_egal("année : mois", s["annee"]["mois"], 12)
+	var s2: Dictionary = Statistiques.calculer(sessions, fiches, "2026-12-12T10:00:00")
+	_egal("série rompue", s2["serie"], 0)

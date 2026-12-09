@@ -12,6 +12,7 @@ const SCENES: Dictionary = {
 	"recherche": preload("res://scenes/recherche.tscn"),
 	"assistant": preload("res://scenes/assistant.tscn"),
 	"profils": preload("res://scenes/profils.tscn"),
+	"statistiques": preload("res://scenes/statistiques.tscn"),
 }
 # Pages qui affichent la bibliothèque : rechargées quand elle change (fin de scan).
 const PAGES_BIBLIOTHEQUE: Array[String] = ["accueil", "consoles", "liste_jeux", "recherche"]

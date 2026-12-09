@@ -417,3 +417,31 @@ func id_par_nom(nom: String) -> String:
 		if String(p["nom"]).strip_edges().to_lower() == nom.strip_edges().to_lower():
 			return p["id"]
 	return ""
+
+
+# --- Historique des sessions ---
+# Une ligne par partie (jeu, date, durée), dans profils/<id>_sessions.json :
+# de quoi tracer les semaines, les séries de jours et le bilan de l'année.
+
+const SESSIONS_MAX: int = 5000
+
+
+func _chemin_sessions(id: String) -> String:
+	return Config.chemin_donnees(DOSSIER.path_join(id + "_sessions.json"))
+
+
+func noter_session(id_jeu: String, duree_s: int) -> void:
+	_assurer()
+	if not gere() or duree_s <= 0:
+		return
+	var liste: Array = sessions(_actif)
+	liste.append({"jeu": id_jeu, "date": Time.get_datetime_string_from_system(), "duree_s": duree_s})
+	if liste.size() > SESSIONS_MAX:
+		liste = liste.slice(liste.size() - SESSIONS_MAX)
+	Fichiers.ecrire_json(_chemin_sessions(_actif), liste)
+
+
+## Sessions d'un profil, de la plus ancienne à la plus récente.
+func sessions(id: String) -> Array:
+	var lu: Variant = Fichiers.lire_json(_chemin_sessions(id))
+	return lu if lu is Array else []

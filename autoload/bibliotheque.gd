@@ -294,6 +294,7 @@ func enregistrer_session(id: String, duree_s: int) -> void:
 	if fiche.is_empty():
 		return
 	fiche["temps_jeu_s"] = int(fiche["temps_jeu_s"]) + maxi(duree_s, 0)
+	Profils.noter_session(id, duree_s)
 	fiche["derniere_session"] = Time.get_datetime_string_from_system()
 	if fiche["statut"] == "jamais":
 		fiche["statut"] = "en-cours"

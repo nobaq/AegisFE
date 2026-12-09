@@ -124,6 +124,7 @@ func reconstruire() -> void:
 	ordre.append(profil)
 	ordre.append(_entree(liste, "accueil", tr("Accueil"), "accueil", e))
 	ordre.append(_entree(liste, "rechercher", tr("Rechercher"), "rechercher", e))
+	ordre.append(_entree(liste, "statistiques", tr("Statistiques"), "statistiques", e))
 
 	_section(liste, tr("Ma collection"), e)
 	ordre.append(_entree(liste, "consoles", tr("Toutes les consoles"), "consoles", e))
