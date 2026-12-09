@@ -45,7 +45,7 @@ var _halo: TextureRect
 var _fond_console: TextureRect
 var _musique: AudioStreamPlayer
 ## Console dont l'ambiance est appliquée ("" : aucune) et musique en cours.
-var _ambiance_console: String = ""
+var _ambiance_console: String = A_REFAIRE
 var _musique_chemin: String = ""
 var _zone: Control
 var _barre: BarreLaterale
@@ -88,6 +88,9 @@ func _ready() -> void:
 	get_viewport().size_changed.connect(_adapter_largeur)
 	Bibliotheque.bibliotheque_changee.connect(_sur_bibliotheque)
 	Config.consoles_changees.connect(_sur_bibliotheque)
+	# Image de console ou réglage de musique changés : l'ambiance se refait.
+	Config.consoles_changees.connect(_reprendre_ambiance)
+	Config.ambiance_changee.connect(_reprendre_ambiance)
 	Bibliotheque.collections_changees.connect(_sur_collections)
 	Profils.profils_modifies.connect(_sur_profils_modifies)
 	Lanceur.partie_lancee.connect(_sur_partie_lancee)
@@ -499,6 +502,12 @@ func _construire() -> void:
 	_musique = AudioStreamPlayer.new()
 	_musique.volume_db = -80.0
 	add_child(_musique)
+	# Une vidéo avec le son (fiche du jeu) met la musique en pause.
+	var veille := Timer.new()
+	veille.wait_time = 0.5
+	veille.autostart = true
+	veille.timeout.connect(_surveiller_videos)
+	add_child(veille)
 
 	var racine := VBoxContainer.new()
 	racine.add_theme_constant_override("separation", 0)
@@ -735,7 +744,7 @@ func _appliquer_apparence() -> void:
 	halo.fill_to = Vector2(0.87 + 1.1, 0.68)
 	_halo.texture = halo
 	# Changement de thème : l'ambiance de la console en cours se refait par-dessus.
-	if not _ambiance_console.is_empty():
+	if _ambiance_console != A_REFAIRE:
 		_reprendre_ambiance()
 	_adapter_largeur()
 	_actualiser_titre_haut()
@@ -1305,6 +1314,8 @@ func _synchro_auto() -> void:
 # tout doucement. Ailleurs, on revient au fond du thème.
 
 const ALPHA_FOND_CONSOLE: float = 0.10
+## Valeur de _ambiance_console qui force la prochaine application.
+const A_REFAIRE: String = "#a-refaire#"
 const FONDU_AMBIANCE_S: float = 0.6
 
 
@@ -1347,6 +1358,8 @@ func _appliquer_ambiance(console: String) -> void:
 				return
 			_fond_console.texture = tex
 			create_tween().tween_property(_fond_console, "modulate:a", ALPHA_FOND_CONSOLE, FONDU_AMBIANCE_S))
+	if a.is_empty():
+		a = Ambiance.musique_menu()
 	_changer_musique(String(a.get("musique", "")), float(a.get("volume", 0.35)))
 
 
@@ -1385,5 +1398,17 @@ func _couper_musique() -> void:
 ## Après une partie ou un changement de réglage : on réapplique l'ambiance.
 func _reprendre_ambiance() -> void:
 	var console: String = _ambiance_console
-	_ambiance_console = "#a-refaire#"
+	if console == A_REFAIRE:
+		return
+	_ambiance_console = A_REFAIRE
 	_appliquer_ambiance(console)
+
+
+func _surveiller_videos() -> void:
+	var sonore: bool = false
+	for v: Node in get_tree().get_nodes_in_group("video_sonore"):
+		if v is VideoStreamPlayer and (v as VideoStreamPlayer).is_playing() and (v as VideoStreamPlayer).is_visible_in_tree():
+			sonore = true
+			break
+	if _musique.stream_paused != sonore:
+		_musique.stream_paused = sonore

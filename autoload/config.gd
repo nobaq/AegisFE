@@ -10,6 +10,8 @@ signal theme_change(nom: String)
 signal format_change(format: String)
 ## Couleur ou image d'une console modifiée par l'utilisateur.
 signal consoles_changees
+## Réglage de la musique d'ambiance modifié.
+signal ambiance_changee
 
 const THEMES: Array = ["musee", "oled", "canape"]
 const FORMATS: Array = ["auto", "bureau", "portable", "tactile"]
@@ -643,3 +645,4 @@ func definir_apercu_video(actif: bool) -> void:
 func definir_musique_ambiance(active: bool) -> void:
 	musique_ambiance = active
 	enregistrer()
+	ambiance_changee.emit()

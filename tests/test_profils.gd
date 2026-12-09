@@ -132,6 +132,8 @@ func _ready() -> void:
 
 	_tester_synchro(dossier, id_a)
 	_tester_ambiance(dossier)
+	_tester_musiques_fournies()
+	_tester_trophees_ps3()
 	_vider(dossier)
 	print("--- %d vérifications, %d échec(s)" % [_verifs, _echecs])
 	get_tree().quit(1 if _echecs > 0 else 0)
@@ -213,3 +215,44 @@ func _tester_ambiance(dossier: String) -> void:
 	var flux: AudioStream = Ambiance.charger_musique(a["musique"])
 	_vrai("thème : musique lisible en boucle", flux is AudioStreamWAV and (flux as AudioStreamWAV).loop_mode == AudioStreamWAV.LOOP_FORWARD)
 	_egal("console sans thème : sa couleur", (Ambiance.pour_console("psx")["couleur"] as Color), Plateformes.couleur("psx"))
+
+
+# Musiques fournies : une par famille, lisibles en boucle.
+func _tester_musiques_fournies() -> void:
+	_egal("musique PlayStation", Ambiance.pour_console("psx")["musique"], "res://musique/playstation.ogg")
+	_egal("musique des menus", Ambiance.musique_menu()["musique"], "res://musique/menu.ogg")
+	for chemin: String in [Ambiance.MUSIQUE_MENU] + Ambiance.MUSIQUES_FAMILLES.values():
+		var flux: AudioStream = Ambiance.charger_musique(chemin)
+		_vrai("musique lisible : " + chemin.get_file(), flux is AudioStreamOggVorbis and (flux as AudioStreamOggVorbis).loop and flux.get_length() > 20.0)
+
+
+# Trophées PS3 : TROPUSR.DAT minimal (2 trophées, le n° 1 gagné).
+func _tester_trophees_ps3() -> void:
+	var d := PackedByteArray()
+	d.resize(48 + 32 + 2 * 0x70)
+	_be32(d, 0, 0x818F54AD)
+	_be32(d, 8, 1)
+	_be32(d, 48, 6)
+	_be32(d, 52, 0x60)
+	_be32(d, 60, 2)
+	_be32(d, 68, 80)
+	for i: int in 2:
+		var o: int = 80 + i * 0x70
+		_be32(d, o, 6)
+		_be32(d, o + 0x10, i)
+		_be32(d, o + 0x14, 1 if i == 1 else 0)
+	# 1er janvier 2026 en « ticks » PS3 (microsecondes depuis l'an 1).
+	var tick: int = (1767225600 + TropheesPs3.DECALAGE_UNIX_S) * 1000000
+	_be32(d, 80 + 0x70 + 0x20, tick >> 32)
+	_be32(d, 80 + 0x70 + 0x24, tick & 0xFFFFFFFF)
+	var etats: Dictionary = TropheesPs3.lire_etats(d)
+	_vrai("trophée 0 pas gagné", not etats[0]["obtenu"])
+	_vrai("trophée 1 gagné", etats[1]["obtenu"])
+	_egal("date du trophée", etats[1]["date"], "2026-01-01 00:00:00")
+
+
+func _be32(d: PackedByteArray, o: int, v: int) -> void:
+	d[o] = (v >> 24) & 0xFF
+	d[o + 1] = (v >> 16) & 0xFF
+	d[o + 2] = (v >> 8) & 0xFF
+	d[o + 3] = v & 0xFF
