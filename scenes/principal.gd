@@ -11,6 +11,7 @@ const SCENES: Dictionary = {
 	"parametres": preload("res://scenes/parametres.tscn"),
 	"recherche": preload("res://scenes/recherche.tscn"),
 	"assistant": preload("res://scenes/assistant.tscn"),
+	"profils": preload("res://scenes/profils.tscn"),
 }
 # Pages qui affichent la bibliothèque : rechargées quand elle change (fin de scan).
 const PAGES_BIBLIOTHEQUE: Array[String] = ["accueil", "consoles", "liste_jeux", "recherche"]
@@ -46,6 +47,9 @@ var _aide: AideManette
 var _tiroir: Control
 # Assistant de premier lancement : pas de barre latérale, pas d'échappatoire.
 var _mode_assistant: bool = false
+# « Qui joue ? » : plein écran aussi ; on n'en sort qu'en choisissant un profil.
+var _mode_profils: bool = false
+var _profils_depuis_barre: bool = false
 
 # Écran « partie en cours » et message d'erreur : ils recouvrent tout et
 # gardent le focus tant qu'ils sont affichés.
@@ -76,12 +80,16 @@ func _ready() -> void:
 	Bibliotheque.bibliotheque_changee.connect(_sur_bibliotheque)
 	Config.consoles_changees.connect(_sur_bibliotheque)
 	Bibliotheque.collections_changees.connect(_sur_collections)
+	Profils.profils_modifies.connect(_sur_profils_modifies)
 	Lanceur.partie_lancee.connect(_sur_partie_lancee)
 	Lanceur.partie_terminee.connect(_sur_partie_terminee)
 	Lanceur.lancement_echoue.connect(_sur_lancement_echoue)
 	_appliquer_apparence()
 	if Config.est_configure():
-		_ouvrir({"page": "accueil", "parametres": {}}, "")
+		if Profils.doit_choisir():
+			_ouvrir_profils(false)
+		else:
+			_ouvrir({"page": "accueil", "parametres": {}}, "")
 	else:
 		_lancer_assistant()
 	Journal.info("Interface prête (format %s)" % _format)
@@ -362,12 +370,12 @@ func _input(event: InputEvent) -> void:
 	if _tiroir.visible:
 		_garder_dans_tiroir(event, focus)
 		return
-	if event.is_action_pressed("recherche") and not _mode_assistant:
+	if event.is_action_pressed("recherche") and not _plein_ecran():
 		get_viewport().set_input_as_handled()
 		if _actuelle.get("page", "") != "recherche":
 			_depuis_barre("rechercher")
 		return
-	if _format == "tactile" or _mode_assistant:
+	if _format == "tactile" or _plein_ecran():
 		return
 
 	# Passage barre latérale <-> page : on revient là où on était.
@@ -633,8 +641,8 @@ func _appliquer_apparence() -> void:
 	_aide.rafraichir()
 	_aide.visible = not tactile
 
-	_barre_haute.visible = not _mode_assistant
-	_barre.visible = not _mode_assistant
+	_barre_haute.visible = not _plein_ecran()
+	_barre.visible = not _plein_ecran()
 	var e: float = p.echelle
 	# Barre haute de la maquette : 66 px, fond translucide, filet bas.
 	var style_haut := StyleBoxFlat.new()
@@ -729,6 +737,9 @@ func _depuis_barre(entree: String) -> void:
 	if entree == "quitter":
 		quitter()
 		return
+	if entree == "profil":
+		_ouvrir_profils(true)
+		return
 	_historique.clear()
 	_fermer_tiroir(false)
 	if entree.begins_with("console:"):
@@ -758,6 +769,12 @@ func _sur_navigation(page: String, params: Dictionary) -> void:
 		_mode_assistant = false
 		_appliquer_apparence()
 		_depuis_barre("accueil")
+		return
+	if page == "profils":
+		_ouvrir_profils(true)
+		return
+	if page == "profil_choisi":
+		_fermer_profils(params)
 		return
 	# On mémorise l'élément focalisé pour le retrouver au retour.
 	_actuelle["cle_focus"] = _cle_de(get_viewport().gui_get_focus_owner())
@@ -810,6 +827,8 @@ func _entree_barre(entree: Dictionary) -> String:
 			return "rechercher"
 		"assistant":
 			return "parametres"
+		"profils":
+			return "profil"
 		_:
 			return entree["page"]
 
@@ -863,7 +882,7 @@ func _retablir_focus() -> void:
 
 
 func _focus_navigation() -> void:
-	if _mode_assistant:
+	if _plein_ecran():
 		var initial: Control = _page.controle_initial() if _page != null else null
 		if initial != null:
 			initial.grab_focus()
@@ -956,6 +975,52 @@ func _theme_suivant() -> void:
 	Config.definir_theme(Config.THEMES[(i + 1) % Config.THEMES.size()])
 
 
+## Écrans sans barre latérale ni barre haute : assistant et « Qui joue ? ».
+func _plein_ecran() -> bool:
+	return _mode_assistant or _mode_profils
+
+
+## « Qui joue ? ». « retour » : B ramène à la page d'avant (ouvert depuis la barre).
+func _ouvrir_profils(retour: bool) -> void:
+	if retour and not _actuelle.is_empty() and not _mode_profils:
+		var focus: Control = get_viewport().gui_get_focus_owner()
+		_profils_depuis_barre = focus != null and _barre.is_ancestor_of(focus)
+		_actuelle["cle_focus"] = _cle_de(focus)
+		_historique.append(_actuelle)
+	_mode_profils = true
+	_fermer_tiroir(false)
+	_appliquer_apparence()
+	_ouvrir({"page": "profils", "parametres": {"retour": retour and not _historique.is_empty()}}, "")
+
+
+# Profil choisi (ou retour) : la page d'avant, l'accueil, ou les réglages d'un nouveau profil.
+func _fermer_profils(params: Dictionary) -> void:
+	_mode_profils = false
+	_appliquer_apparence()
+	if params.get("vers", "") == "parametres":
+		_historique.clear()
+		_ouvrir({"page": "parametres", "parametres": params}, "profil_nom_" + String(params.get("profil", "")))
+		return
+	if _historique.is_empty():
+		_depuis_barre("accueil")
+		return
+	# Ouvert depuis la barre : le focus y revient (hors tactile, où la barre est un tiroir).
+	var vers_barre: bool = _profils_depuis_barre and _format != "tactile"
+	var precedente: Dictionary = _historique.pop_back()
+	_ouvrir(precedente, precedente.get("cle_focus", ""), not vers_barre)
+	if vers_barre:
+		_barre.bouton("profil").grab_focus()
+
+
+# Nom ou avatar changé : la barre latérale (profil actif) suit, focus conservé.
+func _sur_profils_modifies() -> void:
+	var focus: Control = get_viewport().gui_get_focus_owner()
+	var dans_barre: bool = focus != null and _barre.is_ancestor_of(focus)
+	_barre.reconstruire()
+	if dans_barre:
+		_barre.bouton_actif().grab_focus()
+
+
 func _lancer_assistant() -> void:
 	_mode_assistant = true
 	_historique.clear()
@@ -972,7 +1037,7 @@ func _sur_bibliotheque() -> void:
 	_barre.reconstruire()
 	if dans_barre:
 		_barre.bouton_actif().grab_focus()
-	if _mode_assistant or _actuelle.is_empty() or not _actuelle["page"] in PAGES_BIBLIOTHEQUE:
+	if _plein_ecran() or _actuelle.is_empty() or not _actuelle["page"] in PAGES_BIBLIOTHEQUE:
 		return
 	var focus: Control = get_viewport().gui_get_focus_owner()
 	var dans_page: bool = focus != null and _page != null and _page.is_ancestor_of(focus)
@@ -987,7 +1052,7 @@ func _sur_collections() -> void:
 	_barre.reconstruire()
 	if dans_barre:
 		_barre.bouton_actif().grab_focus()
-	if _mode_assistant or _actuelle.is_empty() or _actuelle["page"] != "liste_jeux":
+	if _plein_ecran() or _actuelle.is_empty() or _actuelle["page"] != "liste_jeux":
 		return
 	var params: Dictionary = _actuelle["parametres"]
 	if params.get("collection", "") != "perso":

@@ -11,6 +11,8 @@ signal scan_termine(nb_jeux: int, nb_consoles: int)
 
 const CHEMIN_EXEMPLE: String = "res://data/exemple_bibliotheque.json"
 const DOSSIER_JEUX: String = "jeux"
+## Champs propres au profil (voir Profils.DEFAUTS) : jamais écrits dans les fiches.
+const CHAMPS_PROFIL: Array[String] = ["favori", "statut", "temps_jeu_s", "derniere_session"]
 # Emplacements habituels d'un dossier de ROMs, cherchés à la racine de chaque
 # lecteur (Windows) ou du dossier personnel (Linux) pour l'assistant.
 const CANDIDATS_ROMS: Array = [
@@ -32,7 +34,43 @@ var _scan_en_cours: bool = false
 
 
 func _ready() -> void:
+	Profils.profil_change.connect(_sur_profil_change)
 	charger()
+
+
+# --- Profils ---
+# Favoris, statut, temps de jeu et dernière session appartiennent au profil actif :
+# ils sont recopiés dans les fiches en mémoire, et jamais écrits dans jeux/<console>.json.
+
+func _appliquer_profil() -> void:
+	if not Profils.gere():
+		return
+	if Profils.a_migrer():
+		Profils.adopter(_par_id.values())
+	for fiche: Dictionary in _par_id.values():
+		fiche.merge(Profils.donnees_jeu(fiche["id"]), true)
+
+
+func _sur_profil_change() -> void:
+	_appliquer_profil()
+	bibliotheque_changee.emit()
+
+
+## Enregistre un changement des champs du profil (favori, statut, temps de jeu).
+func _memoriser_perso(fiche: Dictionary) -> void:
+	Profils.memoriser(fiche)
+
+
+## Fiches telles qu'écrites sur disque : sans les champs propres au profil.
+static func _pour_disque(liste: Array) -> Array:
+	var resultat: Array = []
+	for fiche: Variant in liste:
+		if fiche is Dictionary:
+			var copie: Dictionary = fiche.duplicate()
+			for champ: String in CHAMPS_PROFIL:
+				copie.erase(champ)
+			resultat.append(copie)
+	return resultat
 
 
 # --- Lecture ---
@@ -185,7 +223,7 @@ func basculer_favori(id: String) -> bool:
 	if fiche.is_empty():
 		return false
 	fiche["favori"] = not fiche["favori"]
-	_enregistrer_console(console_de(id))
+	_memoriser_perso(fiche)
 	jeu_modifie.emit(id)
 	return fiche["favori"]
 
@@ -223,7 +261,7 @@ func enregistrer_session(id: String, duree_s: int) -> void:
 	fiche["derniere_session"] = Time.get_datetime_string_from_system()
 	if fiche["statut"] == "jamais":
 		fiche["statut"] = "en-cours"
-	_enregistrer_console(console_de(id))
+	_memoriser_perso(fiche)
 	jeu_modifie.emit(id)
 
 
@@ -232,7 +270,7 @@ func definir_statut(id: String, statut: String) -> void:
 	if fiche.is_empty() or not statut in ["jamais", "en-cours", "termine"]:
 		return
 	fiche["statut"] = statut
-	_enregistrer_console(console_de(id))
+	_memoriser_perso(fiche)
 	jeu_modifie.emit(id)
 
 
@@ -298,6 +336,7 @@ func installer(par_console: Dictionary) -> void:
 			_cles_recherche[fiche["id"]] = _cle_recherche(console, fiche)
 		liste.sort_custom(trier_par_titre)
 		_jeux_par_console[console] = liste
+	_appliquer_profil()
 	_indexer_recherche()
 	_charger_collections()
 	bibliotheque_changee.emit()
@@ -339,7 +378,7 @@ func _ecrire_tout(dossier_jeux: String, par_console: Dictionary) -> PackedString
 				a_ecrire[nom.get_basename()] = []
 	for console: String in a_ecrire:
 		var chemin: String = dossier_jeux.path_join(console + ".json")
-		if not Fichiers.ecrire_json(chemin, a_ecrire[console]):
+		if not Fichiers.ecrire_json(chemin, _pour_disque(a_ecrire[console])):
 			echecs.append(chemin)
 	return echecs
 
@@ -361,7 +400,7 @@ func _enregistrer_console(console: String) -> void:
 	if Config.mode_demo or Config.dossier_donnees.is_empty():
 		return
 	var chemin: String = Config.chemin_donnees(DOSSIER_JEUX).path_join(console + ".json")
-	if not Fichiers.ecrire_json(chemin, _jeux_par_console.get(console, [])):
+	if not Fichiers.ecrire_json(chemin, _pour_disque(_jeux_par_console.get(console, []))):
 		Journal.erreur("Impossible d'enregistrer : %s" % chemin)
 
 

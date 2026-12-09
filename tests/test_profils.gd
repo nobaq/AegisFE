@@ -1,0 +1,124 @@
+extends Node
+## Test de V7 : deux profils ont chacun leurs favoris et leur temps de jeu, sans se mélanger.
+# Travaille dans un dossier de données temporaire (tests/tmp_profils), vidé à la fin.
+# Lancement : Godot --headless --path <projet> res://tests/test_profils.tscn
+
+const DOSSIER_TEST: String = "res://tests/tmp_profils"
+
+var _echecs: int = 0
+var _verifs: int = 0
+
+
+func _ready() -> void:
+	var dossier: String = ProjectSettings.globalize_path(DOSSIER_TEST)
+	_vider(dossier)
+	DirAccess.make_dir_recursive_absolute(dossier)
+	Journal.definir_fichier("")
+	Config.mode_demo = false
+	Config.dossier_donnees = dossier
+
+	# Fiches d'avant les profils : le premier profil reprend favori et temps de jeu.
+	var a: Dictionary = AnalyseRoms.fiche_vide("snes", "Chrono Trigger.sfc")
+	a["titre"] = "Chrono Trigger"
+	a["favori"] = true
+	a["temps_jeu_s"] = 100
+	a["statut"] = "en-cours"
+	a["derniere_session"] = "2026-12-01T10:00:00"
+	var b: Dictionary = AnalyseRoms.fiche_vide("snes", "Super Metroid.sfc")
+	b["titre"] = "Super Metroid"
+	Bibliotheque.installer({"snes": [a, b]})
+	var id_a: String = "snes/Chrono Trigger.sfc"
+	var id_b: String = "snes/Super Metroid.sfc"
+
+	_egal("un profil créé au premier lancement", Profils.nombre(), 1)
+	var premier: String = Profils.id_actif()
+	_egal("données reprises : favori", Bibliotheque.jeu(id_a)["favori"], true)
+	_egal("données reprises : temps", Bibliotheque.jeu(id_a)["temps_jeu_s"], 100)
+	_vrai("pas d'écran de choix avec un seul profil", not Profils.doit_choisir())
+
+	var lea: String = Profils.creer("  Léa  ")
+	_egal("nom nettoyé", Profils.obtenir(lea)["nom"], "Léa")
+	_vrai("écran de choix avec deux profils", Profils.doit_choisir())
+	Profils.choisir(lea)
+	_vrai("profil choisi : plus d'écran de choix", not Profils.doit_choisir())
+	_egal("Léa ne voit pas le favori du premier profil", Bibliotheque.jeu(id_a)["favori"], false)
+	_egal("Léa ne voit pas son temps de jeu", Bibliotheque.jeu(id_a)["temps_jeu_s"], 0)
+	_egal("Léa : aucun récent", Bibliotheque.recents().size(), 0)
+
+	Bibliotheque.basculer_favori(id_b)
+	Bibliotheque.enregistrer_session(id_b, 60)
+	_egal("Léa : un favori", Bibliotheque.compter_favoris(), 1)
+	_egal("Léa : temps total", Bibliotheque.temps_total(), 60)
+	_egal("Léa : Super Metroid en cours", Bibliotheque.jeu(id_b)["statut"], "en-cours")
+
+	Profils.choisir(premier)
+	_egal("premier profil : favori retrouvé", Bibliotheque.jeu(id_a)["favori"], true)
+	_egal("premier profil : pas le favori de Léa", Bibliotheque.jeu(id_b)["favori"], false)
+	_egal("premier profil : temps total", Bibliotheque.temps_total(), 100)
+	_egal("premier profil : Super Metroid jamais lancé", Bibliotheque.jeu(id_b)["statut"], "jamais")
+
+	# Les fiches communes ne gardent aucun champ de profil.
+	Bibliotheque.definir_coeur(id_a, "")
+	var disque: Variant = Fichiers.lire_json(Config.chemin_donnees("jeux/snes.json"))
+	_vrai("fiches communes sans champ de profil", disque is Array and not (disque[0] as Dictionary).has("favori") and not (disque[0] as Dictionary).has("temps_jeu_s"))
+
+	# Tout est relu depuis le disque.
+	Profils.renommer(lea, "Léa B.")
+	Profils.definir_couleur(lea, Profils.COULEURS[4])
+	Profils._dossier_charge = ""
+	Profils.choisir(lea)
+	_egal("relecture : nom", Profils.obtenir(lea)["nom"], "Léa B.")
+	_egal("relecture : couleur", Profils.obtenir(lea)["couleur"], Profils.COULEURS[4])
+	_egal("relecture : temps de Léa", Bibliotheque.jeu(id_b)["temps_jeu_s"], 60)
+	_egal("relecture : profil actif mémorisé", Profils.id_actif(), lea)
+	_egal("initiale", Profils.initiale("léa"), "L")
+
+	_vrai("suppression de Léa", Profils.supprimer(lea))
+	_egal("retour au premier profil", Profils.id_actif(), premier)
+	_egal("ses données sont de retour", Bibliotheque.jeu(id_a)["favori"], true)
+	_vrai("le dernier profil ne se supprime pas", not Profils.supprimer(premier))
+
+	# Avatar : l'image est copiée dans les données et recadrée en carré.
+	var source: String = dossier.path_join("photo.png")
+	Image.create(300, 200, false, Image.FORMAT_RGB8).save_png(source)
+	_egal("image d'avatar acceptée", Profils.definir_image(premier, source), "")
+	var avatar: Texture2D = Profils.image(premier)
+	_vrai("avatar carré", avatar != null and avatar.get_width() == avatar.get_height())
+	Profils.retirer_image(premier)
+	_vrai("image retirée", Profils.image(premier) == null)
+
+	_vider(dossier)
+	print("--- %d vérifications, %d échec(s)" % [_verifs, _echecs])
+	get_tree().quit(1 if _echecs > 0 else 0)
+
+
+# Dossier temporaire du test uniquement (sous tests/), jamais ailleurs.
+func _vider(dossier: String) -> void:
+	if not dossier.ends_with("tests/tmp_profils") or not DirAccess.dir_exists_absolute(dossier):
+		return
+	for sous: String in DirAccess.get_directories_at(dossier):
+		_vider_sous(dossier.path_join(sous))
+	for nom: String in DirAccess.get_files_at(dossier):
+		DirAccess.remove_absolute(dossier.path_join(nom))
+	DirAccess.remove_absolute(dossier)
+
+
+func _vider_sous(chemin: String) -> void:
+	for sous: String in DirAccess.get_directories_at(chemin):
+		_vider_sous(chemin.path_join(sous))
+	for nom: String in DirAccess.get_files_at(chemin):
+		DirAccess.remove_absolute(chemin.path_join(nom))
+	DirAccess.remove_absolute(chemin)
+
+
+func _egal(libelle: String, obtenu: Variant, attendu: Variant) -> void:
+	_verifs += 1
+	if obtenu == attendu:
+		print("ok     %s" % libelle)
+	else:
+		_echecs += 1
+		print("ÉCHEC  %s : obtenu %s, attendu %s" % [libelle, obtenu, attendu])
+
+
+func _vrai(libelle: String, condition: bool) -> void:
+	_egal(libelle, condition, true)

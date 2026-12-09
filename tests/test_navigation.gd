@@ -83,6 +83,18 @@ func _parcours(format: String) -> void:
 	_exiger_entree("Quitter")
 	for i: int in 20:
 		await _appuyer("ui_up")
+	_exiger_entree("Changer de profil")
+	# « Qui joue ? » : le profil actif a le focus, B ramène là où on était.
+	await _appuyer("ui_accept")
+	await _images(3)
+	_exiger_cle("profil_demo", "")
+	await _appuyer("ui_cancel")
+	await _images(3)
+	if tactile:
+		await _appuyer("ui_cancel")
+	else:
+		_exiger_entree("Changer de profil")
+		await _appuyer("ui_down")
 	_exiger_entree("Accueil")
 	# Rechercher (champ de saisie) -> retour vers la barre.
 	await _appuyer("ui_down")
@@ -118,8 +130,8 @@ func _parcours(format: String) -> void:
 	await _images(3)
 	_exiger_prefixe("onglet_")
 	# Chaque onglet s'ouvre à la manette et se parcourt sans perdre le focus.
-	for onglet: String in ["medias", "screenscraper", "emulateurs", "a_propos", "apparence"]:
-		for i: int in 6:
+	for onglet: String in ["profils", "medias", "screenscraper", "emulateurs", "a_propos", "apparence"]:
+		for i: int in 8:
 			if _cle_focus() == "onglet_" + onglet:
 				break
 			await _appuyer("ui_right")
@@ -134,7 +146,7 @@ func _parcours(format: String) -> void:
 					break
 				await _appuyer("ui_up")
 			# Revenir au premier onglet pour reprendre la recherche vers la droite.
-			for i: int in 6:
+			for i: int in 8:
 				await _appuyer("ui_left")
 	for i: int in 20:
 		if _cle_focus().begins_with("theme_"):

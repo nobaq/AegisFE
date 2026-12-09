@@ -25,7 +25,11 @@ func titre_page() -> String:
 
 
 func _ready() -> void:
+	if parametres.has("onglet"):
+		_onglet = String(parametres["onglet"])
 	_colonne = creer_colonne()
+	Profils.profils_modifies.connect(_sur_profils)
+	Profils.profil_change.connect(_sur_profils)
 	Bibliotheque.scan_progression.connect(_sur_progression)
 	Bibliotheque.scan_termine.connect(_sur_scan_termine)
 	Scraper.import_progression.connect(_sur_import_progression)
@@ -47,6 +51,8 @@ func _construire() -> void:
 	match _onglet:
 		"bibliotheque":
 			_bibliotheque()
+		"profils":
+			_profils()
 		"medias":
 			_jaquettes()
 			_videos()
@@ -85,7 +91,7 @@ func _onglets() -> void:
 	_colonne.add_child(rangee)
 	var groupe := ButtonGroup.new()
 	for onglet: Array in [
-		["bibliotheque", tr("Bibliothèque")], ["medias", tr("Médias")], ["screenscraper", tr("ScreenScraper")],
+		["bibliotheque", tr("Bibliothèque")], ["profils", tr("Profils")], ["medias", tr("Médias")], ["screenscraper", tr("ScreenScraper")],
 		["emulateurs", tr("Émulateurs")], ["apparence", tr("Apparence")], ["a_propos", tr("À propos")],
 	]:
 		var b: Button = _puce(onglet[1], "onglet_" + onglet[0], onglet[0] == _onglet, _choisir_onglet.bind(onglet[0]))
@@ -735,6 +741,151 @@ func _a_propos() -> void:
 		tr("Polices : Fraunces et Inter (licence SIL Open Font License)"),
 	]:
 		bloc.add_child(_texte(texte, ""))
+
+
+# --- Profils ---
+# Un profil par personne : nom et avatar (initiale sur une couleur, ou image),
+# sans mot de passe. Favoris, temps de jeu, statut et récents sont propres à chacun.
+
+const FILTRES_IMAGE: PackedStringArray = ["*.png, *.jpg, *.jpeg, *.webp ; Images"]
+
+## Profil dont la suppression attend confirmation (second appui).
+var _a_supprimer: String = ""
+var _message_profils: Label
+
+
+func _profils() -> void:
+	var bloc: VBoxContainer = _bloc(tr("Profils"),
+		tr("Un profil par personne, sans mot de passe : favoris, temps de jeu, statut et récents sont propres à chacun. La collection, les médias et les réglages restent communs."))
+	var e: float = echelle()
+	if not Profils.gere():
+		bloc.add_child(_texte(tr("Les réglages de démonstration ne sont pas enregistrés."), "TexteSecondaire"))
+	for profil: Dictionary in Profils.profils():
+		bloc.add_child(_carte_profil(profil, e))
+	var ajouter: Button = bouton(tr("Ajouter un profil"), "profil_ajouter", "ajouter", _ajouter_profil)
+	ajouter.disabled = not Profils.gere()
+	var actions: HFlowContainer = _rangee(bloc, e)
+	actions.add_child(ajouter)
+	_message_profils = _texte(tr("Avec plusieurs profils, AegisFE demande « Qui joue ? » au démarrage."), "TexteSecondaire")
+	bloc.add_child(_message_profils)
+
+
+func _carte_profil(profil: Dictionary, e: float) -> PanelContainer:
+	var id: String = profil["id"]
+	var actif: bool = id == Profils.id_actif()
+	var cadre := PanelContainer.new()
+	cadre.theme_type_variation = "Encadre"
+	var ligne := HBoxContainer.new()
+	ligne.add_theme_constant_override("separation", roundi(22 * e))
+	cadre.add_child(ligne)
+	var avatar: Avatar = Avatar.creer(profil, 88 * e)
+	avatar.size_flags_vertical = Control.SIZE_SHRINK_BEGIN
+	ligne.add_child(avatar)
+
+	var reglages := VBoxContainer.new()
+	reglages.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	reglages.add_theme_constant_override("separation", roundi(12 * e))
+	ligne.add_child(reglages)
+
+	var tete: HFlowContainer = _rangee(reglages, e)
+	var nom: LineEdit = _champ(tr("Nom du profil"), String(profil["nom"]), "profil_nom_" + id, false)
+	nom.max_length = Profils.NOM_MAX
+	nom.editable = Profils.gere()
+	# Enregistré à la validation ou en quittant le champ (manette : flèche bas).
+	nom.text_submitted.connect(func(texte: String) -> void: Profils.renommer(id, texte))
+	nom.focus_exited.connect(func() -> void:
+		if is_instance_valid(nom):
+			Profils.renommer(id, nom.text)
+	)
+	tete.add_child(nom)
+	if actif:
+		var etiquette: Label = _texte(tr("Profil actif"), "TexteAccent")
+		etiquette.autowrap_mode = TextServer.AUTOWRAP_OFF
+		etiquette.size_flags_vertical = Control.SIZE_SHRINK_CENTER
+		tete.add_child(etiquette)
+
+	var couleurs: HFlowContainer = _rangee(reglages, e)
+	for hex: String in Profils.COULEURS:
+		couleurs.add_child(_pastille_profil(id, hex, hex == String(profil.get("couleur", "")), e))
+
+	var actions: HFlowContainer = _rangee(reglages, e)
+	var image: Button = bouton(tr("Choisir une image…"), "profil_image_" + id, "dossier", _choisir_avatar.bind(id))
+	image.disabled = not Profils.gere()
+	actions.add_child(image)
+	if profil.has("image"):
+		actions.add_child(bouton(tr("Retirer l'image"), "profil_retirer_image_" + id, "", Profils.retirer_image.bind(id)))
+	if not actif:
+		actions.add_child(bouton(tr("Utiliser ce profil"), "profil_utiliser_" + id, "jouer", Profils.choisir.bind(id)))
+	if Profils.nombre() > 1:
+		var texte: String = tr("Confirmer la suppression") if _a_supprimer == id else tr("Supprimer")
+		var supprimer: Button = bouton(texte, "profil_supprimer_" + id, "fermer", _supprimer_profil.bind(id))
+		actions.add_child(supprimer)
+	return cadre
+
+
+# Pastille ronde de couleur ; l'anneau de focus du thème reste visible autour.
+func _pastille_profil(id: String, hex: String, choisie: bool, e: float) -> Button:
+	var b: Button = bouton("", "profil_couleur_%s_%s" % [id, hex.trim_prefix("#")], "", Profils.definir_couleur.bind(id, hex))
+	b.tooltip_text = tr("Couleur de l'avatar")
+	b.custom_minimum_size = Vector2(44, 44) * e
+	b.disabled = not Profils.gere()
+	for etat: String in ["normal", "hover", "pressed", "hover_pressed", "disabled"]:
+		var style := StyleBoxFlat.new()
+		style.bg_color = Color(hex).lightened(0.12) if etat.begins_with("hover") else Color(hex)
+		style.set_corner_radius_all(roundi(22 * e))
+		if choisie:
+			style.set_border_width_all(roundi(4 * e))
+			style.border_color = Config.palette().texte
+		b.add_theme_stylebox_override(etat, style)
+	return b
+
+
+func _ajouter_profil() -> void:
+	var id: String = Profils.creer()
+	if not id.is_empty():
+		_reconstruire("profil_nom_" + id)
+
+
+func _supprimer_profil(id: String) -> void:
+	# Premier appui : le bouton demande confirmation ; second appui : suppression.
+	if _a_supprimer != id:
+		_a_supprimer = id
+		_reconstruire("profil_supprimer_" + id)
+		return
+	_a_supprimer = ""
+	Profils.supprimer(id)
+	_reconstruire.call_deferred("profil_ajouter")
+
+
+func _choisir_avatar(id: String) -> void:
+	choisir_fichier(tr("Image pour %s") % String(Profils.obtenir(id).get("nom", "")), "", FILTRES_IMAGE, _avatar_choisi.bind(id))
+
+
+func _avatar_choisi(chemin: String, id: String) -> void:
+	var erreur: String = Profils.definir_image(id, chemin)
+	if not erreur.is_empty() and is_instance_valid(_message_profils):
+		_message_profils.text = erreur
+
+
+# Profil modifié ou changé : l'onglet se redessine, différé pour garder le focus
+# là où il vient d'aller (sortie du champ de nom à la manette).
+func _sur_profils() -> void:
+	if _onglet == "profils":
+		_reconstruire_garder_focus.call_deferred()
+
+
+func _reconstruire_garder_focus() -> void:
+	if not is_inside_tree():
+		return
+	var focus: Control = get_viewport().gui_get_focus_owner()
+	var cle: String = ""
+	var noeud: Node = focus
+	while noeud != null and noeud != self:
+		if noeud.has_meta("cle"):
+			cle = String(noeud.get_meta("cle"))
+			break
+		noeud = noeud.get_parent()
+	_reconstruire(cle)
 
 
 func _bloc(titre: String, aide: String) -> VBoxContainer:

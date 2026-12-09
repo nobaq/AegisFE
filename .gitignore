@@ -23,3 +23,6 @@ portable.txt
 
 # Dossier de données choisi dans le projet (fiches, journal, médias) : propre à la machine
 /jaquettes/
+
+# Dossier temporaire du test des profils
+/tests/tmp_profils/

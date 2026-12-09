@@ -26,6 +26,7 @@ boot_splash/use_filter=true
 Journal="*res://autoload/journal.gd"
 Config="*res://autoload/config.gd"
 Plateformes="*res://autoload/plateformes.gd"
+Profils="*res://autoload/profils.gd"
 Bibliotheque="*res://autoload/bibliotheque.gd"
 Scraper="*res://autoload/scraper.gd"
 Lanceur="*res://autoload/lanceur.gd"

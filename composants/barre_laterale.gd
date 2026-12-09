@@ -56,6 +56,11 @@ func definir_active(entree: String) -> void:
 			(libelle as Label).add_theme_color_override("font_color", Config.palette().accent_doux() if actif else Config.palette().texte_clair())
 
 
+## Bouton d'une entrée (repli : l'entrée active).
+func bouton(entree: String) -> Button:
+	return _boutons.get(entree, bouton_actif())
+
+
 func bouton_actif() -> Button:
 	return _boutons.get(_entree_visible(active), _boutons.get("accueil"))
 
@@ -113,6 +118,10 @@ func reconstruire() -> void:
 
 	var ordre: Array[Button] = []
 	_section(liste, tr("Espace"), e, true)
+	# Profil actif en tête : un appui ouvre « Qui joue ? ».
+	var profil: Button = _entree(liste, "profil", String(Profils.actif().get("nom", "")), "", e)
+	profil.tooltip_text = tr("Changer de profil")
+	ordre.append(profil)
 	ordre.append(_entree(liste, "accueil", tr("Accueil"), "accueil", e))
 	ordre.append(_entree(liste, "rechercher", tr("Rechercher"), "rechercher", e))
 
@@ -310,7 +319,14 @@ func _entree(parent: Control, entree: String, texte: String, icone: String, e: f
 	marge.add_child(ligne)
 
 	# Icône ou pastille dans une case de 19 px : les libellés restent alignés.
-	if not icone.is_empty():
+	if entree == "profil":
+		# Avatar un peu plus grand que les icônes, centré sur la même colonne.
+		var case_avatar := CenterContainer.new()
+		case_avatar.custom_minimum_size = Vector2(19, 19) * e * (1.2 if _compact else 1.0)
+		case_avatar.size_flags_vertical = Control.SIZE_SHRINK_CENTER
+		case_avatar.add_child(Avatar.creer(Profils.actif(), (30 if _compact else 26) * e))
+		ligne.add_child(case_avatar)
+	elif not icone.is_empty():
 		var image := TextureRect.new()
 		image.texture = load("res://icones/%s.svg" % icone)
 		image.expand_mode = TextureRect.EXPAND_IGNORE_SIZE
