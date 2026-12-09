@@ -268,6 +268,39 @@ const DRAPEAUX_INTENT: Dictionary = {
 	"clear_top": 0x04000000,
 	"no_history": 0x40000000,
 }
+# FLAG_GRANT_READ_URI_PERMISSION : l'émulateur peut lire le lien content:// reçu.
+const DRAPEAU_LECTURE_LIEN: int = 0x00000001
+
+
+## Lien du stockage Android (SAF) vers le jeu, rattaché à son dossier :
+## l'émulateur le lit avec ses propres droits, s'il a reçu ce dossier (ou un
+## dossier parent) dans ses réglages. Eden n'affiche l'image qu'avec ce lien.
+func lien_saf(rom: String) -> String:
+	var volume: String = ""
+	var relatif: String = ""
+	if rom.begins_with("/storage/emulated/0/"):
+		volume = "primary"
+		relatif = rom.trim_prefix("/storage/emulated/0/")
+	elif rom.begins_with("/storage/"):
+		# Carte SD : /storage/XXXX-XXXX/…
+		var morceaux: PackedStringArray = rom.trim_prefix("/storage/").split("/", true, 1)
+		if morceaux.size() < 2:
+			return ""
+		volume = morceaux[0]
+		relatif = morceaux[1]
+	else:
+		return ""
+	var arbre: String = (volume + ":" + relatif.get_base_dir()).uri_encode()
+	var document: String = (volume + ":" + relatif).uri_encode()
+	return "content://com.android.externalstorage.documents/tree/%s/document/%s" % [arbre, document]
+
+
+# Lien content:// du jeu, par le FileProvider d'AegisFE : les émulateurs sans
+# droit de stockage (Eden, Dolphin, AetherSX2) lisent ainsi le jeu, sans copie.
+func _lien_rom(activite: Object, rom: String) -> Object:
+	var fichier: Object = JavaClassWrapper.wrap("java.io.File").call("File", rom)
+	var autorite: String = String(activite.call("getPackageName")) + ".fileprovider"
+	return JavaClassWrapper.wrap("androidx.core.content.FileProvider").call("getUriForFile", activite, autorite, fichier)
 
 
 func _lancer_intent(id: String, fiche: Dictionary, console: String, profil: String, intent_profil: Dictionary, rom: String) -> bool:
@@ -345,14 +378,33 @@ func _demarrer_intent(id: String, fiche: Dictionary, console: String, profil: St
 		intent.call("setClassName", paquet, nom_activite)
 	intent.call("setAction", String(intent_profil.get("action", "android.intent.action.MAIN")))
 	var resume: PackedStringArray = ["%s/%s" % [paquet, nom_activite]]
+	var donnees: String = String(intent_profil.get("donnees", ""))
 	var extras: Dictionary = intent_profil.get("extras", {})
+	# {rom_uri} (données ou extra) : le jeu passe en lien content:// accordé en
+	# lecture, porté par les données de l'intent pour que l'accord s'applique.
+	var veut_lien: bool = donnees.contains("{rom_uri}") or JSON.stringify(extras).contains("{rom_uri}")
+	var lien_rom: String = ""
+	if veut_lien:
+		var lien: Object = _lien_rom(activite, rom)
+		if lien == null:
+			return _echec(id, tr("Impossible de transmettre le jeu à l'émulateur."), "lien content:// pour " + rom)
+		lien_rom = String(lien.call("toString"))
+		if donnees.is_empty():
+			intent.call("setData", lien)
+	if not donnees.is_empty():
+		var texte: String = _remplacer(donnees.replace("{rom_uri}", lien_rom).replace("{rom_saf}", lien_saf(rom)), rom, "").replace("{paquet}", paquet)
+		intent.call("setData", JavaClassWrapper.wrap("android.net.Uri").call("parse", texte))
+		resume.append("donnees=" + texte)
+	var lecture_accordee: bool = veut_lien
 	for cle: String in extras:
-		var valeur: String = _remplacer(String(extras[cle]), rom, "").replace("{paquet}", paquet)
+		var valeur: String = _remplacer(String(extras[cle]).replace("{rom_uri}", lien_rom).replace("{rom_saf}", lien_saf(rom)), rom, "").replace("{paquet}", paquet)
 		intent.call("putExtra", cle, valeur)
 		resume.append("%s=%s" % [cle, valeur])
 	var drapeaux: int = DRAPEAUX_INTENT["new_task"]
 	for nom: Variant in intent_profil.get("drapeaux", []):
 		drapeaux |= int(DRAPEAUX_INTENT.get(String(nom), 0))
+	if lecture_accordee:
+		drapeaux |= DRAPEAU_LECTURE_LIEN
 	intent.call("addFlags", drapeaux)
 	_commande = " ".join(resume)
 	activite.call("startActivity", intent)

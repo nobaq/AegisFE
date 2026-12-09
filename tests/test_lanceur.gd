@@ -60,6 +60,15 @@ func _ready() -> void:
 	fiche["coeur"] = "disparu"
 	_verifier(Lanceur.profil_du_jeu(fiche) == "long", "profil inconnu remplacé par le défaut")
 
+	# Lien SAF (Android) : forme acceptée par Eden, vérifiée sur un S26 Ultra.
+	_verifier(Lanceur.lien_saf("/storage/emulated/0/Emulateur/Switch/Roms/Pokemon Brilliant Diamond.nsp") == \
+		"content://com.android.externalstorage.documents/tree/primary%3AEmulateur%2FSwitch%2FRoms/document/primary%3AEmulateur%2FSwitch%2FRoms%2FPokemon%20Brilliant%20Diamond.nsp",
+		"lien SAF du stockage interne")
+	_verifier(Lanceur.lien_saf("/storage/1234-ABCD/Roms/jeu.nsp") == \
+		"content://com.android.externalstorage.documents/tree/1234-ABCD%3ARoms/document/1234-ABCD%3ARoms%2Fjeu.nsp",
+		"lien SAF d'une carte SD")
+	_verifier(Lanceur.lien_saf("H:/Emulateurs/Roms/jeu.nsp").is_empty(), "pas de lien SAF hors d'Android")
+
 	print("--- %d vérifications, %d échec(s)" % [_verifications, _echecs])
 	get_tree().quit(1 if _echecs > 0 else 0)
 
