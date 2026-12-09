@@ -560,7 +560,10 @@ func _construire_ecran_partie() -> void:
 	_partie_detail = _libelle_centre(colonne, "TexteSecondaire")
 	_partie_duree = _libelle_centre(colonne, "SousTitre")
 	var aide: Label = _libelle_centre(colonne, "TexteSecondaire")
-	aide.text = tr("AegisFE attend la fin de la partie : quittez l'émulateur pour revenir ici.")
+	if OS.get_name() == "Android":
+		aide.text = tr("AegisFE attend la fin de la partie : quittez l'émulateur pour revenir ici.")
+	else:
+		aide.text = tr("AegisFE attend la fin de la partie : quittez l'émulateur, ou maintenez Select + Start sur la manette, pour revenir ici.")
 	var espace := Control.new()
 	espace.custom_minimum_size = Vector2(0, 16)
 	colonne.add_child(espace)

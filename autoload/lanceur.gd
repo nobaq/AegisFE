@@ -332,6 +332,60 @@ func forcer_arret() -> void:
 		OS.kill(_pid)
 
 
+# --- Retour à AegisFE à la manette ---
+# Select + Start maintenus pendant la partie : l'émulateur reçoit une demande de
+# fermeture (comme la croix de sa fenêtre), puis est arrêté s'il ne répond pas.
+# Windows seulement : sur Android, AegisFE est suspendu pendant la partie.
+
+const BOUTONS_RETOUR: Array[JoyButton] = [JOY_BUTTON_BACK, JOY_BUTTON_START]
+const DUREE_COMBO_MS: int = 1200
+## Délai laissé à l'émulateur pour se fermer seul avant l'arrêt forcé.
+const DELAI_FERMETURE_MS: int = 6000
+
+var _combo_depuis_ms: int = 0
+var _fermeture_depuis_ms: int = 0
+
+
+func _process(_delta: float) -> void:
+	if _pid <= 0 or _intent_actif:
+		_combo_depuis_ms = 0
+		return
+	if _fermeture_depuis_ms > 0:
+		if Time.get_ticks_msec() - _fermeture_depuis_ms > DELAI_FERMETURE_MS and OS.is_process_running(_pid):
+			Journal.avertissement("L'émulateur ne s'est pas fermé : arrêt forcé (pid %d)" % _pid)
+			OS.kill(_pid)
+			_fermeture_depuis_ms = 0
+		return
+	if not _combo_tenu():
+		_combo_depuis_ms = 0
+		return
+	if _combo_depuis_ms == 0:
+		_combo_depuis_ms = Time.get_ticks_msec()
+	elif Time.get_ticks_msec() - _combo_depuis_ms >= DUREE_COMBO_MS:
+		_combo_depuis_ms = 0
+		fermer_emulateur()
+
+
+func _combo_tenu() -> bool:
+	for manette: int in Input.get_connected_joypads():
+		if BOUTONS_RETOUR.all(func(b: JoyButton) -> bool: return Input.is_joy_button_pressed(manette, b)):
+			return true
+	return false
+
+
+## Demande poliment à l'émulateur de se fermer (sa progression non sauvegardée
+## est celle qu'il perdrait avec sa propre croix), arrêt forcé ensuite.
+func fermer_emulateur() -> void:
+	if _pid <= 0 or _fermeture_depuis_ms > 0:
+		return
+	Journal.info("Fermeture de l'émulateur demandée à la manette (pid %d)" % _pid)
+	_fermeture_depuis_ms = Time.get_ticks_msec()
+	if systeme() == "windows":
+		OS.execute("taskkill", ["/PID", str(_pid), "/T"])
+	else:
+		OS.kill(_pid)
+
+
 func _verifier() -> void:
 	if not en_cours() or OS.is_process_running(_pid):
 		return
@@ -341,7 +395,11 @@ func _verifier() -> void:
 	var id: String = _id
 	_pid = -1
 	_id = ""
+	_fermeture_depuis_ms = 0
 	_restaurer_reglages()
+	# L'émulateur fermé, AegisFE repasse devant : la manette y retrouve la main.
+	if systeme() == "windows":
+		DisplayServer.window_move_to_foreground()
 	if duree < DUREE_MIN_S:
 		_echec(id, tr("L'émulateur s'est fermé aussitôt (moins de %d s). Vérifiez l'émulateur, ses BIOS et le fichier du jeu ; la commande est notée dans le journal.") % int(DUREE_MIN_S), _commande)
 		return
