@@ -9,7 +9,7 @@
 
 #define Nom "AegisFE"
 #ifndef Version
-  #define Version "0.1.0"
+  #define Version "0.2.0"
 #endif
 #ifndef Source
   #define Source "..\..\..\Exports\AegisFE\windows"
