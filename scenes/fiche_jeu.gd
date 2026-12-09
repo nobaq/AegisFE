@@ -1798,6 +1798,7 @@ func _creer_visionneuse() -> void:
 	_vue.size_flags_vertical = Control.SIZE_EXPAND_FILL
 	centre.add_child(_vue)
 	_lecteur = VideoStreamPlayer.new()
+	_lecteur.add_to_group("video_sonore")
 	_lecteur.expand = true
 	_lecteur.size_flags_vertical = Control.SIZE_EXPAND_FILL
 	_lecteur.hide()
@@ -1908,7 +1909,8 @@ const BADGES_MAX: int = 48
 
 func _succes_ra(parent: VBoxContainer, e: float) -> void:
 	_ra_zone = null
-	if not Succes.disponible(_fiche):
+	var ps3: bool = _trophees_ps3_possibles()
+	if not ps3 and not Succes.disponible(_fiche):
 		return
 	var p: Palette = Config.palette()
 	var cadre := PanelContainer.new()
@@ -1924,9 +1926,36 @@ func _succes_ra(parent: VBoxContainer, e: float) -> void:
 	_ra_zone.add_theme_constant_override("separation", roundi(8 * e))
 	cadre.add_child(_ra_zone)
 	_remplir_succes_ra()
-	if not _ra_demande:
-		_ra_demande = true
+	if _ra_demande:
+		return
+	_ra_demande = true
+	if ps3:
+		_demander_trophees_ps3()
+	else:
 		Succes.demander(_fiche)
+
+
+# Trophées PS3 : lus dans les dossiers de RPCS3, sans compte. Même règle que
+# les succès : seulement pour les profils autorisés.
+func _trophees_ps3_possibles() -> bool:
+	if _fiche.is_empty() or Config.mode_demo or Lanceur.systeme() != "windows":
+		return false
+	if Bibliotheque.console_de(_fiche["id"]) != "ps3" or not Profils.succes(Profils.id_actif()):
+		return false
+	return Lanceur.profils("ps3").has("rpcs3")
+
+
+func _demander_trophees_ps3() -> void:
+	var id: String = _fiche["id"]
+	var chemin: String = String(_fiche.get("chemin", ""))
+	var exe: String = Lanceur.trouver_executable("ps3", "rpcs3")
+	if exe.is_empty():
+		_sur_progression_ra(id, {}, tr("RPCS3 introuvable : indiquez son exécutable dans Paramètres › Émulateurs."))
+		return
+	# L'ISO est lue sur le disque : hors du fil principal.
+	WorkerThreadPool.add_task(func() -> void:
+		var ensembles: Array[Dictionary] = TropheesPs3.progression(chemin, exe)
+		_sur_progression_ra.call_deferred(id, {"ps3": true, "ensembles": ensembles}, ""), false, "Trophées PS3")
 
 
 func _sur_progression_ra(id: String, resultat: Dictionary, erreur: String) -> void:
@@ -1942,20 +1971,37 @@ func _remplir_succes_ra() -> void:
 		return
 	vider(_ra_zone)
 	var e: float = echelle()
-	var p: Palette = Config.palette()
-	_ra_zone.add_child(_titre_section(tr("Succès RetroAchievements"), e, 16.0, false))
+	var ps3: bool = _trophees_ps3_possibles()
+	_ra_zone.add_child(_titre_section(tr("Trophées PlayStation 3") if ps3 else tr("Succès RetroAchievements"), e, 16.0, false))
 	if not _ra_erreur.is_empty():
 		_ra_zone.add_child(_texte(_ra_erreur, "Texte13"))
 		return
 	if _ra_resultat.is_empty():
-		_ra_zone.add_child(_texte(tr("Chargement des succès…"), "Texte13"))
+		_ra_zone.add_child(_texte(tr("Chargement des trophées…") if ps3 else tr("Chargement des succès…"), "Texte13"))
 		return
-	var total: int = int(_ra_resultat["total"])
+	if not ps3:
+		_dessiner_progression(_ra_resultat, "", false, e)
+		return
+	var ensembles: Array = _ra_resultat.get("ensembles", [])
+	if ensembles.is_empty():
+		_ra_zone.add_child(_texte(tr("Aucun trophée encore : RPCS3 crée la liste au premier lancement du jeu."), "Texte13"))
+		return
+	for ensemble: Dictionary in ensembles:
+		# Compilation (ex. trilogie) : un ensemble par jeu, chacun titré.
+		_dessiner_progression(ensemble, String(ensemble["titre"]) if ensembles.size() > 1 else "", true, e)
+
+
+func _dessiner_progression(r: Dictionary, sous_titre: String, ps3: bool, e: float) -> void:
+	var p: Palette = Config.palette()
+	if not sous_titre.is_empty():
+		_ra_zone.add_child(_texte(sous_titre, "Gras"))
+	var total: int = int(r["total"])
 	if total == 0:
 		_ra_zone.add_child(_texte(tr("Aucun succès pour ce jeu sur RetroAchievements."), "Texte13"))
 		return
-	var obtenus: int = int(_ra_resultat["obtenus"])
-	_ra_zone.add_child(_texte(tr("%d succès sur %d · %d points sur %d") % [obtenus, total, int(_ra_resultat["points_obtenus"]), int(_ra_resultat["points_total"])], "Texte13"))
+	var obtenus: int = int(r["obtenus"])
+	var resume: String = tr("%d trophées sur %d · %d points sur %d") if ps3 else tr("%d succès sur %d · %d points sur %d")
+	_ra_zone.add_child(_texte(resume % [obtenus, total, int(r["points_obtenus"]), int(r["points_total"])], "Texte13"))
 	var barre := ProgressBar.new()
 	barre.show_percentage = false
 	barre.max_value = total
@@ -1970,10 +2016,10 @@ func _remplir_succes_ra() -> void:
 	barre.add_theme_stylebox_override("background", fond)
 	barre.add_theme_stylebox_override("fill", plein)
 	_ra_zone.add_child(barre)
-	var liste: Array = _ra_resultat["succes"]
+	var liste: Array = r["succes"]
 	if obtenus > 0:
 		var dernier: Dictionary = liste[0]
-		_ra_zone.add_child(_texte(tr("Dernier succès : %s — %s") % [dernier["titre"], dernier["description"]], "Texte13"))
+		_ra_zone.add_child(_texte((tr("Dernier trophée : %s — %s") if ps3 else tr("Dernier succès : %s — %s")) % [dernier["titre"], dernier["description"]], "Texte13"))
 	# Badges : survol (souris) pour le détail ; les grisés restent à obtenir.
 	var badges := HFlowContainer.new()
 	badges.add_theme_constant_override("h_separation", roundi(6 * e))
@@ -1989,8 +2035,16 @@ func _remplir_succes_ra() -> void:
 		if not a["obtenu"]:
 			image.modulate = Color(0.45, 0.45, 0.45, 0.55)
 		badges.add_child(image)
-		Succes.badge(String(a["badge"]), func(tex: Texture2D) -> void:
+		var afficher: Callable = func(tex: Texture2D) -> void:
 			if is_instance_valid(image):
-				image.texture = tex)
+				image.texture = tex
+		# Trophée caché non gagné : un « ? » plutôt que son image, qui en dirait trop.
+		if ps3 and a["cache"] and not a["obtenu"]:
+			image.texture = load("res://icones/trophee_cache.svg")
+			continue
+		if ps3:
+			Scraper.texture_fichier(String(a["badge"]), 96, afficher)
+		else:
+			Succes.badge(String(a["badge"]), afficher)
 	if liste.size() > BADGES_MAX:
 		_ra_zone.add_child(_texte(tr("… et %d autres.") % (liste.size() - BADGES_MAX), "Texte13"))
