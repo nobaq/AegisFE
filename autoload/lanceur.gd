@@ -227,6 +227,7 @@ func lancer(id: String, reprendre: bool = false) -> bool:
 	for brut: Variant in (p["reprise"]["args"] if not etat.is_empty() else p.get("args", [])):
 		args.append(_remplacer(String(brut), rom, _racine_de(exe)).replace("{exe_dossier}", _natif(exe.get_base_dir())).replace("{etat}", _natif(etat)))
 
+	args = _ajouter_filtre_ecran(console, exe, args)
 	_commande = "\"%s\" %s" % [exe, " ".join(Array(args).map(func(a: String) -> String: return "\"%s\"" % a))]
 	_couper_succes(p, exe)
 	_separer_sauvegardes(p, exe)
@@ -872,3 +873,41 @@ func _fin_detection(motifs: Dictionary, trouves: Dictionary, cherches: int) -> v
 			n += 1
 	Journal.info("Recherche des émulateurs : %d profils complétés sur %d" % [n, cherches])
 	detection_terminee.emit(n, cherches)
+
+
+# --- Filtre d'écran RetroArch (shader) choisi par console ---
+# RetroArch charge le préréglage passé avec --set-shader ; on prend le premier
+# qui existe dans son dossier « shaders » (slang pour Vulkan / Direct3D, glsl pour OpenGL).
+
+const FILTRES_ECRAN: Dictionary = {
+	"crt": ["crt/crt-easymode", "crt/crt-geom", "crt/crt-lottes"],
+	"lisse": ["interpolation/bicubic", "bicubic/bicubic", "windowed/jinc2-sharp"],
+	"net": ["pixel-art-scaling/sharp-bilinear-simple", "sharp-bilinear/sharp-bilinear-simple", "interpolation/sharp-bilinear-simple"],
+}
+
+
+static func est_retroarch(exe: String) -> bool:
+	return exe.get_file().to_lower().begins_with("retroarch")
+
+
+## Préréglage de shader pour ce filtre, ou "" s'il est introuvable.
+static func preset_filtre(dossier_retroarch: String, filtre: String) -> String:
+	for sous: Array in [["shaders/shaders_slang", "slangp"], ["shaders/shaders_glsl", "glslp"]]:
+		for nom: String in FILTRES_ECRAN.get(filtre, []):
+			var chemin: String = dossier_retroarch.path_join(sous[0]).path_join(nom + "." + sous[1])
+			if FileAccess.file_exists(chemin):
+				return chemin
+	return ""
+
+
+func _ajouter_filtre_ecran(console: String, exe: String, args: PackedStringArray) -> PackedStringArray:
+	var filtre: String = String(Config.filtres_ecran.get(console, ""))
+	if filtre.is_empty() or not est_retroarch(exe):
+		return args
+	var preset: String = preset_filtre(exe.get_base_dir(), filtre)
+	if preset.is_empty():
+		Journal.avertissement("Filtre d'écran « %s » introuvable dans %s/shaders : lancement sans filtre" % [filtre, exe.get_base_dir()])
+		return args
+	args.insert(0, _natif(preset))
+	args.insert(0, "--set-shader")
+	return args

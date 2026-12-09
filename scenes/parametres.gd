@@ -477,6 +477,14 @@ func _emulateurs_consoles() -> void:
 		ligne.add_child(bouton(tr("Choisir l'exécutable…"), "exe_" + console, "dossier", _choisir_exe.bind(console, actuel)))
 		var exe: String = Lanceur.trouver_executable(console, actuel)
 		var etat: Label
+		# RetroArch : filtre d'écran (shader) pour cette console, d'un appui qui passe au suivant.
+		if Lanceur.est_retroarch(String(Lanceur.regle(console, actuel, "exe")) if Lanceur.regle(console, actuel, "exe") != null else ""):
+			var filtre: String = String(Config.filtres_ecran.get(console, ""))
+			var noms: Dictionary = {"": tr("d'origine"), "crt": tr("téléviseur cathodique"), "lisse": tr("lissé"), "net": tr("pixels nets")}
+			ligne.add_child(bouton(tr("Écran : %s") % noms[filtre], "filtre_" + console, "theme", func() -> void:
+				var ordre: Array = ["", "crt", "lisse", "net"]
+				Config.definir_filtre_ecran(console, ordre[(ordre.find(filtre) + 1) % ordre.size()])
+				_reconstruire("filtre_" + console)))
 		if exe.is_empty():
 			etat = _texte(tr("Introuvable : indiquez son exécutable avec « Choisir l'exécutable… »."), "TexteAccent")
 		else:

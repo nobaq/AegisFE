@@ -14,6 +14,14 @@ var _terminees: int = 0
 
 func _ready() -> void:
 	Config.activer_demo()
+	# Filtre d'écran : slang d'abord, glsl sinon, rien si absent.
+	var ra: String = ProjectSettings.globalize_path("res://tests/captures/tmp_ra")
+	for chemin: String in ["shaders/shaders_glsl/crt/crt-geom.glslp", "shaders/shaders_slang/crt/crt-easymode.slangp"]:
+		DirAccess.make_dir_recursive_absolute(ra.path_join(chemin).get_base_dir())
+		FileAccess.open(ra.path_join(chemin), FileAccess.WRITE).close()
+	_verifier(Lanceur.preset_filtre(ra, "crt").ends_with("crt-easymode.slangp"), "filtre CRT trouvé (slang)")
+	_verifier(Lanceur.preset_filtre(ra, "net").is_empty(), "filtre absent : aucun")
+	_verifier(Lanceur.est_retroarch("H:/Emus/RetroArch/retroarch.exe") and not Lanceur.est_retroarch("pcsx2-qt.exe"), "RetroArch reconnu")
 	# Recherche des émulateurs : premier fichier correspondant, dossiers lourds évités.
 	var arbre: String = ProjectSettings.globalize_path("res://tests/captures/tmp_emus")
 	for chemin: String in ["Jeux/PCSX2/pcsx2-qt.exe", "Jeux/RetroArch/retroarch.exe", "Jeux/RetroArch/cores/duckstation.exe"]:

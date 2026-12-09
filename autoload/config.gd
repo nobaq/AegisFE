@@ -41,6 +41,8 @@ var copie_sauvegardes: bool = true
 var sons_interface: bool = true
 ## Recherche des jeux ajoutés ou retirés à chaque démarrage, en arrière-plan.
 var scan_demarrage: bool = true
+## Filtre d'écran RetroArch par console : "crt", "lisse", "net" (absent = d'origine).
+var filtres_ecran: Dictionary = {}
 const DELAIS_VEILLE: Array[int] = [0, 3, 5, 10, 20]
 var dossiers_roms: PackedStringArray = []
 var dossier_donnees: String = ""
@@ -442,6 +444,7 @@ func enregistrer() -> void:
 		"copie_sauvegardes": copie_sauvegardes,
 		"sons_interface": sons_interface,
 		"scan_demarrage": scan_demarrage,
+		"filtres_ecran": filtres_ecran,
 		"dossiers_roms": Array(dossiers_roms),
 		"dossiers_emulateurs": Array(dossiers_emulateurs),
 		"dossier_bios": dossier_bios,
@@ -510,6 +513,7 @@ func _charger() -> void:
 	copie_sauvegardes = bool(d.get("copie_sauvegardes", true))
 	sons_interface = bool(d.get("sons_interface", true))
 	scan_demarrage = bool(d.get("scan_demarrage", true))
+	filtres_ecran = d.get("filtres_ecran", {}) if d.get("filtres_ecran") is Dictionary else {}
 	if String(d.get("style_boutons", "")) in ["auto", "xbox", "playstation", "nintendo"]:
 		style_boutons = String(d["style_boutons"])
 	if int(d.get("veille_minutes", -1)) in DELAIS_VEILLE:
@@ -690,4 +694,12 @@ func definir_son_apercu(actif: bool) -> void:
 
 func definir_scan_demarrage(actif: bool) -> void:
 	scan_demarrage = actif
+	enregistrer()
+
+
+func definir_filtre_ecran(console: String, filtre: String) -> void:
+	if filtre.is_empty():
+		filtres_ecran.erase(console)
+	else:
+		filtres_ecran[console] = filtre
 	enregistrer()
