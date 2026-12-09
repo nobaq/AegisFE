@@ -854,7 +854,7 @@ func _a_propos() -> void:
 
 	var version: String = ProjectSettings.get_setting("application/config/version", "")
 	for texte: String in [
-		tr("AegisFE · Votre Musée du Jeu · version %s") % version,
+		tr("AegisFE · version %s") % version,
 		tr("Données et médias : ScreenScraper.fr"),
 		tr("Polices : Fraunces et Inter (licence SIL Open Font License)"),
 	]:

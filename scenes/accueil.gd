@@ -22,7 +22,9 @@ func _ready() -> void:
 	var sous_titre: String = tr("Reprenez là où vous vous étiez arrêté.")
 	if Config.mode_demo:
 		sous_titre += " · " + tr("données d'exemple")
-	entete(colonne, tr("Votre Musée du Jeu"), sous_titre)
+	# Accueil personnel : le nom du profil plutôt qu'une devise.
+	var nom_profil: String = String(Profils.actif().get("nom", ""))
+	entete(colonne, tr("Bon retour, %s") % nom_profil if not nom_profil.is_empty() else tr("Accueil"), sous_titre)
 	# Nouvelle version : un rappel discret, l'installation se fait dans À propos.
 	var maj: Dictionary = MiseAJour.disponible()
 	if not maj.is_empty():

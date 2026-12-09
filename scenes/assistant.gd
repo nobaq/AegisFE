@@ -56,7 +56,7 @@ func _afficher(cle_focus: String) -> void:
 
 
 func _bienvenue() -> void:
-	entete(_colonne, tr("Bienvenue dans AegisFE"), tr("Votre Musée du Jeu"))
+	entete(_colonne, tr("Bienvenue dans AegisFE"), tr("Votre collection de jeux, à portée de manette"))
 	_paragraphe(tr("AegisFE range vos jeux par console et les lance à la manette, au clavier ou au toucher. Trois étapes pour commencer : vos dossiers de ROMs, le dossier où AegisFE garde ses données, puis la recherche de vos jeux."))
 	_paragraphe(tr("Vos ROMs ne sont jamais modifiées : AegisFE se contente de les lire."))
 	var suivant: Button = bouton(tr("Commencer"), "suivant", "jouer", _aller.bind(Etape.ROMS))

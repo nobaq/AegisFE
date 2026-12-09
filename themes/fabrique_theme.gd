@@ -356,12 +356,19 @@ static func _cadre(p: Palette, couleur: Color, rayon: int, marge_h: float, marge
 # Anneau de focus : contour épais dessiné autour du contrôle, sans fond,
 # pour rester visible de loin sur une TV.
 static func _anneau(p: Palette, rayon: int, epaisseur: int = 3, debord: int = 4) -> StyleBoxFlat:
+	# Mode Canapé (interface agrandie, vue de loin) : anneau plus épais, avec un halo.
+	if p.echelle > 1.0:
+		epaisseur += 2
+		debord += 2
 	var b := StyleBoxFlat.new()
 	b.draw_center = false
 	b.set_border_width_all(epaisseur)
 	b.border_color = p.anneau_focus
 	b.set_corner_radius_all(rayon + debord)
 	b.set_expand_margin_all(debord)
+	if p.echelle > 1.0:
+		b.shadow_color = Color(p.anneau_focus, 0.45)
+		b.shadow_size = 10
 	b.anti_aliasing = true
 	return b
 

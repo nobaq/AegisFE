@@ -72,6 +72,10 @@ var _alerte_cadre: PanelContainer
 var _alerte_titre: Label
 var _alerte_texte: Label
 var _bouton_alerte: Button
+var _bouton_regler: Button
+var _bouton_bios: Button
+## Console du jeu qui n'a pas pu se lancer.
+var _console_alerte: String = ""
 # Économiseur d'écran : démarre après Config.veille_minutes sans rien toucher.
 var _economiseur: Economiseur
 var _derniere_action_ms: int = 0
@@ -673,12 +677,32 @@ func _construire_alerte() -> void:
 	_alerte_texte.auto_translate_mode = Node.AUTO_TRANSLATE_MODE_DISABLED
 	_alerte_texte.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
 	colonne.add_child(_alerte_texte)
+	# Erreur de lancement : de quoi la régler tout de suite (émulateur, BIOS).
+	var boutons := HBoxContainer.new()
+	boutons.alignment = BoxContainer.ALIGNMENT_END
+	boutons.add_theme_constant_override("separation", 12)
+	colonne.add_child(boutons)
+	_bouton_regler = Button.new()
+	_bouton_regler.theme_type_variation = "BoutonDoux"
+	_bouton_regler.text = tr("Régler l'émulateur")
+	_bouton_regler.pressed.connect(func() -> void:
+		_fermer_alerte()
+		_aller_vers("parametres", {"onglet": "emulateurs"}, "exe_" + _console_alerte))
+	boutons.add_child(_bouton_regler)
+	_bouton_bios = Button.new()
+	_bouton_bios.theme_type_variation = "BoutonDoux"
+	_bouton_bios.text = tr("Ouvrir le dossier des BIOS")
+	_bouton_bios.pressed.connect(func() -> void:
+		var dossier: String = Config.dossier_bios
+		if not dossier.is_empty():
+			DirAccess.make_dir_recursive_absolute(dossier)
+			OS.shell_open(ProjectSettings.globalize_path(dossier)))
+	boutons.add_child(_bouton_bios)
 	_bouton_alerte = Button.new()
 	_bouton_alerte.theme_type_variation = "BoutonAccent"
 	_bouton_alerte.text = tr("Compris")
-	_bouton_alerte.size_flags_horizontal = Control.SIZE_SHRINK_END
 	_bouton_alerte.pressed.connect(_fermer_alerte)
-	colonne.add_child(_bouton_alerte)
+	boutons.add_child(_bouton_alerte)
 
 
 func _libelle_centre(parent: Control, variation: String) -> Label:
@@ -1169,13 +1193,17 @@ func _sur_partie_terminee(_id: String, _duree_s: int) -> void:
 	_fin_partie()
 
 
-func _sur_lancement_echoue(_id: String, message_erreur: String) -> void:
+func _sur_lancement_echoue(id: String, message_erreur: String) -> void:
 	if _ecran_partie.visible:
 		_fin_partie()
 	if _cle_avant_partie.is_empty():
 		_cle_avant_partie = _cle_de(get_viewport().gui_get_focus_owner())
 	_alerte_titre.text = tr("Lancement impossible")
 	_alerte_texte.text = message_erreur
+	_console_alerte = Bibliotheque.console_de(id)
+	_bouton_regler.visible = not _console_alerte.is_empty() and not Lanceur.profils(_console_alerte).is_empty()
+	var bios: Dictionary = VerifBios.verifier(_console_alerte, Config.dossier_bios) if VerifBios.catalogue().has(_console_alerte) else {}
+	_bouton_bios.visible = String(bios.get("etat", "")) == "manquant" and not Config.dossier_bios.is_empty()
 	_alerte_cadre.custom_minimum_size = Vector2(620, 0) * Config.palette().echelle
 	_alerte.visible = true
 	_bouton_alerte.grab_focus()
@@ -1429,3 +1457,10 @@ func _cle_ambiance(entree: Dictionary) -> String:
 	if entree.get("page", "") == "fiche_jeu" and not console.is_empty():
 		return console + "|" + String(entree.get("parametres", {}).get("id", ""))
 	return console
+
+
+## Comme une navigation habituelle (retour possible), avec un élément à focaliser à l'arrivée.
+func _aller_vers(page: String, params: Dictionary, cle_focus: String) -> void:
+	_actuelle["cle_focus"] = _cle_de(get_viewport().gui_get_focus_owner())
+	_historique.append(_actuelle)
+	_ouvrir({"page": page, "parametres": params}, cle_focus)
