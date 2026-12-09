@@ -59,6 +59,7 @@ func _ready() -> void:
 	_tester_synchro()
 	_tester_versions()
 	_tester_manette()
+	_tester_collections_intelligentes()
 	print("--- %d vérifications, %d échec(s)" % [_verifs, _echecs])
 	get_tree().quit(1 if _echecs > 0 else 0)
 
@@ -276,3 +277,13 @@ func _tester_manette() -> void:
 	_vrai("joueur 1 sur la manette 3", texte.contains("Cross = SDL-2/FaceSouth") and texte.contains("SDL-2/DPadUp & SDL-2/+LeftY"))
 	_vrai("autres sections intactes", texte.contains("Pause = SDL-0/Back") and texte.contains("\r\n"))
 	DirAccess.remove_absolute(chemin)
+
+
+# Collections intelligentes : règles combinées.
+func _tester_collections_intelligentes() -> void:
+	var f: Dictionary = {"id": "megadrive/Sonic 2.md", "genre": "Plates-formes", "joueurs": "1-2", "annee": 1992, "statut": "en-cours", "temps_jeu_s": 40000, "favori": false}
+	_vrai("tout correspond", Bibliotheque.correspond(f, {"joueurs_min": 2, "annee_min": 1990, "annee_max": 1999, "genre": "plates", "consoles": ["megadrive"], "temps_min_h": 10, "jamais_termine": true}))
+	_vrai("4 joueurs refusé", not Bibliotheque.correspond(f, {"joueurs_min": 4}))
+	_vrai("autre console refusée", not Bibliotheque.correspond(f, {"consoles": ["snes"]}))
+	_vrai("année inconnue refusée", not Bibliotheque.correspond({"id": "snes/x", "annee": null}, {"annee_min": 1990}))
+	_vrai("terminé refusé", not Bibliotheque.correspond({"id": "snes/x", "statut": "termine"}, {"jamais_termine": true}))

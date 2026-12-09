@@ -160,6 +160,7 @@ func _bibliotheque() -> void:
 
 	_etat_scan = _texte(_resume_bibliotheque(), "TexteSecondaire")
 	bloc.add_child(_etat_scan)
+	_collections_intelligentes(e)
 
 
 func _resume_bibliotheque() -> String:
@@ -1137,3 +1138,136 @@ func _section_dans(bloc: VBoxContainer, options: Array, actuelle: String, appliq
 		b.pressed.connect(appliquer.bind(valeur))
 		Affichage.focus_au_survol(b)
 		puces.add_child(b)
+
+
+# --- Collections intelligentes ---
+# Des listes qui se remplissent seules selon des règles (période, joueurs,
+# statut, temps de jeu, genre, consoles). Elles s'affichent dans la barre latérale.
+
+const MODELES_COLLECTIONS: Array = [
+	["Jeux à plusieurs", {"joueurs_min": 2}],
+	["Jeux de rôle jamais terminés", {"genre": "rôle", "jamais_termine": true}],
+	["Années 90", {"annee_min": 1990, "annee_max": 1999}],
+	["Plus de 10 h de jeu", {"temps_min_h": 10}],
+	["Jamais lancés", {"statut": "jamais"}],
+]
+
+var _regles_edition: Dictionary = {}
+var _champ_collection: LineEdit
+var _champ_genre: LineEdit
+
+
+func _collections_intelligentes(e: float) -> void:
+	var bloc: VBoxContainer = _bloc(tr("Collections intelligentes"),
+		tr("Des listes qui se remplissent toutes seules d'après vos règles, et restent à jour. Partez d'un modèle ou composez la vôtre."))
+	for c: Dictionary in Bibliotheque.collections():
+		if not c.get("regles") is Dictionary:
+			continue
+		var ligne := HBoxContainer.new()
+		ligne.add_theme_constant_override("separation", roundi(14 * e))
+		var id_c: String = c["id"]
+		var cle_sup: String = "ci_supprimer_" + id_c
+		var sup: Button = bouton(tr("Confirmer la suppression") if _a_supprimer == cle_sup else tr("Supprimer"), cle_sup, "fermer", func() -> void:
+			if _a_supprimer == cle_sup:
+				_a_supprimer = ""
+				Bibliotheque.supprimer_collection(id_c)
+				_reconstruire("ci_creer")
+			else:
+				_a_supprimer = cle_sup
+				_reconstruire(cle_sup))
+		sup.theme_type_variation = "BoutonDoux"
+		ligne.add_child(sup)
+		var texte: Label = _texte("%s — %s (%d)" % [c["nom"], decrire_regles(c["regles"]), Bibliotheque.compter_collection(id_c)], "")
+		texte.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+		ligne.add_child(texte)
+		bloc.add_child(ligne)
+
+	bloc.add_child(_texte(tr("Modèles"), ""))
+	var modeles: HFlowContainer = _rangee(bloc, e)
+	for i: int in MODELES_COLLECTIONS.size():
+		var m: Array = MODELES_COLLECTIONS[i]
+		modeles.add_child(bouton(tr(m[0]), "ci_modele_%d" % i, "ajouter", func() -> void:
+			Bibliotheque.creer_collection_intelligente(tr(m[0]), (m[1] as Dictionary).duplicate())
+			_message.text = tr("Collection « %s » créée : elle est dans la barre latérale.") % tr(m[0])
+			_reconstruire("ci_modele_%d" % i)))
+
+	bloc.add_child(_texte(tr("Composer une collection"), ""))
+	_section_dans(bloc, [["", tr("Toutes époques")], ["1980", tr("Années 80")], ["1990", tr("Années 90")], ["2000", tr("Années 2000")], ["2010", tr("Années 2010 et après")]],
+		str(_regles_edition.get("annee_min", "")), func(v: String) -> void:
+			_regles_edition.erase("annee_min")
+			_regles_edition.erase("annee_max")
+			if not v.is_empty():
+				_regles_edition["annee_min"] = v.to_int()
+				if v != "2010":
+					_regles_edition["annee_max"] = v.to_int() + 9, "ci_epoque_")
+	_section_dans(bloc, [["0", tr("Tous joueurs")], ["2", tr("2 joueurs et plus")], ["4", tr("4 joueurs et plus")]],
+		str(_regles_edition.get("joueurs_min", 0)), func(v: String) -> void: _regles_edition["joueurs_min"] = v.to_int(), "ci_joueurs_")
+	_section_dans(bloc, [["", tr("Tous statuts")], ["jamais", tr("Jamais lancés")], ["en-cours", tr("En cours")], ["pas_fini", tr("Pas encore terminés")], ["termine", tr("Terminés")]],
+		"pas_fini" if _regles_edition.get("jamais_termine", false) else String(_regles_edition.get("statut", "")), func(v: String) -> void:
+			_regles_edition.erase("statut")
+			_regles_edition.erase("jamais_termine")
+			if v == "pas_fini":
+				_regles_edition["jamais_termine"] = true
+			elif not v.is_empty():
+				_regles_edition["statut"] = v, "ci_statut_")
+	_section_dans(bloc, [["0", tr("Tout temps de jeu")], ["1", tr("1 h et plus")], ["10", tr("10 h et plus")]],
+		str(int(_regles_edition.get("temps_min_h", 0))), func(v: String) -> void: _regles_edition["temps_min_h"] = v.to_int(), "ci_temps_")
+	var consoles := HFlowContainer.new()
+	consoles.add_theme_constant_override("h_separation", roundi(14 * e))
+	consoles.add_theme_constant_override("v_separation", roundi(14 * e))
+	bloc.add_child(consoles)
+	var choisies: Array = _regles_edition.get("consoles", [])
+	for console: String in Bibliotheque.consoles():
+		var puce: Button = _puce(Plateformes.nom(console), "ci_console_" + console, choisies.has(console), func() -> void:
+			var liste: Array = _regles_edition.get("consoles", [])
+			if liste.has(console):
+				liste.erase(console)
+			else:
+				liste.append(console)
+			_regles_edition["consoles"] = liste)
+		consoles.add_child(puce)
+	var saisie: HFlowContainer = _rangee(bloc, e)
+	_champ_genre = _champ(tr("Genre (facultatif) : course, plates-formes…"), String(_regles_edition.get("genre", "")), "ci_genre", false)
+	_champ_collection = _champ(tr("Nom de la collection"), "", "ci_nom", false)
+	saisie.add_child(_champ_genre)
+	saisie.add_child(_champ_collection)
+	saisie.add_child(bouton(tr("Créer la collection"), "ci_creer", "ajouter", _creer_collection_intelligente))
+
+
+func _creer_collection_intelligente() -> void:
+	var regles: Dictionary = _regles_edition.duplicate(true)
+	if not _champ_genre.text.strip_edges().is_empty():
+		regles["genre"] = _champ_genre.text.strip_edges()
+	var nom: String = _champ_collection.text.strip_edges()
+	if nom.is_empty():
+		_message.text = tr("Donnez un nom à la collection.")
+		return
+	if Bibliotheque.creer_collection_intelligente(nom, regles).is_empty():
+		return
+	_regles_edition.clear()
+	_message.text = tr("Collection « %s » créée : elle est dans la barre latérale.") % nom
+	_reconstruire("ci_creer")
+
+
+## Règles en clair : « années 90 · 2 joueurs et plus · course ».
+static func decrire_regles(r: Dictionary) -> String:
+	var morceaux: PackedStringArray = []
+	if int(r.get("annee_min", 0)) > 0 and int(r.get("annee_max", 0)) > 0:
+		morceaux.append(TranslationServer.translate("de %d à %d") % [int(r["annee_min"]), int(r["annee_max"])])
+	elif int(r.get("annee_min", 0)) > 0:
+		morceaux.append(TranslationServer.translate("depuis %d") % int(r["annee_min"]))
+	if int(r.get("joueurs_min", 0)) > 1:
+		morceaux.append(TranslationServer.translate("%d joueurs et plus") % int(r["joueurs_min"]))
+	match String(r.get("statut", "")):
+		"jamais": morceaux.append(TranslationServer.translate("jamais lancés"))
+		"en-cours": morceaux.append(TranslationServer.translate("en cours"))
+		"termine": morceaux.append(TranslationServer.translate("terminés"))
+	if bool(r.get("jamais_termine", false)):
+		morceaux.append(TranslationServer.translate("pas encore terminés"))
+	if float(r.get("temps_min_h", 0)) > 0:
+		morceaux.append(TranslationServer.translate("%d h de jeu et plus") % int(r["temps_min_h"]))
+	if not String(r.get("genre", "")).is_empty():
+		morceaux.append(TranslationServer.translate("genre « %s »") % r["genre"])
+	if r.get("consoles") is Array and not (r["consoles"] as Array).is_empty():
+		morceaux.append(", ".join(PackedStringArray((r["consoles"] as Array).map(func(c: Variant) -> String: return Plateformes.nom(String(c))))))
+	return " · ".join(morceaux) if not morceaux.is_empty() else TranslationServer.translate("tous les jeux")

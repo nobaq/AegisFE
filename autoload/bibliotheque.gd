@@ -703,22 +703,89 @@ func collection(id_collection: String) -> Dictionary:
 
 
 ## Jeux d'une collection, par titre ; les jeux disparus du disque sont ignorés.
+## Collection intelligente (« regles ») : les jeux qui correspondent, recalculés à chaque fois.
 func jeux_collection(id_collection: String) -> Array[Dictionary]:
+	var c: Dictionary = collection(id_collection)
 	var liste: Array[Dictionary] = []
-	for id: Variant in collection(id_collection).get("jeux", []):
-		var fiche: Dictionary = jeu(String(id))
-		if not fiche.is_empty():
-			liste.append(fiche)
+	if c.get("regles") is Dictionary:
+		for fiche: Dictionary in _par_id.values():
+			if correspond(fiche, c["regles"]):
+				liste.append(fiche)
+	else:
+		for id: Variant in c.get("jeux", []):
+			var fiche: Dictionary = jeu(String(id))
+			if not fiche.is_empty():
+				liste.append(fiche)
 	liste.sort_custom(trier_par_titre)
 	return liste
 
 
 func compter_collection(id_collection: String) -> int:
+	var c: Dictionary = collection(id_collection)
 	var n: int = 0
-	for id: Variant in collection(id_collection).get("jeux", []):
+	if c.get("regles") is Dictionary:
+		for fiche: Dictionary in _par_id.values():
+			if correspond(fiche, c["regles"]):
+				n += 1
+		return n
+	for id: Variant in c.get("jeux", []):
 		if _par_id.has(String(id)):
 			n += 1
 	return n
+
+
+func est_intelligente(id_collection: String) -> bool:
+	return collection(id_collection).get("regles") is Dictionary
+
+
+## Règles d'une collection intelligente (toutes doivent être vraies) :
+## consoles [ids], genre (mot contenu), joueurs_min, annee_min, annee_max,
+## statut, temps_min_h, favori, jamais_termine.
+static func correspond(fiche: Dictionary, r: Dictionary) -> bool:
+	if r.get("consoles") is Array and not (r["consoles"] as Array).is_empty():
+		if not String(fiche["id"]).get_slice("/", 0) in r["consoles"]:
+			return false
+	if not String(r.get("genre", "")).is_empty():
+		if not String(fiche.get("genre", "")).to_lower().contains(String(r["genre"]).to_lower()):
+			return false
+	if int(r.get("joueurs_min", 0)) > 1:
+		# « 1-4 », « 2 », « 1 à 4 » : on garde le plus grand nombre.
+		var maxi_joueurs: int = 0
+		for m: RegExMatch in RegEx.create_from_string("[0-9]+").search_all(String(fiche.get("joueurs", ""))):
+			maxi_joueurs = maxi(maxi_joueurs, m.get_string().to_int())
+		if maxi_joueurs < int(r["joueurs_min"]):
+			return false
+	var annee: int = int(fiche.get("annee", 0)) if fiche.get("annee") != null else 0
+	if int(r.get("annee_min", 0)) > 0 and (annee == 0 or annee < int(r["annee_min"])):
+		return false
+	if int(r.get("annee_max", 0)) > 0 and (annee == 0 or annee > int(r["annee_max"])):
+		return false
+	if not String(r.get("statut", "")).is_empty() and fiche.get("statut") != r["statut"]:
+		return false
+	if bool(r.get("jamais_termine", false)) and fiche.get("statut") == "termine":
+		return false
+	if float(r.get("temps_min_h", 0)) > 0 and int(fiche.get("temps_jeu_s", 0)) < float(r["temps_min_h"]) * 3600.0:
+		return false
+	if bool(r.get("favori", false)) and not bool(fiche.get("favori", false)):
+		return false
+	return true
+
+
+## Crée une collection intelligente ; renvoie son identifiant, ou "".
+func creer_collection_intelligente(nom: String, regles: Dictionary) -> String:
+	var id: String = creer_collection(nom)
+	if not id.is_empty():
+		collection(id)["regles"] = regles
+		_enregistrer_collections()
+	return id
+
+
+func definir_regles(id_collection: String, regles: Dictionary) -> void:
+	var c: Dictionary = collection(id_collection)
+	if c.is_empty():
+		return
+	c["regles"] = regles
+	_enregistrer_collections()
 
 
 func dans_collection(id_collection: String, id_jeu: String) -> bool:
@@ -783,7 +850,10 @@ func _charger_collections() -> void:
 			var jeux_c: Array = []
 			for id: Variant in brut.get("jeux", []):
 				jeux_c.append(String(id))
-			_collections.append({"id": String(brut["id"]), "nom": String(brut.get("nom", "")), "jeux": jeux_c})
+			var c: Dictionary = {"id": String(brut["id"]), "nom": String(brut.get("nom", "")), "jeux": jeux_c}
+			if brut.get("regles") is Dictionary:
+				c["regles"] = brut["regles"]
+			_collections.append(c)
 
 
 func _enregistrer_collections() -> void:

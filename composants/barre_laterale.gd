@@ -132,7 +132,7 @@ func reconstruire() -> void:
 	ordre.append(_entree(liste, "a_terminer", tr("À terminer"), "a_terminer", e))
 	# Collections personnelles, sous les collections automatiques.
 	for c: Dictionary in Bibliotheque.collections():
-		ordre.append(_entree(liste, "collection:" + String(c["id"]), String(c["nom"]), "collection", e))
+		ordre.append(_entree(liste, "collection:" + String(c["id"]), String(c["nom"]), "decouvrir" if c.get("regles") is Dictionary else "collection", e))
 
 	# En format réduit, les plateformes restent accessibles par « Toutes les consoles ».
 	var consoles: Array[String] = Bibliotheque.consoles()

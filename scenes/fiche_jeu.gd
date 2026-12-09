@@ -921,6 +921,9 @@ func _remplir_options() -> void:
 	# Collections personnelles : une puce par liste, et de quoi en créer une.
 	var collections: HFlowContainer = _groupe_options(tr("Collections"), e)
 	for c: Dictionary in Bibliotheque.collections():
+		# Les collections intelligentes se remplissent seules.
+		if c.get("regles") is Dictionary:
+			continue
 		var id_c: String = c["id"]
 		var puce := Button.new()
 		puce.theme_type_variation = "Puce"
