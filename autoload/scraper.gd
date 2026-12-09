@@ -1258,6 +1258,9 @@ func _ss_enregistrer(c: Dictionary, erreur: String) -> void:
 	_ss_choix.erase(id)
 	Bibliotheque.definir_infos(id, c["infos"], c["medias"], isole)
 	_ss_fait += 1
+	if erreur.is_empty() and _ss_completes_attendus.has(id):
+		_noter_complete(id, String(_ss_completes_attendus[id]))
+	_ss_completes_attendus.erase(id)
 	if erreur.is_empty():
 		_ss_reconnus += 1
 	else:
@@ -1603,3 +1606,75 @@ func _toucher(cle: String) -> Texture2D:
 	_textures.erase(cle)
 	_textures[cle] = tex
 	return tex
+
+
+# --- Compléter les médias manquants ---
+# Pour les jeux déjà reconnus : la fiche ScreenScraper mémorisée est redemandée
+# et seuls les médias absents sont téléchargés (_ss_preparer garde les autres).
+# Un jeu déjà complété avec les mêmes éléments n'est pas redemandé : ScreenScraper
+# n'a peut-être tout simplement pas ce média.
+
+const FICHIER_COMPLETES: String = "cache/ss_completes.json"
+
+## Jeu -> éléments demandés lors de sa dernière complétion.
+var _ss_completes_attendus: Dictionary = {}
+
+
+func _signature_elements() -> String:
+	var cles: PackedStringArray = []
+	for m: Dictionary in ScreenScraper.MEDIAS:
+		if Config.ss_element(m["cle"]):
+			cles.append(m["cle"])
+	return ",".join(cles)
+
+
+## Médias activés qui manquent à cette fiche.
+func medias_manquants(fiche: Dictionary) -> PackedStringArray:
+	var manquants: PackedStringArray = []
+	var medias: Dictionary = fiche["medias"] if fiche["medias"] is Dictionary else {}
+	for m: Dictionary in ScreenScraper.MEDIAS:
+		var cle: String = m["cle"]
+		if not Config.ss_element(cle):
+			continue
+		var relatif: String = String(medias.get(cle, ""))
+		if relatif.is_empty() or not FileAccess.file_exists(Config.chemin_donnees(relatif)):
+			manquants.append(cle)
+	return manquants
+
+
+func ss_completer_medias(consoles: PackedStringArray = []) -> String:
+	var erreur: String = ss_pret()
+	if not erreur.is_empty():
+		return erreur
+	var faits: Variant = Fichiers.lire_json(Config.chemin_donnees(FICHIER_COMPLETES))
+	var deja: Dictionary = faits if faits is Dictionary else {}
+	var signature: String = _signature_elements()
+	var en_cours: Array[String] = _ss_jeux_en_cours()
+	var ajoutes: int = 0
+	for c: String in Bibliotheque.consoles():
+		if not consoles.is_empty() and not consoles.has(c):
+			continue
+		for fiche: Dictionary in Bibliotheque.jeux(c):
+			var id: String = fiche["id"]
+			if fiche.get("screenscraper_id") == null or bool(fiche.get("ss_exclu", false)):
+				continue
+			if medias_manquants(fiche).is_empty() or String(deja.get(id, "")) == signature:
+				continue
+			if not id in _ss_file and not id in en_cours:
+				_ss_file.append(id)
+				_ss_completes_attendus[id] = signature
+				ajoutes += 1
+	if ajoutes == 0:
+		return tr("Aucun média ne manque aux jeux déjà reconnus.")
+	Journal.info("ScreenScraper : %d jeux à compléter" % ajoutes)
+	_ss_demarrer()
+	return ""
+
+
+func _noter_complete(id: String, signature: String) -> void:
+	var chemin: String = Config.chemin_donnees(FICHIER_COMPLETES)
+	var faits: Variant = Fichiers.lire_json(chemin)
+	var deja: Dictionary = faits if faits is Dictionary else {}
+	deja[id] = signature
+	DirAccess.make_dir_recursive_absolute(chemin.get_base_dir())
+	Fichiers.ecrire_json(chemin, deja)

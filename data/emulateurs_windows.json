@@ -2,58 +2,63 @@
   "_note": "Profils d'émulateurs pour Windows. {emus} = chacun des dossiers d'émulateurs ajoutés dans les Paramètres (essayés dans l'ordre), {exe_dossier} = dossier où se trouve l'exécutable, {bios} = dossier des BIOS, {rom} = chemin complet du jeu, {rom_dossier} = son dossier. Si l'exécutable n'est pas à l'emplacement prévu, AegisFE le cherche par son nom (ou par « motif ») dans chaque dossier d'émulateurs et son parent, puis le mémorise. Convention : un émulateur autonome vit dans {emus}/<console>/, RetroArch dans {emus}/RetroArch/. « sauvegardes » (facultatif) : réglages .ini [{ini, section, cle, valeur, dossier}] qui, pour un profil autre que le principal, pointent vers ses propres dossiers ({profil} = identifiant du profil), remis après la partie. « manette » (facultatif) : {ini, section, motif, remplacement, reglages} : dans la section, les valeurs qui correspondent au motif sont réécrites pour la manette du joueur 1 ({manette} = son numéro), depuis Paramètres > Émulateurs. « reprise » (facultatif) : {dossier, dossier_profil, extensions, args, ini, section, cle, valeur} : le réglage .ini fait enregistrer l'état en quittant, l'état le plus récent créé pendant la partie est noté pour le profil, et « Reprendre » relance avec args ({etat} = ce fichier). « succes » (facultatif) : réglage .ini {ini, section, cle, sans} qui coupe les succès RetroAchievements pendant la partie d'un profil qui n'y a pas droit, remis ensuite (PCSX2 doit être portable : fichier portable.ini à côté de l'exécutable). Pour ajouter ou corriger un profil sans toucher à l'appli, créez <données>/emulateurs_windows.json avec la même structure : il est fusionné console par console.",
 
   "nes":       { "defaut": "mesen", "profils": {
-    "mesen": { "nom": "RetroArch · Mesen", "exe": "{emus}/RetroArch/retroarch.exe", "args": ["-L", "{exe_dossier}/cores/mesen_libretro.dll", "{rom}", "-f"] },
-    "nestopia": { "nom": "RetroArch · Nestopia", "exe": "{emus}/RetroArch/retroarch.exe", "args": ["-L", "{exe_dossier}/cores/nestopia_libretro.dll", "{rom}", "-f"] } } },
+    "mesen": { "nom": "RetroArch · Mesen", "captures": "{exe_dossier}/screenshots", "a_copier": ["{exe_dossier}/saves"], "exe": "{emus}/RetroArch/retroarch.exe", "args": ["-L", "{exe_dossier}/cores/mesen_libretro.dll", "{rom}", "-f"] },
+    "nestopia": { "nom": "RetroArch · Nestopia", "captures": "{exe_dossier}/screenshots", "a_copier": ["{exe_dossier}/saves"], "exe": "{emus}/RetroArch/retroarch.exe", "args": ["-L", "{exe_dossier}/cores/nestopia_libretro.dll", "{rom}", "-f"] } } },
   "snes":      { "defaut": "bsnes", "profils": {
-    "bsnes": { "nom": "RetroArch · bsnes", "exe": "{emus}/RetroArch/retroarch.exe", "args": ["-L", "{exe_dossier}/cores/bsnes_libretro.dll", "{rom}", "-f"] },
-    "snes9x": { "nom": "RetroArch · Snes9x", "exe": "{emus}/RetroArch/retroarch.exe", "args": ["-L", "{exe_dossier}/cores/snes9x_libretro.dll", "{rom}", "-f"] } } },
+    "bsnes": { "nom": "RetroArch · bsnes", "captures": "{exe_dossier}/screenshots", "a_copier": ["{exe_dossier}/saves"], "exe": "{emus}/RetroArch/retroarch.exe", "args": ["-L", "{exe_dossier}/cores/bsnes_libretro.dll", "{rom}", "-f"] },
+    "snes9x": { "nom": "RetroArch · Snes9x", "captures": "{exe_dossier}/screenshots", "a_copier": ["{exe_dossier}/saves"], "exe": "{emus}/RetroArch/retroarch.exe", "args": ["-L", "{exe_dossier}/cores/snes9x_libretro.dll", "{rom}", "-f"] } } },
   "n64":       { "defaut": "mupen64plus", "profils": {
-    "mupen64plus": { "nom": "RetroArch · Mupen64Plus-Next", "exe": "{emus}/RetroArch/retroarch.exe", "args": ["-L", "{exe_dossier}/cores/mupen64plus_next_libretro.dll", "{rom}", "-f"] } } },
+    "mupen64plus": { "nom": "RetroArch · Mupen64Plus-Next", "captures": "{exe_dossier}/screenshots", "a_copier": ["{exe_dossier}/saves"], "exe": "{emus}/RetroArch/retroarch.exe", "args": ["-L", "{exe_dossier}/cores/mupen64plus_next_libretro.dll", "{rom}", "-f"] } } },
   "gb":        { "defaut": "gambatte", "profils": {
-    "gambatte": { "nom": "RetroArch · Gambatte", "exe": "{emus}/RetroArch/retroarch.exe", "args": ["-L", "{exe_dossier}/cores/gambatte_libretro.dll", "{rom}", "-f"] } } },
+    "gambatte": { "nom": "RetroArch · Gambatte", "captures": "{exe_dossier}/screenshots", "a_copier": ["{exe_dossier}/saves"], "exe": "{emus}/RetroArch/retroarch.exe", "args": ["-L", "{exe_dossier}/cores/gambatte_libretro.dll", "{rom}", "-f"] } } },
   "gbc":       { "defaut": "gambatte", "profils": {
-    "gambatte": { "nom": "RetroArch · Gambatte", "exe": "{emus}/RetroArch/retroarch.exe", "args": ["-L", "{exe_dossier}/cores/gambatte_libretro.dll", "{rom}", "-f"] },
+    "gambatte": { "nom": "RetroArch · Gambatte", "captures": "{exe_dossier}/screenshots", "a_copier": ["{exe_dossier}/saves"], "exe": "{emus}/RetroArch/retroarch.exe", "args": ["-L", "{exe_dossier}/cores/gambatte_libretro.dll", "{rom}", "-f"] },
     "mgba": { "nom": "mGBA", "exe": "{emus}/gba/mGBA.exe", "motif": "mgba*.exe", "args": ["-f", "{rom}"] } } },
   "gba":       { "defaut": "mgba", "profils": {
     "mgba": { "nom": "mGBA", "exe": "{emus}/gba/mGBA.exe", "motif": "mgba*.exe", "args": ["-f", "{rom}"] },
-    "retroarch_mgba": { "nom": "RetroArch · mGBA", "exe": "{emus}/RetroArch/retroarch.exe", "args": ["-L", "{exe_dossier}/cores/mgba_libretro.dll", "{rom}", "-f"] } } },
+    "retroarch_mgba": { "nom": "RetroArch · mGBA", "captures": "{exe_dossier}/screenshots", "a_copier": ["{exe_dossier}/saves"], "exe": "{emus}/RetroArch/retroarch.exe", "args": ["-L", "{exe_dossier}/cores/mgba_libretro.dll", "{rom}", "-f"] } } },
   "nds":       { "defaut": "melonds", "profils": {
     "melonds": { "nom": "melonDS", "exe": "{emus}/nds/melonDS.exe", "motif": "melonds*.exe", "args": ["-f", "{rom}"] },
-    "retroarch_melonds": { "nom": "RetroArch · melonDS DS", "exe": "{emus}/RetroArch/retroarch.exe", "args": ["-L", "{exe_dossier}/cores/melondsds_libretro.dll", "{rom}", "-f"] } } },
+    "retroarch_melonds": { "nom": "RetroArch · melonDS DS", "captures": "{exe_dossier}/screenshots", "a_copier": ["{exe_dossier}/saves"], "exe": "{emus}/RetroArch/retroarch.exe", "args": ["-L", "{exe_dossier}/cores/melondsds_libretro.dll", "{rom}", "-f"] } } },
   "3ds":       { "defaut": "azahar", "profils": {
-    "azahar": { "nom": "Azahar", "exe": "{emus}/3ds/azahar.exe", "motif": "azahar*.exe", "args": ["{rom}"] } } },
+    "azahar": { "nom": "Azahar", "captures": "{exe_dossier}/user/screenshots", "a_copier": ["{exe_dossier}/user/sdmc"], "exe": "{emus}/3ds/azahar.exe", "motif": "azahar*.exe", "args": ["{rom}"] } } },
   "gc":        { "defaut": "dolphin", "profils": {
-    "dolphin": { "nom": "Dolphin", "exe": "{emus}/gc/Dolphin.exe", "motif": "dolphin*.exe", "args": ["-b", "-e", "{rom}"] } } },
+    "dolphin": { "nom": "Dolphin", "captures": "{exe_dossier}/User/ScreenShots", "a_copier": ["{exe_dossier}/User/GC", "{exe_dossier}/User/Wii/title"], "exe": "{emus}/gc/Dolphin.exe", "motif": "dolphin*.exe", "args": ["-b", "-e", "{rom}"] } } },
   "wii":       { "defaut": "dolphin", "profils": {
-    "dolphin": { "nom": "Dolphin", "exe": "{emus}/wii/Dolphin.exe", "motif": "dolphin*.exe", "args": ["-b", "-e", "{rom}"] } } },
+    "dolphin": { "nom": "Dolphin", "captures": "{exe_dossier}/User/ScreenShots", "a_copier": ["{exe_dossier}/User/GC", "{exe_dossier}/User/Wii/title"], "exe": "{emus}/wii/Dolphin.exe", "motif": "dolphin*.exe", "args": ["-b", "-e", "{rom}"] } } },
   "wiiu":      { "defaut": "cemu", "profils": {
-    "cemu": { "nom": "Cemu", "exe": "{emus}/wiiu/Cemu.exe", "motif": "cemu*.exe", "args": ["-f", "-g", "{rom}"] } } },
+    "cemu": { "nom": "Cemu", "captures": "{exe_dossier}/screenshots", "a_copier": ["{exe_dossier}/mlc01/usr/save"], "exe": "{emus}/wiiu/Cemu.exe", "motif": "cemu*.exe", "args": ["-f", "-g", "{rom}"] } } },
   "switch":    { "defaut": "eden", "profils": {
-    "eden": { "nom": "Eden", "exe": "{emus}/switch/eden.exe", "args": ["-f", "-g", "{rom}"] } } },
+    "eden": { "nom": "Eden", "captures": "{exe_dossier}/user/screenshots", "a_copier": ["{exe_dossier}/user/nand/user/save"], "exe": "{emus}/switch/eden.exe", "args": ["-f", "-g", "{rom}"] } } },
   "switch2":   { "defaut": "eglantine", "profils": {
     "eglantine": { "nom": "Eglantine", "exe": "{emus}/Switch 2/eglantine.exe", "args": ["-f", "-g", "{rom}"] } } },
 
   "mastersystem": { "defaut": "genesis_plus_gx", "profils": {
-    "genesis_plus_gx": { "nom": "RetroArch · Genesis Plus GX", "exe": "{emus}/RetroArch/retroarch.exe", "args": ["-L", "{exe_dossier}/cores/genesis_plus_gx_libretro.dll", "{rom}", "-f"] } } },
+    "genesis_plus_gx": { "nom": "RetroArch · Genesis Plus GX", "captures": "{exe_dossier}/screenshots", "a_copier": ["{exe_dossier}/saves"], "exe": "{emus}/RetroArch/retroarch.exe", "args": ["-L", "{exe_dossier}/cores/genesis_plus_gx_libretro.dll", "{rom}", "-f"] } } },
   "megadrive": { "defaut": "genesis_plus_gx", "profils": {
-    "genesis_plus_gx": { "nom": "RetroArch · Genesis Plus GX", "exe": "{emus}/RetroArch/retroarch.exe", "args": ["-L", "{exe_dossier}/cores/genesis_plus_gx_libretro.dll", "{rom}", "-f"] },
-    "picodrive": { "nom": "RetroArch · PicoDrive", "exe": "{emus}/RetroArch/retroarch.exe", "args": ["-L", "{exe_dossier}/cores/picodrive_libretro.dll", "{rom}", "-f"] } } },
+    "genesis_plus_gx": { "nom": "RetroArch · Genesis Plus GX", "captures": "{exe_dossier}/screenshots", "a_copier": ["{exe_dossier}/saves"], "exe": "{emus}/RetroArch/retroarch.exe", "args": ["-L", "{exe_dossier}/cores/genesis_plus_gx_libretro.dll", "{rom}", "-f"] },
+    "picodrive": { "nom": "RetroArch · PicoDrive", "captures": "{exe_dossier}/screenshots", "a_copier": ["{exe_dossier}/saves"], "exe": "{emus}/RetroArch/retroarch.exe", "args": ["-L", "{exe_dossier}/cores/picodrive_libretro.dll", "{rom}", "-f"] } } },
   "gamegear":  { "defaut": "genesis_plus_gx", "profils": {
-    "genesis_plus_gx": { "nom": "RetroArch · Genesis Plus GX", "exe": "{emus}/RetroArch/retroarch.exe", "args": ["-L", "{exe_dossier}/cores/genesis_plus_gx_libretro.dll", "{rom}", "-f"] } } },
+    "genesis_plus_gx": { "nom": "RetroArch · Genesis Plus GX", "captures": "{exe_dossier}/screenshots", "a_copier": ["{exe_dossier}/saves"], "exe": "{emus}/RetroArch/retroarch.exe", "args": ["-L", "{exe_dossier}/cores/genesis_plus_gx_libretro.dll", "{rom}", "-f"] } } },
   "segacd":    { "defaut": "genesis_plus_gx", "profils": {
-    "genesis_plus_gx": { "nom": "RetroArch · Genesis Plus GX", "exe": "{emus}/RetroArch/retroarch.exe", "args": ["-L", "{exe_dossier}/cores/genesis_plus_gx_libretro.dll", "{rom}", "-f"] } } },
+    "genesis_plus_gx": { "nom": "RetroArch · Genesis Plus GX", "captures": "{exe_dossier}/screenshots", "a_copier": ["{exe_dossier}/saves"], "exe": "{emus}/RetroArch/retroarch.exe", "args": ["-L", "{exe_dossier}/cores/genesis_plus_gx_libretro.dll", "{rom}", "-f"] } } },
   "saturn":    { "defaut": "beetle_saturn", "profils": {
-    "beetle_saturn": { "nom": "RetroArch · Beetle Saturn", "exe": "{emus}/RetroArch/retroarch.exe", "args": ["-L", "{exe_dossier}/cores/mednafen_saturn_libretro.dll", "{rom}", "-f"] } } },
+    "beetle_saturn": { "nom": "RetroArch · Beetle Saturn", "captures": "{exe_dossier}/screenshots", "a_copier": ["{exe_dossier}/saves"], "exe": "{emus}/RetroArch/retroarch.exe", "args": ["-L", "{exe_dossier}/cores/mednafen_saturn_libretro.dll", "{rom}", "-f"] } } },
   "dreamcast": { "defaut": "flycast", "profils": {
     "flycast": { "nom": "Flycast", "exe": "{emus}/dreamcast/flycast.exe", "motif": "flycast*.exe", "args": ["{rom}"] },
-    "retroarch_flycast": { "nom": "RetroArch · Flycast", "exe": "{emus}/RetroArch/retroarch.exe", "args": ["-L", "{exe_dossier}/cores/flycast_libretro.dll", "{rom}", "-f"] } } },
+    "retroarch_flycast": { "nom": "RetroArch · Flycast", "captures": "{exe_dossier}/screenshots", "a_copier": ["{exe_dossier}/saves"], "exe": "{emus}/RetroArch/retroarch.exe", "args": ["-L", "{exe_dossier}/cores/flycast_libretro.dll", "{rom}", "-f"] } } },
 
   "psx":       { "defaut": "duckstation", "profils": {
     "duckstation": { "nom": "DuckStation", "exe": "{emus}/psx/duckstation-qt-x64-ReleaseLTCG.exe", "motif": "duckstation*.exe", "args": ["-fullscreen", "-batch", "--", "{rom}"],
+      "captures": "{exe_dossier}/screenshots", "a_copier": ["{exe_dossier}/memcards"],
+      "reprise": { "dossier": "{exe_dossier}/savestates", "extensions": ["sav"],
+        "args": ["-fullscreen", "-batch", "-statefile", "{etat}", "--", "{rom}"],
+        "ini": "{exe_dossier}/settings.ini", "section": "Main", "cle": "SaveStateOnExit", "valeur": "true" },
       "manette": { "ini": "{exe_dossier}/settings.ini", "section": "Pad1", "motif": "SDL-[0-9]+/", "remplacement": "SDL-{manette}/" } },
-    "swanstation": { "nom": "RetroArch · SwanStation", "exe": "{emus}/RetroArch/retroarch.exe", "args": ["-L", "{exe_dossier}/cores/swanstation_libretro.dll", "{rom}", "-f"] } } },
+    "swanstation": { "nom": "RetroArch · SwanStation", "captures": "{exe_dossier}/screenshots", "a_copier": ["{exe_dossier}/saves"], "exe": "{emus}/RetroArch/retroarch.exe", "args": ["-L", "{exe_dossier}/cores/swanstation_libretro.dll", "{rom}", "-f"] } } },
   "ps2":       { "defaut": "pcsx2", "profils": {
     "pcsx2": { "nom": "PCSX2", "exe": "{emus}/ps2/pcsx2-qt.exe", "motif": "pcsx2*.exe", "args": ["-fullscreen", "-batch", "--", "{rom}"],
+      "captures": "{exe_dossier}/snaps", "a_copier": ["{exe_dossier}/memcards"],
       "succes": { "ini": "{exe_dossier}/inis/PCSX2.ini", "section": "Achievements", "cle": "Enabled", "sans": "false" },
       "sauvegardes": [
         { "ini": "{exe_dossier}/inis/PCSX2.ini", "section": "Folders", "cle": "MemoryCards", "valeur": "memcards/{profil}", "dossier": "{exe_dossier}/memcards/{profil}" },
@@ -64,26 +69,26 @@
         "args": ["-fullscreen", "-batch", "-statefile", "{etat}", "--", "{rom}"],
         "ini": "{exe_dossier}/inis/PCSX2.ini", "section": "EmuCore", "cle": "SaveStateOnShutdown", "valeur": "true" } } } },
   "ps3":       { "defaut": "rpcs3", "profils": {
-    "rpcs3": { "nom": "RPCS3", "exe": "{emus}/ps3/rpcs3.exe", "args": ["--no-gui", "{rom}"] } } },
+    "rpcs3": { "nom": "RPCS3", "captures": "{exe_dossier}/screenshots", "a_copier": ["{exe_dossier}/dev_hdd0/home/00000001/savedata"], "exe": "{emus}/ps3/rpcs3.exe", "args": ["--no-gui", "{rom}"] } } },
   "ps4":       { "defaut": "shadps4", "profils": {
     "shadps4": { "nom": "shadPS4", "exe": "{emus}/ps4/shadPS4.exe", "motif": "shadps4*.exe", "args": ["-g", "{rom}/eboot.bin"] } } },
   "ps5":       { "defaut": "sharpemu", "profils": {
     "sharpemu": { "nom": "SharpEmu", "exe": "{emus}/ps5/sharpemu-0.0.5-nexus-win-x64/SharpEmu.exe", "motif": "sharpemu*.exe", "args": ["{rom}"] },
     "kyty": { "nom": "Kyty", "exe": "{emus}/ps5/KytyPS5-2026-10-03-f53e5d2-Windows-x64/kyty_launcher.exe", "motif": "kyty_launcher.exe", "args": ["{rom}"] } } },
   "psp":       { "defaut": "ppsspp", "profils": {
-    "ppsspp": { "nom": "PPSSPP", "exe": "{emus}/psp/PPSSPPWindows64.exe", "motif": "ppssppwindows*.exe", "args": ["--fullscreen", "{rom}"] } } },
+    "ppsspp": { "nom": "PPSSPP", "captures": "{exe_dossier}/memstick/PSP/SCREENSHOT", "a_copier": ["{exe_dossier}/memstick/PSP/SAVEDATA"], "exe": "{emus}/psp/PPSSPPWindows64.exe", "motif": "ppssppwindows*.exe", "args": ["--fullscreen", "{rom}"] } } },
   "psvita":    { "defaut": "vita3k", "profils": {
     "vita3k": { "nom": "Vita3K", "exe": "{emus}/psvita/Vita3K.exe", "motif": "vita3k*.exe", "args": ["-F", "-r", "{rom}"] } } },
 
   "arcade":    { "defaut": "fbneo", "profils": {
-    "fbneo": { "nom": "RetroArch · FinalBurn Neo", "exe": "{emus}/RetroArch/retroarch.exe", "args": ["-L", "{exe_dossier}/cores/fbneo_libretro.dll", "{rom}", "-f"] },
-    "mame": { "nom": "RetroArch · MAME", "exe": "{emus}/RetroArch/retroarch.exe", "args": ["-L", "{exe_dossier}/cores/mame_libretro.dll", "{rom}", "-f"] } } },
+    "fbneo": { "nom": "RetroArch · FinalBurn Neo", "captures": "{exe_dossier}/screenshots", "a_copier": ["{exe_dossier}/saves"], "exe": "{emus}/RetroArch/retroarch.exe", "args": ["-L", "{exe_dossier}/cores/fbneo_libretro.dll", "{rom}", "-f"] },
+    "mame": { "nom": "RetroArch · MAME", "captures": "{exe_dossier}/screenshots", "a_copier": ["{exe_dossier}/saves"], "exe": "{emus}/RetroArch/retroarch.exe", "args": ["-L", "{exe_dossier}/cores/mame_libretro.dll", "{rom}", "-f"] } } },
   "neogeo":    { "defaut": "fbneo", "profils": {
-    "fbneo": { "nom": "RetroArch · FinalBurn Neo", "exe": "{emus}/RetroArch/retroarch.exe", "args": ["-L", "{exe_dossier}/cores/fbneo_libretro.dll", "{rom}", "-f"] } } },
+    "fbneo": { "nom": "RetroArch · FinalBurn Neo", "captures": "{exe_dossier}/screenshots", "a_copier": ["{exe_dossier}/saves"], "exe": "{emus}/RetroArch/retroarch.exe", "args": ["-L", "{exe_dossier}/cores/fbneo_libretro.dll", "{rom}", "-f"] } } },
   "pcengine":  { "defaut": "beetle_pce", "profils": {
-    "beetle_pce": { "nom": "RetroArch · Beetle PCE", "exe": "{emus}/RetroArch/retroarch.exe", "args": ["-L", "{exe_dossier}/cores/mednafen_pce_libretro.dll", "{rom}", "-f"] } } },
+    "beetle_pce": { "nom": "RetroArch · Beetle PCE", "captures": "{exe_dossier}/screenshots", "a_copier": ["{exe_dossier}/saves"], "exe": "{emus}/RetroArch/retroarch.exe", "args": ["-L", "{exe_dossier}/cores/mednafen_pce_libretro.dll", "{rom}", "-f"] } } },
   "atari2600": { "defaut": "stella", "profils": {
-    "stella": { "nom": "RetroArch · Stella", "exe": "{emus}/RetroArch/retroarch.exe", "args": ["-L", "{exe_dossier}/cores/stella_libretro.dll", "{rom}", "-f"] } } },
+    "stella": { "nom": "RetroArch · Stella", "captures": "{exe_dossier}/screenshots", "a_copier": ["{exe_dossier}/saves"], "exe": "{emus}/RetroArch/retroarch.exe", "args": ["-L", "{exe_dossier}/cores/stella_libretro.dll", "{rom}", "-f"] } } },
   "xbox":      { "defaut": "xemu", "profils": {
     "xemu": { "nom": "xemu", "exe": "{emus}/xbox/xemu.exe", "motif": "xemu*.exe", "args": ["-full-screen", "-dvd_path", "{rom}"] } } },
   "scummvm":   { "defaut": "scummvm", "profils": {

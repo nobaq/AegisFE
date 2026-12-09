@@ -203,6 +203,7 @@ func _construire() -> void:
 	corps.add_child(gauche)
 	_medias(gauche, e)
 	_a_propos(gauche, e)
+	_mon_avis(gauche, e)
 	_succes_ra(gauche, e)
 	_informations(corps, e, large)
 	_afficher_choix_ss(e)
@@ -363,6 +364,31 @@ func _bandeau(e: float) -> void:
 	titre.add_theme_color_override("font_color", p.texte)
 	_ombre(titre, 0.5)
 	textes.add_child(titre)
+	# Logo du jeu (ScreenScraper « wheel ») à la place du titre, quand il existe :
+	# le titre reste en repli tant que l'image n'est pas prête.
+	var logo_relatif: String = String(_fiche["medias"].get("logo", "")) if _fiche["medias"] is Dictionary else ""
+	if not logo_relatif.is_empty() and FileAccess.file_exists(Config.chemin_donnees(logo_relatif)):
+		var logo := TextureRect.new()
+		logo.expand_mode = TextureRect.EXPAND_IGNORE_SIZE
+		logo.stretch_mode = TextureRect.STRETCH_KEEP_ASPECT
+		logo.custom_minimum_size = Vector2((300.0 if tactile else 440.0) * e, (72.0 if tactile else 104.0) * e)
+		logo.size_flags_horizontal = Control.SIZE_SHRINK_BEGIN
+		logo.mouse_filter = Control.MOUSE_FILTER_IGNORE
+		logo.visible = false
+		textes.add_child(logo)
+		textes.move_child(logo, titre.get_index())
+		var ref_logo: WeakRef = weakref(logo)
+		var ref_titre: WeakRef = weakref(titre)
+		Scraper.texture_fichier(Config.chemin_donnees(logo_relatif), 300, func(tex: Texture2D) -> void:
+			var l: TextureRect = ref_logo.get_ref() as TextureRect
+			var t: Label = ref_titre.get_ref() as Label
+			if tex == null or l == null or t == null:
+				return
+			# Logo très large : on garde la hauteur prévue, la largeur suit.
+			l.custom_minimum_size.x = minf(l.custom_minimum_size.y * tex.get_width() / maxf(1.0, tex.get_height()), l.custom_minimum_size.x)
+			l.texture = tex
+			l.visible = true
+			t.visible = false)
 
 	# Année · genre · studio, en une ligne discrète.
 	var details: PackedStringArray = []
@@ -485,6 +511,15 @@ func _actions(e: float) -> Control:
 	_bouton_favori.custom_minimum_size.y = 44 * e
 	ligne.add_child(_bouton_favori)
 	_actualiser_favori()
+	# Manuel (PDF de ScreenScraper) : ouvert dans la visionneuse PDF du système,
+	# Godot ne sachant pas afficher un PDF lui-même.
+	var manuel: String = String(_fiche["medias"].get("manuel", "")) if _fiche["medias"] is Dictionary else ""
+	if not manuel.is_empty() and FileAccess.file_exists(Config.chemin_donnees(manuel)):
+		var b_manuel: Button = bouton(tr("Manuel"), "manuel", "collection", func() -> void:
+			OS.shell_open(ProjectSettings.globalize_path(Config.chemin_donnees(manuel))))
+		b_manuel.theme_type_variation = "BoutonDoux"
+		b_manuel.custom_minimum_size.y = 44 * e
+		ligne.add_child(b_manuel)
 	var options: Button = bouton("", "options", "plus_options", _ouvrir_options)
 	options.theme_type_variation = "BoutonDouxIcone"
 	options.tooltip_text = tr("Options du jeu")
@@ -2048,3 +2083,63 @@ func _dessiner_progression(r: Dictionary, sous_titre: String, ps3: bool, e: floa
 			Succes.badge(String(a["badge"]), afficher)
 	if liste.size() > BADGES_MAX:
 		_ra_zone.add_child(_texte(tr("… et %d autres.") % (liste.size() - BADGES_MAX), "Texte13"))
+
+
+# --- Mon avis ---
+# Note sur 5 et petit mot, propres au profil actif (chacun garde le sien).
+
+func _cadre_section(parent: VBoxContainer, e: float) -> VBoxContainer:
+	var p: Palette = Config.palette()
+	var cadre := PanelContainer.new()
+	var style := StyleBoxFlat.new()
+	style.bg_color = Color(p.surface.lerp(p.surface_2, 0.25), 0.6)
+	style.set_border_width_all(1)
+	style.border_color = Color(p.texte_secondaire.lightened(0.1), 0.17)
+	style.set_corner_radius_all(roundi(9 * e))
+	style.set_content_margin_all(15 * e)
+	style.anti_aliasing = true
+	cadre.add_theme_stylebox_override("panel", style)
+	parent.add_child(cadre)
+	var colonne := VBoxContainer.new()
+	colonne.add_theme_constant_override("separation", roundi(8 * e))
+	cadre.add_child(colonne)
+	return colonne
+
+
+func _mon_avis(parent: VBoxContainer, e: float) -> void:
+	if Config.mode_demo:
+		return
+	var colonne: VBoxContainer = _cadre_section(parent, e)
+	colonne.add_child(_titre_section(tr("Mon avis"), e, 16.0, false))
+	var note: int = int(_fiche.get("note", 0))
+	var etoiles := HBoxContainer.new()
+	etoiles.add_theme_constant_override("separation", roundi(6 * e))
+	colonne.add_child(etoiles)
+	for n: int in range(1, 6):
+		var b: Button = bouton("", "note_%d" % n, "favori_plein" if n <= note else "favoris", func() -> void:
+			# Appuyer sur la note actuelle l'efface.
+			var nouvelle: int = 0 if n == int(_fiche.get("note", 0)) else n
+			Bibliotheque.definir_avis(_fiche["id"], nouvelle, String(_fiche.get("avis", "")))
+			_reconstruire("note_%d" % n))
+		b.theme_type_variation = "BoutonDouxIcone"
+		b.tooltip_text = tr("%d sur 5") % n
+		b.custom_minimum_size = Vector2(44, 44) * e
+		b.icon_alignment = HORIZONTAL_ALIGNMENT_CENTER
+		if n <= note:
+			b.add_theme_color_override("icon_normal_color", Config.palette().accent)
+			b.add_theme_color_override("icon_focus_color", Config.palette().accent)
+			b.add_theme_color_override("icon_hover_color", Config.palette().accent)
+		etoiles.add_child(b)
+	var mot := LineEdit.new()
+	mot.placeholder_text = tr("Un petit mot sur ce jeu (Entrée pour enregistrer)")
+	mot.text = String(_fiche.get("avis", ""))
+	mot.max_length = Bibliotheque.AVIS_MAX
+	mot.set_meta("cle", "avis")
+	mot.custom_minimum_size.y = 44 * e
+	mot.text_submitted.connect(func(t: String) -> void:
+		Bibliotheque.definir_avis(_fiche["id"], int(_fiche.get("note", 0)), t)
+		_message.text = tr("Avis enregistré."))
+	mot.focus_exited.connect(func() -> void:
+		if mot.text.strip_edges() != String(_fiche.get("avis", "")):
+			Bibliotheque.definir_avis(_fiche["id"], int(_fiche.get("note", 0)), mot.text))
+	colonne.add_child(mot)

@@ -231,6 +231,7 @@ func lancer(id: String, reprendre: bool = false) -> bool:
 	_couper_succes(p, exe)
 	_separer_sauvegardes(p, exe)
 	_preparer_reprise(p, exe)
+	_preparer_captures(p, exe)
 	var pid: int = OS.create_process(exe, args, false)
 	if pid <= 0:
 		_restaurer_reglages()
@@ -408,6 +409,7 @@ func _verifier() -> void:
 		return
 	Bibliotheque.enregistrer_session(id, roundi(duree))
 	_noter_reprise(id)
+	_noter_captures(id)
 	Journal.info("Partie terminée : %s, %d s" % [id, roundi(duree)])
 	partie_terminee.emit(id, roundi(duree))
 
@@ -591,6 +593,7 @@ func _terminer_intent() -> void:
 		return
 	Bibliotheque.enregistrer_session(id, roundi(duree))
 	_noter_reprise(id)
+	_noter_captures(id)
 	Journal.info("Partie terminée : %s, %d s" % [id, roundi(duree)])
 	partie_terminee.emit(id, roundi(duree))
 
@@ -732,3 +735,48 @@ static func miniature_etat(chemin: String) -> Image:
 func regle(console: String, profil: String, nom: String) -> Variant:
 	var c: Dictionary = _consoles.get(console, {})
 	return (c.get("profils", {}) as Dictionary).get(profil, {}).get(nom)
+
+
+# --- Captures d'écran de la partie ---
+# Le profil d'émulateur peut indiquer où il range ses captures (« captures »).
+# Celles prises pendant la partie rejoignent la galerie du jeu (copie réduite,
+# l'original reste où il est).
+
+const EXTENSIONS_CAPTURES: PackedStringArray = ["png", "jpg", "jpeg", "bmp", "webp"]
+
+var _captures_dossier: String = ""
+var _captures_debut_unix: int = 0
+
+
+func _preparer_captures(p: Dictionary, exe: String) -> void:
+	_captures_dossier = ""
+	var d: String = String(p.get("captures", ""))
+	if d.is_empty():
+		return
+	_captures_dossier = _chemin_regle({"ini": d}, exe)
+	_captures_debut_unix = int(Time.get_unix_time_from_system())
+
+
+func _noter_captures(id: String) -> void:
+	if _captures_dossier.is_empty():
+		return
+	var nouvelles: PackedStringArray = captures_depuis(_captures_dossier, _captures_debut_unix - 2)
+	_captures_dossier = ""
+	if not nouvelles.is_empty():
+		Journal.info("%d captures ajoutées à la galerie de %s" % [nouvelles.size(), id])
+		Scraper.ajouter_images(id, nouvelles)
+
+
+## Images écrites après « depuis » (secondes Unix), dans le dossier et ses sous-dossiers directs.
+static func captures_depuis(dossier: String, depuis: int, profondeur: int = 0) -> PackedStringArray:
+	var resultat: PackedStringArray = []
+	if not DirAccess.dir_exists_absolute(dossier):
+		return resultat
+	for nom: String in DirAccess.get_files_at(dossier):
+		var chemin: String = dossier.path_join(nom)
+		if nom.get_extension().to_lower() in EXTENSIONS_CAPTURES and FileAccess.get_modified_time(chemin) >= depuis:
+			resultat.append(chemin)
+	if profondeur < 1:
+		for sous: String in DirAccess.get_directories_at(dossier):
+			resultat.append_array(captures_depuis(dossier.path_join(sous), depuis, profondeur + 1))
+	return resultat

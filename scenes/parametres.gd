@@ -553,7 +553,7 @@ func _screenscraper() -> void:
 	for element: Array in [
 		[infos, "titre", tr("Titre")], [infos, "resume", tr("Résumé")], [infos, "infos", tr("Année, studio, genre, joueurs")],
 		[medias, "jaquette", tr("Jaquette")], [medias, "capture", tr("Capture d'écran")], [medias, "titre_ecran", tr("Écran titre")], [medias, "logo", tr("Logo")],
-		[medias, "fanart", tr("Illustration")], [medias, "video", tr("Vidéo (lourde)")],
+		[medias, "fanart", tr("Illustration")], [medias, "manuel", tr("Manuel (PDF)")], [medias, "video", tr("Vidéo (lourde)")],
 	]:
 		var cle: String = element[1]
 		(element[0] as HFlowContainer).add_child(_puce(element[2], "ss_el_" + cle, Config.ss_element(cle), _basculer_element_ss.bind(cle)))
@@ -574,6 +574,15 @@ func _screenscraper() -> void:
 	lancer.disabled = Scraper.ss_en_cours()
 	actions.add_child(lancer)
 	actions.add_child(_puce(tr("Refaire les jeux déjà cherchés"), "ss_refaire", _ss_refaire, func() -> void: _ss_refaire = not _ss_refaire))
+	# Jeux déjà reconnus : seuls les médias qui leur manquent sont demandés.
+	var completer: Button = bouton(tr("Compléter les médias manquants"), "ss_completer", "ajouter", func() -> void:
+		var erreur: String = Scraper.ss_completer_medias(Config.ss_consoles)
+		if not erreur.is_empty():
+			_etat_ss.text = erreur
+			return
+		_reconstruire("ss_arreter"))
+	completer.disabled = Scraper.ss_en_cours()
+	actions.add_child(completer)
 
 	_file_ss(e)
 	_bilan_ss(e)

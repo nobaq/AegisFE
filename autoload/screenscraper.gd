@@ -16,6 +16,7 @@ const MEDIAS: Array[Dictionary] = [
 	{"type": "sstitle", "cle": "titre_ecran", "dossier": "titres"},
 	{"type": "wheel", "cle": "logo", "dossier": "logos"},
 	{"type": "fanart", "cle": "fanart", "dossier": "fanarts"},
+	{"type": "manuel", "cle": "manuel", "dossier": "manuels"},
 	{"type": "video-normalized", "cle": "video", "dossier": "videos", "video": true},
 ]
 

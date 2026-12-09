@@ -878,7 +878,7 @@ func _ouvrir(entree: Dictionary, cle_focus: String, focaliser: bool = true) -> v
 	_zone.add_child(_page)
 	_page.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
 	_dernier_focus_page = null
-	_appliquer_ambiance(_console_de_page(_actuelle))
+	_appliquer_ambiance(_cle_ambiance(_actuelle))
 	_barre.definir_active(_entree_barre(_actuelle))
 	_actualiser_titre_haut()
 	if focaliser:
@@ -1314,6 +1314,8 @@ func _synchro_auto() -> void:
 # tout doucement. Ailleurs, on revient au fond du thème.
 
 const ALPHA_FOND_CONSOLE: float = 0.10
+## Illustration du jeu en fond de sa fiche : un peu plus présente, effet « cinéma ».
+const ALPHA_FOND_JEU: float = 0.22
 ## Valeur de _ambiance_console qui force la prochaine application.
 const A_REFAIRE: String = "#a-refaire#"
 const FONDU_AMBIANCE_S: float = 0.6
@@ -1329,10 +1331,13 @@ func _console_de_page(entree: Dictionary) -> String:
 	return ""
 
 
-func _appliquer_ambiance(console: String) -> void:
-	if console == _ambiance_console:
+func _appliquer_ambiance(cle: String) -> void:
+	if cle == _ambiance_console:
 		return
-	_ambiance_console = console
+	_ambiance_console = cle
+	# Clé « console|jeu » : sur la fiche d'un jeu, son illustration remplace l'image de la console.
+	var console: String = cle.get_slice("|", 0)
+	var jeu: String = cle.get_slice("|", 1) if cle.contains("|") else ""
 	var p: Palette = Config.palette()
 	var a: Dictionary = Ambiance.pour_console(console) if not console.is_empty() else {}
 	# Halo : couleur de la console mêlée à la lueur du thème.
@@ -1352,12 +1357,17 @@ func _appliquer_ambiance(console: String) -> void:
 	var t: Tween = create_tween()
 	t.tween_property(_fond_console, "modulate:a", 0.0, FONDU_AMBIANCE_S / 2.0)
 	var fond: String = String(a.get("fond", ""))
+	var alpha: float = ALPHA_FOND_CONSOLE
+	var fanart: String = String(Bibliotheque.jeu(jeu).get("medias", {}).get("fanart", "")) if not jeu.is_empty() else ""
+	if not fanart.is_empty() and FileAccess.file_exists(Config.chemin_donnees(fanart)):
+		fond = Config.chemin_donnees(fanart)
+		alpha = ALPHA_FOND_JEU
 	if not fond.is_empty():
 		Scraper.texture_fichier(fond, 1080, func(tex: Texture2D) -> void:
-			if tex == null or _ambiance_console != console:
+			if tex == null or _ambiance_console != cle:
 				return
 			_fond_console.texture = tex
-			create_tween().tween_property(_fond_console, "modulate:a", ALPHA_FOND_CONSOLE, FONDU_AMBIANCE_S))
+			create_tween().tween_property(_fond_console, "modulate:a", alpha, FONDU_AMBIANCE_S))
 	if a.is_empty():
 		a = Ambiance.musique_menu()
 	_changer_musique(String(a.get("musique", "")), float(a.get("volume", 0.35)))
@@ -1412,3 +1422,10 @@ func _surveiller_videos() -> void:
 			break
 	if _musique.stream_paused != sonore:
 		_musique.stream_paused = sonore
+
+
+func _cle_ambiance(entree: Dictionary) -> String:
+	var console: String = _console_de_page(entree)
+	if entree.get("page", "") == "fiche_jeu" and not console.is_empty():
+		return console + "|" + String(entree.get("parametres", {}).get("id", ""))
+	return console
