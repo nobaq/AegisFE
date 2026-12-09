@@ -12,7 +12,7 @@ signal scan_termine(nb_jeux: int, nb_consoles: int)
 const CHEMIN_EXEMPLE: String = "res://data/exemple_bibliotheque.json"
 const DOSSIER_JEUX: String = "jeux"
 ## Champs propres au profil (voir Profils.DEFAUTS) : jamais écrits dans les fiches.
-const CHAMPS_PROFIL: Array[String] = ["favori", "statut", "temps_jeu_s", "derniere_session"]
+const CHAMPS_PROFIL: Array[String] = ["favori", "statut", "temps_jeu_s", "derniere_session", "etat_reprise"]
 # Emplacements habituels d'un dossier de ROMs, cherchés à la racine de chaque
 # lecteur (Windows) ou du dossier personnel (Linux) pour l'assistant.
 const CANDIDATS_ROMS: Array = [
@@ -297,6 +297,16 @@ func enregistrer_session(id: String, duree_s: int) -> void:
 	fiche["derniere_session"] = Time.get_datetime_string_from_system()
 	if fiche["statut"] == "jamais":
 		fiche["statut"] = "en-cours"
+	_memoriser_perso(fiche)
+	jeu_modifie.emit(id)
+
+
+## État de sauvegarde à reprendre (propre au profil).
+func definir_etat_reprise(id: String, chemin: String) -> void:
+	var fiche: Dictionary = jeu(id)
+	if fiche.is_empty():
+		return
+	fiche["etat_reprise"] = chemin
 	_memoriser_perso(fiche)
 	jeu_modifie.emit(id)
 

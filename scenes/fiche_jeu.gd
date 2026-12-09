@@ -470,6 +470,16 @@ func _actions(e: float) -> Control:
 	ligne.add_theme_constant_override("h_separation", roundi(10 * e))
 	_bouton_jouer = _bouton_or(tr("Jouer"), e)
 	ligne.add_child(_bouton_jouer)
+	# Sauvegarde de fin de partie : on repart d'où l'on s'était arrêté.
+	if not Lanceur.etat_reprise(_fiche).is_empty():
+		var reprendre: Button = bouton(tr("Reprendre"), "reprendre_etat", "recents", func() -> void:
+			_message.text = ""
+			if Lanceur.lancer(_fiche["id"], true):
+				_message.text = tr("Reprise de la partie…"))
+		reprendre.theme_type_variation = "BoutonDoux"
+		reprendre.custom_minimum_size.y = 44 * e
+		reprendre.tooltip_text = tr("Relance le jeu sur l'état enregistré à la fin de la dernière partie.")
+		ligne.add_child(reprendre)
 	_bouton_favori = bouton(tr("Favoris"), "favori", "favoris", _basculer_favori)
 	_bouton_favori.theme_type_variation = "BoutonDoux"
 	_bouton_favori.custom_minimum_size.y = 44 * e

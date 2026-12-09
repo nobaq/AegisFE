@@ -22,6 +22,8 @@ func _ready() -> void:
 		"long": {"nom": "Partie de 4 s", "exe": cmd, "args": ["/c", "ping", "-n", "5", "127.0.0.1"]},
 		"court": {"nom": "Fermeture immédiate", "exe": cmd, "args": ["/c", "exit"]},
 		"absent": {"nom": "Absent", "exe": "{emus}/absent/absent.exe", "args": ["{rom}"]},
+		"reprise": {"nom": "Avec reprise", "exe": cmd, "args": ["/c", "ping", "-n", "5", "127.0.0.1"],
+			"reprise": {"dossier": ProjectSettings.globalize_path("res://tests/tmp_etats"), "extensions": ["p2s"], "args": ["/c", "ping", "-n", "5", "127.0.0.1", "{etat}"]}},
 	}}})
 	Lanceur.lancement_echoue.connect(func(_id: String, m: String) -> void: _messages.append(m))
 	Lanceur.partie_terminee.connect(func(_id: String, _d: int) -> void: _terminees += 1)
@@ -46,6 +48,23 @@ func _ready() -> void:
 	await _attendre_fin()
 	_verifier(_dernier_message().contains("aussitôt"), "fermeture immédiate signalée")
 	_verifier(int(fiche["temps_jeu_s"]) == temps_avant, "aucun temps compté pour un échec")
+
+	# Reprise : l'état écrit pendant la partie est noté, puis rechargé.
+	var etats: String = ProjectSettings.globalize_path("res://tests/tmp_etats")
+	DirAccess.make_dir_recursive_absolute(etats)
+	Bibliotheque.definir_coeur(ID, "reprise")
+	_verifier(Lanceur.lancer(ID), "partie avec reprise démarrée")
+	var etat: String = etats.path_join("SLES-123 (ABCD).resume.p2s")
+	var f := FileAccess.open(etat, FileAccess.WRITE)
+	f.store_string("état")
+	f.close()
+	await _attendre_fin()
+	_verifier(Lanceur.etat_reprise(fiche) == etat, "état de fin de partie noté")
+	_verifier(Lanceur.lancer(ID, true) and Lanceur.get("_commande").contains("resume.p2s"), "reprise lancée sur cet état")
+	Lanceur.forcer_arret()
+	await _attendre_fin()
+	DirAccess.remove_absolute(etat)
+	DirAccess.remove_absolute(etats)
 
 	# Émulateur absent, dossier des émulateurs non choisi, jeu disparu.
 	Bibliotheque.definir_coeur(ID, "absent")

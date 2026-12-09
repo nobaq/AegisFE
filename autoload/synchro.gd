@@ -156,6 +156,9 @@ static func fusionner(locales: Dictionary, deja: Dictionary, leurs: Dictionary) 
 			entree["derniere_session"] = session
 		if maj > 0:
 			entree["maj"] = maj
+		# État de reprise : un chemin propre à cet appareil, jamais partagé.
+		if not String(ici.get("etat_reprise", "")).is_empty():
+			entree["etat_reprise"] = ici["etat_reprise"]
 		if not entree.is_empty():
 			donnees[j] = entree
 		var sortie: Dictionary = {"temps": mien, "favori": favori, "statut": statut, "maj": maj}

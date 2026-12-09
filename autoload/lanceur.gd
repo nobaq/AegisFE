@@ -195,7 +195,7 @@ func duree_en_cours() -> int:
 
 ## Lance le jeu ; renvoie vrai si l'émulateur a démarré. En cas d'échec, le
 ## message est émis par lancement_echoue et noté au journal.
-func lancer(id: String) -> bool:
+func lancer(id: String, reprendre: bool = false) -> bool:
 	if en_cours():
 		return _echec(id, tr("Une partie est déjà en cours."), "")
 	var fiche: Dictionary = Bibliotheque.jeu(id)
@@ -222,12 +222,15 @@ func lancer(id: String) -> bool:
 			nom_profil(console, profil)], "")
 	exe = _natif(exe)
 	var args: PackedStringArray = []
-	for brut: Variant in p.get("args", []):
-		args.append(_remplacer(String(brut), rom, _racine_de(exe)).replace("{exe_dossier}", _natif(exe.get_base_dir())))
+	# Reprise : les arguments de « reprise » chargent l'état noté pour ce profil.
+	var etat: String = etat_reprise(fiche) if reprendre else ""
+	for brut: Variant in (p["reprise"]["args"] if not etat.is_empty() else p.get("args", [])):
+		args.append(_remplacer(String(brut), rom, _racine_de(exe)).replace("{exe_dossier}", _natif(exe.get_base_dir())).replace("{etat}", _natif(etat)))
 
 	_commande = "\"%s\" %s" % [exe, " ".join(Array(args).map(func(a: String) -> String: return "\"%s\"" % a))]
 	_couper_succes(p, exe)
 	_separer_sauvegardes(p, exe)
+	_preparer_reprise(p, exe)
 	var pid: int = OS.create_process(exe, args, false)
 	if pid <= 0:
 		_restaurer_reglages()
@@ -404,6 +407,7 @@ func _verifier() -> void:
 		_echec(id, _message_fermeture_rapide(id), _commande)
 		return
 	Bibliotheque.enregistrer_session(id, roundi(duree))
+	_noter_reprise(id)
 	Journal.info("Partie terminée : %s, %d s" % [id, roundi(duree)])
 	partie_terminee.emit(id, roundi(duree))
 
@@ -586,6 +590,7 @@ func _terminer_intent() -> void:
 		_echec(id, _message_fermeture_rapide(id), _commande)
 		return
 	Bibliotheque.enregistrer_session(id, roundi(duree))
+	_noter_reprise(id)
 	Journal.info("Partie terminée : %s, %d s" % [id, roundi(duree)])
 	partie_terminee.emit(id, roundi(duree))
 
@@ -643,3 +648,81 @@ func _message_fermeture_rapide(id: String) -> String:
 		if bios["etat"] == "manquant" and bool(bios["obligatoire"]):
 			return tr("L'émulateur s'est fermé aussitôt : aucun BIOS %s trouvé dans le dossier des BIOS (Paramètres, Émulateurs). %s") % [Plateformes.nom(console), bios["aide"]]
 	return tr("L'émulateur s'est fermé aussitôt (moins de %d s). Vérifiez l'émulateur, ses BIOS et le fichier du jeu ; la commande est notée dans le journal.") % int(DUREE_MIN_S)
+
+
+# --- Reprise de partie ---
+# « reprise » (JSON) : l'émulateur enregistre son état en quittant (réglage .ini
+# temporaire) ; l'état le plus récent écrit pendant la partie est noté pour le
+# profil, et « Reprendre » relance le jeu dessus.
+
+var _reprise_dossier: String = ""
+var _reprise_extensions: PackedStringArray = []
+var _reprise_debut_unix: int = 0
+
+
+func _preparer_reprise(p: Dictionary, exe: String) -> void:
+	_reprise_dossier = ""
+	var r: Variant = p.get("reprise")
+	if not r is Dictionary:
+		return
+	var principal: bool = Profils.est_principal(Profils.id_actif())
+	var cle: String = "dossier" if principal or not p.has("sauvegardes") else "dossier_profil"
+	_reprise_dossier = _chemin_regle({"ini": String(r.get(cle, r.get("dossier", "")))}, exe).replace("{profil}", Profils.id_actif())
+	_reprise_extensions = PackedStringArray(r.get("extensions", []))
+	_reprise_debut_unix = int(Time.get_unix_time_from_system())
+	if r.has("ini"):
+		_modifier_temporairement(_chemin_regle(r, exe), String(r.get("section", "")), String(r.get("cle", "")), String(r.get("valeur", "")))
+
+
+func _noter_reprise(id: String) -> void:
+	if _reprise_dossier.is_empty():
+		return
+	var recent: String = etat_le_plus_recent(_reprise_dossier, _reprise_extensions, _reprise_debut_unix - 2)
+	_reprise_dossier = ""
+	if not recent.is_empty():
+		Bibliotheque.definir_etat_reprise(id, recent)
+		Journal.info("État de reprise noté : %s" % recent.get_file())
+
+
+## Fichier d'état le plus récent du dossier, écrit après « depuis » (secondes Unix).
+static func etat_le_plus_recent(dossier: String, extensions: PackedStringArray, depuis: int) -> String:
+	var meilleur: String = ""
+	var date: int = depuis
+	for nom: String in DirAccess.get_files_at(dossier):
+		if not nom.get_extension().to_lower() in extensions:
+			continue
+		var chemin: String = dossier.path_join(nom)
+		var m: int = FileAccess.get_modified_time(chemin)
+		if m >= date:
+			date = m
+			meilleur = chemin
+	return meilleur
+
+
+## État de reprise utilisable pour ce jeu et ce profil, ou "".
+func etat_reprise(fiche: Dictionary) -> String:
+	var chemin: String = String(fiche.get("etat_reprise", ""))
+	if chemin.is_empty() or not FileAccess.file_exists(chemin):
+		return ""
+	var profil: String = profil_du_jeu(fiche)
+	if profil.is_empty():
+		return ""
+	var p: Dictionary = _consoles[Bibliotheque.console_de(fiche["id"])]["profils"][profil]
+	return chemin if p.get("reprise") is Dictionary else ""
+
+
+## Capture contenue dans l'état (PCSX2 : archive avec Screenshot.png), ou null.
+static func miniature_etat(chemin: String) -> Image:
+	var zip := ZIPReader.new()
+	if zip.open(chemin) != OK:
+		return null
+	var image: Image = null
+	for nom: String in zip.get_files():
+		if nom.get_file().to_lower() in ["screenshot.png", "screenshot.jpg"]:
+			image = Image.new()
+			var donnees: PackedByteArray = zip.read_file(nom)
+			if (image.load_png_from_buffer(donnees) if nom.ends_with("png") else image.load_jpg_from_buffer(donnees)) != OK:
+				image = null
+			break
+	zip.close()
+	return image

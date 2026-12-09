@@ -11,7 +11,7 @@ signal profil_change
 signal profils_modifies
 
 ## Champs d'une fiche de jeu qui appartiennent au profil, et leurs valeurs par défaut.
-const DEFAUTS: Dictionary = {"favori": false, "statut": "jamais", "temps_jeu_s": 0, "derniere_session": null}
+const DEFAUTS: Dictionary = {"favori": false, "statut": "jamais", "temps_jeu_s": 0, "derniere_session": null, "etat_reprise": ""}
 ## Couleurs d'avatar proposées (reprises des familles et des détails du thème).
 const COULEURS: Array[String] = ["#E8625A", "#FFAF61", "#E8C15A", "#3DBDAE", "#6B97F2", "#BC8CEB", "#E85A84", "#8FA3B8"]
 const NOM_MAX: int = 24

@@ -133,7 +133,7 @@ func _reprise(fiche: Dictionary) -> Control:
 		Plateformes.nom(console),
 		tr("%s de jeu") % Affichage.duree(int(fiche["temps_jeu_s"])),
 		tr("Dernière session le %s") % Affichage.date(fiche["derniere_session"]),
-	]))
+	] + ([tr("reprise sur la sauvegarde de fin de partie")] if not Lanceur.etat_reprise(fiche).is_empty() else [])))
 	details.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
 	textes.add_child(details)
 
@@ -162,7 +162,8 @@ func _reprise(fiche: Dictionary) -> Control:
 
 
 func _relancer(id: String) -> void:
-	Lanceur.lancer(id)
+	# Sur la dernière sauvegarde de l'émulateur quand elle existe.
+	Lanceur.lancer(id, true)
 
 
 # Un jeu tiré au sort (jamais lancé de préférence) : sa fiche s'ouvre.
