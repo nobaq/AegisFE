@@ -28,6 +28,10 @@ func _ready() -> void:
 	# Nouveaux jeux trouvés : on leur cherche une jaquette dans la foulée.
 	Bibliotheque.scan_termine.connect(func(_j: int, _c: int) -> void: importer_artbox())
 	_ss_installer()
+	# Vidéos restées en MP4 (Godot ne lit que l'OGV) : converties en fond,
+	# au démarrage et après chaque passage de ScreenScraper.
+	get_tree().create_timer(DELAI_CONVERSION_AUTO_S).timeout.connect(convertir_videos_auto)
+	ss_termine.connect(func(_m: String) -> void: convertir_videos_auto())
 
 
 # --- Import de l'Artbox ---
@@ -1453,6 +1457,9 @@ func convertir_videos() -> String:
 	_tache_conversion = WorkerThreadPool.add_task(func() -> void:
 		var resultats: Dictionary = {}
 		for i: int in travaux.size():
+			# Pas de conversion pendant une partie : le processeur est pour le jeu.
+			while Lanceur.en_cours():
+				OS.delay_msec(2000)
 			var t: Dictionary = travaux[i]
 			if convertir_en_ogv(ffmpeg, Config.chemin_donnees(t["source"]), Config.chemin_donnees(t["cible"])):
 				# Seules nos propres copies sont effacées (jamais un fichier de l'utilisateur).
@@ -1553,3 +1560,13 @@ func _apercu_fini(reussi: bool) -> void:
 			if rappel.is_valid():
 				rappel.call(null)
 	_apercu_suivant()
+
+
+const DELAI_CONVERSION_AUTO_S: float = 15.0
+
+
+## Conversion silencieuse : seulement si ffmpeg est connu et qu'il reste des vidéos.
+func convertir_videos_auto() -> void:
+	if _conversion_en_cours or Config.mode_demo or Config.chemin_ffmpeg().is_empty() or videos_a_convertir() == 0:
+		return
+	convertir_videos()
