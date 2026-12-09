@@ -246,10 +246,11 @@ func memoriser(fiche: Dictionary) -> void:
 		var valeur: Variant = fiche.get(champ, DEFAUTS[champ])
 		if valeur != DEFAUTS[champ]:
 			propres[champ] = valeur
-	# Date du dernier changement de favori ou de statut : en synchronisation,
+	# Date du dernier changement de favori, statut, note ou avis : en synchronisation,
 	# le changement le plus récent l'emporte d'un appareil à l'autre.
 	var avant: Dictionary = _donnees.get(fiche["id"], {})
-	if avant.get("favori", false) != fiche.get("favori", false) or avant.get("statut", "jamais") != fiche.get("statut", "jamais"):
+	if avant.get("favori", false) != fiche.get("favori", false) or avant.get("statut", "jamais") != fiche.get("statut", "jamais") \
+			or int(avant.get("note", 0)) != int(fiche.get("note", 0)) or String(avant.get("avis", "")) != String(fiche.get("avis", "")):
 		propres["maj"] = int(Time.get_unix_time_from_system())
 	elif avant.has("maj"):
 		propres["maj"] = avant["maj"]
@@ -445,3 +446,13 @@ func noter_session(id_jeu: String, duree_s: int) -> void:
 func sessions(id: String) -> Array:
 	var lu: Variant = Fichiers.lire_json(_chemin_sessions(id))
 	return lu if lu is Array else []
+
+
+## Remplace l'historique des sessions d'un profil (synchronisation).
+func remplacer_sessions(id: String, liste: Array) -> void:
+	_assurer()
+	if not gere():
+		return
+	if liste.size() > SESSIONS_MAX:
+		liste = liste.slice(liste.size() - SESSIONS_MAX)
+	Fichiers.ecrire_json(_chemin_sessions(id), liste)

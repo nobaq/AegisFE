@@ -71,7 +71,15 @@ static func synchroniser() -> String:
 			if not deja_tous.has(appareil):
 				deja_tous[appareil] = {}
 			deja_tous[appareil][cle] = r["deja"][appareil]
-		export[cle] = {"nom": profil["nom"], "couleur": profil.get("couleur", ""), "jeux": r["export"]}
+		# Sessions (statistiques) : chacun dépose les siennes et reprend celles des autres.
+		var leurs_sessions: Dictionary = {}
+		for appareil: String in autres:
+			var p: Variant = (autres[appareil]["profils"] as Dictionary).get(cle)
+			leurs_sessions[appareil] = p.get("sessions", []) if p is Dictionary else []
+		var rs: Dictionary = fusionner_sessions(Profils.sessions(profil["id"]), leurs_sessions)
+		if rs["liste"].size() != Profils.sessions(profil["id"]).size():
+			Profils.remplacer_sessions(profil["id"], rs["liste"])
+		export[cle] = {"nom": profil["nom"], "couleur": profil.get("couleur", ""), "jeux": r["export"], "sessions": rs["export"]}
 
 	var a_moi: Dictionary = {"version": VERSION, "appareil": moi, "nom": OS.get_model_name(),
 		"date": Time.get_datetime_string_from_system(), "profils": export}
@@ -123,6 +131,8 @@ static func fusionner(locales: Dictionary, deja: Dictionary, leurs: Dictionary) 
 				total += int((deja[appareil] as Dictionary).get(j, 0))
 		var favori: bool = bool(ici.get("favori", false))
 		var statut: String = String(ici.get("statut", "jamais"))
+		var note: int = int(ici.get("note", 0))
+		var avis: String = String(ici.get("avis", ""))
 		var maj: int = int(ici.get("maj", 0))
 		var session: String = String(ici.get("derniere_session", "")) if ici.get("derniere_session") != null else ""
 		for appareil: String in leurs:
@@ -142,6 +152,8 @@ static func fusionner(locales: Dictionary, deja: Dictionary, leurs: Dictionary) 
 				maj = int(la["maj"])
 				favori = bool(la.get("favori", false))
 				statut = String(la.get("statut", "jamais"))
+				note = int(la.get("note", 0))
+				avis = String(la.get("avis", ""))
 			var s: String = String(la.get("derniere_session", "")) if la.get("derniere_session") != null else ""
 			if s > session:
 				session = s
@@ -150,6 +162,10 @@ static func fusionner(locales: Dictionary, deja: Dictionary, leurs: Dictionary) 
 			entree["favori"] = true
 		if statut != "jamais":
 			entree["statut"] = statut
+		if note > 0:
+			entree["note"] = note
+		if not avis.is_empty():
+			entree["avis"] = avis
 		if total > 0:
 			entree["temps_jeu_s"] = total
 		if not session.is_empty():
@@ -161,7 +177,7 @@ static func fusionner(locales: Dictionary, deja: Dictionary, leurs: Dictionary) 
 			entree["etat_reprise"] = ici["etat_reprise"]
 		if not entree.is_empty():
 			donnees[j] = entree
-		var sortie: Dictionary = {"temps": mien, "favori": favori, "statut": statut, "maj": maj}
+		var sortie: Dictionary = {"temps": mien, "favori": favori, "statut": statut, "maj": maj, "note": note, "avis": avis}
 		if not session.is_empty():
 			sortie["derniere_session"] = session
 		if mien > 0 or favori or statut != "jamais" or maj > 0:
@@ -171,3 +187,36 @@ static func fusionner(locales: Dictionary, deja: Dictionary, leurs: Dictionary) 
 
 static func tr_(texte: String) -> String:
 	return TranslationServer.translate(texte)
+
+
+## Sessions : « locales » (celles d'ici, et celles déjà reprises des autres,
+## marquées « appareil ») ; « leurs » : appareil -> ses propres sessions.
+## Renvoie {liste: tout, dans l'ordre chronologique ; export: les nôtres seules}.
+static func fusionner_sessions(locales: Array, leurs: Dictionary) -> Dictionary:
+	var export: Array = []
+	var vues: Dictionary = {}
+	var liste: Array = []
+	for s: Variant in locales:
+		if not s is Dictionary:
+			continue
+		liste.append(s)
+		vues[_cle_session(s, String(s.get("appareil", "")))] = true
+		if String(s.get("appareil", "")).is_empty():
+			export.append(s)
+	for appareil: String in leurs:
+		for s: Variant in leurs[appareil]:
+			if not s is Dictionary:
+				continue
+			var cle: String = _cle_session(s, appareil)
+			if vues.has(cle):
+				continue
+			vues[cle] = true
+			var copie: Dictionary = (s as Dictionary).duplicate()
+			copie["appareil"] = appareil
+			liste.append(copie)
+	liste.sort_custom(func(a: Dictionary, b: Dictionary) -> bool: return String(a.get("date", "")) < String(b.get("date", "")))
+	return {"liste": liste, "export": export}
+
+
+static func _cle_session(s: Dictionary, appareil: String) -> String:
+	return "%s|%s|%s" % [appareil, s.get("jeu", ""), s.get("date", "")]

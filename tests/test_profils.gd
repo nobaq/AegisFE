@@ -131,6 +131,8 @@ func _ready() -> void:
 	_vrai("image retirée", Profils.image(premier) == null)
 
 	_tester_synchro(dossier, id_a)
+	_tester_synchro_complete()
+	_tester_copies_sauvegardes(dossier)
 	_tester_ambiance(dossier)
 	_tester_trophees_ps3()
 	_vider(dossier)
@@ -246,3 +248,34 @@ func _be32(d: PackedByteArray, o: int, v: int) -> void:
 	d[o + 1] = (v >> 16) & 0xFF
 	d[o + 2] = (v >> 8) & 0xFF
 	d[o + 3] = v & 0xFF
+
+
+# Synchro : la note la plus récente l'emporte ; sessions des autres reprises une fois.
+func _tester_synchro_complete() -> void:
+	var r: Dictionary = Synchro.fusionner({"j": {"note": 3, "maj": 10}}, {}, {"tel": {"j": {"note": 5, "avis": "Génial", "maj": 20}}})
+	_egal("note la plus récente", int(r["donnees"]["j"].get("note", 0)), 5)
+	_egal("avis repris", String(r["donnees"]["j"].get("avis", "")), "Génial")
+	var ici: Array = [{"jeu": "a", "date": "2026-12-01T10:00:00", "duree_s": 60}]
+	var la: Dictionary = {"tel": [{"jeu": "b", "date": "2026-12-02T10:00:00", "duree_s": 30}]}
+	var s: Dictionary = Synchro.fusionner_sessions(ici, la)
+	_egal("sessions fusionnées", s["liste"].size(), 2)
+	_egal("seules les nôtres partent", s["export"].size(), 1)
+	var encore: Dictionary = Synchro.fusionner_sessions(s["liste"], la)
+	_egal("pas de doublon au second passage", encore["liste"].size(), 2)
+	_egal("les reprises ne repartent pas", encore["export"].size(), 1)
+
+
+# Copie des sauvegardes : une archive, pas de doublon si rien n'a changé.
+func _tester_copies_sauvegardes(dossier: String) -> void:
+	var source: String = dossier.path_join("emu_saves/memcards")
+	DirAccess.make_dir_recursive_absolute(source)
+	var f := FileAccess.open(source.path_join("Mcd001.ps2"), FileAccess.WRITE)
+	f.store_string("carte")
+	f.close()
+	var cible: String = dossier.path_join("copies")
+	_vrai("copie faite", CopiesSauvegardes.copier(PackedStringArray([source]), cible, "2026-12-09T10-00-00").begins_with("copiées"))
+	_egal("rien de neuf : pas de copie", CopiesSauvegardes.copier(PackedStringArray([source]), cible, "2026-12-09T11-00-00"), "")
+	var zip := ZIPReader.new()
+	zip.open(cible.path_join("2026-12-09T10-00-00.zip"))
+	_vrai("carte mémoire dans l'archive", zip.get_files().has("memcards/Mcd001.ps2"))
+	zip.close()

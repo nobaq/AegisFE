@@ -232,6 +232,7 @@ func lancer(id: String, reprendre: bool = false) -> bool:
 	_separer_sauvegardes(p, exe)
 	_preparer_reprise(p, exe)
 	_preparer_captures(p, exe)
+	_preparer_copies(console, profil, p, exe)
 	var pid: int = OS.create_process(exe, args, false)
 	if pid <= 0:
 		_restaurer_reglages()
@@ -410,6 +411,7 @@ func _verifier() -> void:
 	Bibliotheque.enregistrer_session(id, roundi(duree))
 	_noter_reprise(id)
 	_noter_captures(id)
+	_lancer_copies()
 	Journal.info("Partie terminée : %s, %d s" % [id, roundi(duree)])
 	partie_terminee.emit(id, roundi(duree))
 
@@ -780,3 +782,21 @@ static func captures_depuis(dossier: String, depuis: int, profondeur: int = 0) -
 		for sous: String in DirAccess.get_directories_at(dossier):
 			resultat.append_array(captures_depuis(dossier.path_join(sous), depuis, profondeur + 1))
 	return resultat
+
+
+# --- Copie des sauvegardes après la partie (voir CopiesSauvegardes) ---
+
+var _copies: Dictionary = {}
+
+
+func _preparer_copies(console: String, profil: String, p: Dictionary, exe: String) -> void:
+	var dossiers: PackedStringArray = []
+	for d: Variant in p.get("a_copier", []):
+		dossiers.append(_chemin_regle({"ini": String(d)}, exe))
+	_copies = {"console": console, "profil": profil, "dossiers": dossiers}
+
+
+func _lancer_copies() -> void:
+	if not _copies.is_empty():
+		CopiesSauvegardes.copier_apres_partie(_copies["console"], _copies["profil"], _copies["dossiers"])
+	_copies = {}

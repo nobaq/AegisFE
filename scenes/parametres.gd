@@ -395,6 +395,7 @@ func _emulateurs_consoles() -> void:
 	_etats_bios.clear()
 	_verifier_bios_en_fond(consoles)
 	_bloc_manette(e)
+	_bloc_copies_sauvegardes(e)
 	for console: String in consoles:
 		var cadre := PanelContainer.new()
 		cadre.theme_type_variation = "Encadre"
@@ -1341,3 +1342,19 @@ func _sur_etat_installation(profil: String) -> void:
 	_reconstruire(cle)
 	if etat.get("etape") == "fini":
 		_message.text = String(etat["message"])
+
+
+# --- Copies des sauvegardes ---
+
+func _bloc_copies_sauvegardes(e: float) -> void:
+	if Config.dossier_donnees.is_empty() or Config.mode_demo:
+		return
+	_section(tr("Copies des sauvegardes"),
+		tr("Après chaque partie, les cartes mémoire et sauvegardes de l'émulateur sont copiées (archive ZIP) dans le dossier de données. Les 10 dernières copies sont gardées ; les originaux ne sont jamais touchés."),
+		[["oui", tr("Copier après chaque partie")], ["non", tr("Ne pas copier")]],
+		"oui" if Config.copie_sauvegardes else "non", func(v: String) -> void: Config.definir_copie_sauvegardes(v == "oui"), "copies_")
+	var bloc: VBoxContainer = _colonne.get_child(_colonne.get_child_count() - 1) as VBoxContainer
+	_rangee(bloc, e).add_child(bouton(tr("Ouvrir le dossier des copies"), "copies_dossier", "dossier", func() -> void:
+		var d: String = CopiesSauvegardes.dossier_copies()
+		DirAccess.make_dir_recursive_absolute(d)
+		OS.shell_open(ProjectSettings.globalize_path(d))))

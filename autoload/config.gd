@@ -33,6 +33,8 @@ var style_boutons: String = "auto"
 var apercu_video: bool = true
 ## Musique d'ambiance des thèmes de console.
 var musique_ambiance: bool = true
+## Copie des sauvegardes de jeux après chaque partie (voir CopiesSauvegardes).
+var copie_sauvegardes: bool = true
 const DELAIS_VEILLE: Array[int] = [0, 3, 5, 10, 20]
 var dossiers_roms: PackedStringArray = []
 var dossier_donnees: String = ""
@@ -430,6 +432,7 @@ func enregistrer() -> void:
 		"style_boutons": style_boutons,
 		"apercu_video": apercu_video,
 		"musique_ambiance": musique_ambiance,
+		"copie_sauvegardes": copie_sauvegardes,
 		"dossiers_roms": Array(dossiers_roms),
 		"dossiers_emulateurs": Array(dossiers_emulateurs),
 		"dossier_bios": dossier_bios,
@@ -494,6 +497,7 @@ func _charger() -> void:
 	manette_joueur1 = int(d.get("manette_joueur1", -1))
 	apercu_video = bool(d.get("apercu_video", true))
 	musique_ambiance = bool(d.get("musique_ambiance", true))
+	copie_sauvegardes = bool(d.get("copie_sauvegardes", true))
 	if String(d.get("style_boutons", "")) in ["auto", "xbox", "playstation", "nintendo"]:
 		style_boutons = String(d["style_boutons"])
 	if int(d.get("veille_minutes", -1)) in DELAIS_VEILLE:
@@ -655,3 +659,8 @@ func definir_musique_ambiance(active: bool) -> void:
 	musique_ambiance = active
 	enregistrer()
 	ambiance_changee.emit()
+
+
+func definir_copie_sauvegardes(active: bool) -> void:
+	copie_sauvegardes = active
+	enregistrer()
