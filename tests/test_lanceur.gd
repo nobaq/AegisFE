@@ -30,6 +30,10 @@ func _ready() -> void:
 	var trouves: Dictionary = {}
 	Lanceur._parcourir_disque(arbre, ["pcsx2-qt.exe", "retroarch.exe", "duckstation*.exe"], trouves, 0)
 	_verifier(trouves.size() == 2 and String(trouves.get("pcsx2-qt.exe", "")).ends_with("PCSX2/pcsx2-qt.exe"), "émulateurs trouvés, dossier « cores » évité")
+	# Installation guidée : jamais dans le dossier d'un autre émulateur.
+	var pcsx2: String = arbre.path_join("Jeux/PCSX2")
+	_verifier(Installation.racine_installation(PackedStringArray([pcsx2])) == arbre.path_join("Jeux"), "dossier de PCSX2 seul : installation dans son parent")
+	_verifier(Installation.racine_installation(PackedStringArray([pcsx2, arbre])) == arbre, "dossier général préféré au dossier de PCSX2")
 	# Mises à jour : la version publiée doit dépasser l'exécutable d'au moins un jour.
 	var t: int = Time.get_unix_time_from_datetime_string("2026-12-01T00:00:00")
 	_verifier(Installation.est_plus_recente("2026-12-05T10:00:00Z", t), "version plus récente détectée")

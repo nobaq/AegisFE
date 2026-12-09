@@ -44,10 +44,27 @@ func dossier_cible(console: String, profil: String) -> String:
 	if Config.dossiers_emulateurs.is_empty():
 		return ""
 	var exe: String = String(Lanceur.regle(console, profil, "exe") if Lanceur.regle(console, profil, "exe") != null else "")
-	var racine: String = Config.dossiers_emulateurs[0]
+	var racine: String = racine_installation(Config.dossiers_emulateurs)
 	if exe.begins_with("{emus}/"):
 		return Fichiers.normaliser_chemin(racine.path_join(exe.trim_prefix("{emus}/").get_base_dir()))
 	return Fichiers.normaliser_chemin(racine.path_join(console))
+
+
+## Dossier qui reçoit les émulateurs installés : le premier dossier d'émulateurs
+## « général ». Un dossier qui contient lui-même un exécutable est celui d'un seul
+## émulateur (ex. PCSX2) : on n'y range pas les autres, on prend son parent.
+static func racine_installation(dossiers: PackedStringArray) -> String:
+	for dossier: String in dossiers:
+		if not _contient_executable(dossier):
+			return dossier
+	return dossiers[0].get_base_dir() if not dossiers.is_empty() else ""
+
+
+static func _contient_executable(dossier: String) -> bool:
+	for fichier: String in DirAccess.get_files_at(dossier):
+		if fichier.get_extension().to_lower() == "exe":
+			return true
+	return false
 
 
 ## Étape 1 : cherche la dernière version et son fichier ; l'utilisateur confirme ensuite.
