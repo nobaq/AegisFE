@@ -1,0 +1,13 @@
+{
+  "_note": "Nouveautés montrées une fois après une mise à jour (« Quoi de neuf »). Une entrée par version, la plus récente en premier. Les textes passent par la traduction.",
+  "0.2.2": [
+    "Après chaque mise à jour, cette fenêtre résume les nouveautés.",
+    "Petits sons d'interface : déplacement, validation, retour et erreur (Paramètres › Apparence pour les couper).",
+    "Une nouvelle version s'annonce d'elle-même, et s'installe en un appui sous Windows.",
+    "Installation guidée d'un émulateur possible même sans dossier d'émulateurs : AegisFE en crée un dans son dossier de données.",
+    "Nettoyage et rangement du code pour des corrections plus rapides."
+  ],
+  "0.2.1": [
+    "La mise à jour depuis l'appli télécharge l'exécutable en entier, avec le pourcentage affiché."
+  ]
+}

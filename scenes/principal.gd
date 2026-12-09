@@ -117,6 +117,7 @@ func _ready() -> void:
 		else:
 			_ouvrir({"page": "accueil", "parametres": {}}, "")
 			_ouvrir_raccourci()
+			_quoi_de_neuf.call_deferred()
 	else:
 		_lancer_assistant()
 	Journal.info("Interface prête (format %s)" % _format)
@@ -1128,6 +1129,7 @@ func _ouvrir_profils(retour: bool) -> void:
 func _fermer_profils(params: Dictionary) -> void:
 	_mode_profils = false
 	_appliquer_apparence()
+	_quoi_de_neuf.call_deferred()
 	if params.get("vers", "") == "parametres":
 		_historique.clear()
 		_ouvrir({"page": "parametres", "parametres": params}, "profil_nom_" + String(params.get("profil", "")))
@@ -1281,6 +1283,42 @@ func _annoncer_maj() -> void:
 	_bouton_maj.grab_focus()
 
 
+## Après une mise à jour : les nouveautés des versions installées depuis la
+## dernière ouverture, une seule fois (rien pour une toute nouvelle installation).
+func _quoi_de_neuf() -> void:
+	var version: String = MiseAJour.version_actuelle()
+	if Config.mode_demo or Config.dossier_donnees.is_empty() or Config.version_vue == version:
+		return
+	if _mode_profils or _mode_assistant or _ecran_partie.visible or _alerte.visible:
+		return
+	var avant: String = Config.version_vue
+	Config.definir_version_vue(version)
+	if avant.is_empty():
+		return
+	var lu: Variant = JSON.parse_string(FileAccess.get_file_as_string("res://data/nouveautes.json"))
+	if not lu is Dictionary:
+		return
+	var points: PackedStringArray = []
+	for v: String in lu:
+		if v.begins_with("_") or not MiseAJour.plus_recente(v, avant) or MiseAJour.plus_recente(v, version):
+			continue
+		for point: Variant in lu[v]:
+			points.append("•  " + tr(String(point)))
+	if points.is_empty():
+		return
+	_cle_avant_partie = _cle_de(get_viewport().gui_get_focus_owner())
+	_alerte_titre.text = tr("Quoi de neuf dans la version %s") % version
+	_alerte_texte.text = "\n".join(points)
+	_bouton_regler.visible = false
+	_bouton_bios.visible = false
+	_bouton_maj.visible = false
+	_bouton_alerte.text = tr("Compris")
+	_bouton_alerte.theme_type_variation = "BoutonAccent"
+	_alerte_cadre.custom_minimum_size = Vector2(760, 0) * Config.palette().echelle
+	_alerte.visible = true
+	_bouton_alerte.grab_focus()
+
+
 func _deplacer_dans_alerte(sens: int) -> void:
 	var visibles: Array[Button] = []
 	for enfant: Node in _boutons_alerte.get_children():
@@ -1296,6 +1334,9 @@ func _fermer_alerte() -> void:
 	_alerte.visible = false
 	_focaliser_page.call_deferred(_cle_avant_partie)
 	_cle_avant_partie = ""
+	# Une autre annonce attendait que celle-ci se ferme.
+	_quoi_de_neuf.call_deferred()
+	_annoncer_maj.call_deferred()
 
 
 func _actualiser_partie() -> void:

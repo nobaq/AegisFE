@@ -41,6 +41,8 @@ var copie_sauvegardes: bool = true
 var sons_interface: bool = true
 ## Recherche des jeux ajoutés ou retirés à chaque démarrage, en arrière-plan.
 var scan_demarrage: bool = true
+## Dernière version d'AegisFE ouverte : sert à montrer « Quoi de neuf » une fois après une mise à jour.
+var version_vue: String = ""
 ## Filtre d'écran RetroArch par console : "crt", "lisse", "net" (absent = d'origine).
 var filtres_ecran: Dictionary = {}
 const DELAIS_VEILLE: Array[int] = [0, 3, 5, 10, 20]
@@ -436,6 +438,7 @@ func enregistrer() -> void:
 		"copie_sauvegardes": copie_sauvegardes,
 		"sons_interface": sons_interface,
 		"scan_demarrage": scan_demarrage,
+		"version_vue": version_vue,
 		"filtres_ecran": filtres_ecran,
 		"dossiers_roms": Array(dossiers_roms),
 		"dossiers_emulateurs": Array(dossiers_emulateurs),
@@ -505,6 +508,8 @@ func _charger() -> void:
 	copie_sauvegardes = bool(d.get("copie_sauvegardes", true))
 	sons_interface = bool(d.get("sons_interface", true))
 	scan_demarrage = bool(d.get("scan_demarrage", true))
+	# Absent d'un config.json existant : installation d'avant la 0.2.2, donc une mise à jour.
+	version_vue = String(d.get("version_vue", "0.0.0"))
 	filtres_ecran = d.get("filtres_ecran", {}) if d.get("filtres_ecran") is Dictionary else {}
 	if String(d.get("style_boutons", "")) in ["auto", "xbox", "playstation", "nintendo"]:
 		style_boutons = String(d["style_boutons"])
@@ -716,3 +721,9 @@ func reprendre_dossier_donnees(chemin: String) -> String:
 	pointeur.close()
 	Journal.info("Dossier de données existant repris : %s" % propre)
 	return ""
+
+
+## Note la version ouverte (« Quoi de neuf » ne s'affiche qu'une fois).
+func definir_version_vue(version: String) -> void:
+	version_vue = version
+	enregistrer()

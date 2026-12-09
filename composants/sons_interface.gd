@@ -1,7 +1,7 @@
 class_name SonsInterface
 extends Node
 ## Petits sons de l'interface : déplacement du focus, validation, retour, erreur.
-## Sons fournis dans res://sons/ (pack Kenney « UI Audio », CC0) ; l'utilisateur
+## Sons fournis dans res://sons/ (synthétisés pour AegisFE, libres) ; l'utilisateur
 ## peut les remplacer par les siens dans <données>/sons/ (même nom, .ogg ou .wav).
 # Silence pendant une partie, et un seul son de déplacement par rafale de focus
 # (une page qui se reconstruit déplace le focus plusieurs fois d'affilée).
