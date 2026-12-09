@@ -54,6 +54,7 @@ func _ready() -> void:
 	_tester_cache_vignettes()
 	_tester_adresses_android()
 	_tester_complements_switch()
+	_tester_bios()
 	print("--- %d vérifications, %d échec(s)" % [_verifs, _echecs])
 	get_tree().quit(1 if _echecs > 0 else 0)
 
@@ -172,3 +173,23 @@ func _tester_complements_switch() -> void:
 		"Splatoon 3 v2.0.0.nsp",
 	])
 	_vrai("autres consoles intactes", AnalyseRoms.sans_complements_switch(["Jeu v1.2 [UPD].iso"] as Array[String]).size() == 1)
+
+
+# BIOS : reconnu par empreinte, présent par nom, manquant sinon.
+func _tester_bios() -> void:
+	var racine: String = ProjectSettings.globalize_path("res://tests/tmp_bios")
+	DirAccess.make_dir_recursive_absolute(racine.path_join("bios/gba"))
+	DirAccess.make_dir_recursive_absolute(racine.path_join("bios/saturn"))
+	var f := FileAccess.open(racine.path_join("bios/saturn/sega_101.bin"), FileAccess.WRITE)
+	f.store_string("pas un vrai BIOS")
+	f.close()
+	var dossier: String = racine.path_join("bios")
+	_egal("BIOS présent par son nom", VerifBios.verifier("saturn", dossier)["etat"], "present")
+	_egal("BIOS manquant", VerifBios.verifier("segacd", dossier)["etat"], "manquant")
+	_vrai("BIOS Mega-CD obligatoire", bool(VerifBios.verifier("segacd", dossier)["obligatoire"]))
+	_egal("console sans BIOS au catalogue", VerifBios.verifier("snes", dossier)["etat"], "manquant")
+	# Dossier des BIOS d'une seule console (bios/ps2) : les voisins sont aussi lus.
+	_vrai("dossiers voisins lus", VerifBios.dossiers_candidats(dossier.path_join("gba"), ["saturn"]).has(dossier.path_join("saturn")))
+	DirAccess.remove_absolute(racine.path_join("bios/saturn/sega_101.bin"))
+	for d: String in ["bios/saturn", "bios/gba", "bios", ""]:
+		DirAccess.remove_absolute(racine.path_join(d))

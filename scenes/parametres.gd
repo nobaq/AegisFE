@@ -199,6 +199,62 @@ func _sur_scan_termine(_nb_jeux: int, _nb_consoles: int) -> void:
 
 # --- BIOS ---
 
+# --- État des BIOS (onglet Émulateurs) ---
+# Empreintes calculées hors du fil principal ; chaque console affiche ensuite
+# « reconnu », « présent » ou « manquant » avec ce qu'il faut ajouter.
+
+## Libellé d'état par console, rempli à la fin de la vérification.
+var _etats_bios: Dictionary = {}
+var _tache_bios: int = -1
+
+
+func _verifier_bios_en_fond(consoles: Array[String]) -> void:
+	var concernees: Array[String] = VerifBios.consoles_concernees(consoles)
+	if concernees.is_empty():
+		return
+	var dossier: String = Config.dossier_bios
+	VerifBios.catalogue()
+	if _tache_bios >= 0:
+		WorkerThreadPool.wait_for_task_completion(_tache_bios)
+	_tache_bios = WorkerThreadPool.add_task(func() -> void:
+		var etats: Dictionary = {}
+		for c: String in concernees:
+			etats[c] = VerifBios.verifier(c, dossier)
+		_afficher_bios.call_deferred(etats)
+	, false, "Vérification des BIOS")
+
+
+func _afficher_bios(etats: Dictionary) -> void:
+	if _tache_bios >= 0:
+		WorkerThreadPool.wait_for_task_completion(_tache_bios)
+		_tache_bios = -1
+	for console: String in etats:
+		var libelle: Label = _etats_bios.get(console)
+		if libelle == null or not is_instance_valid(libelle):
+			continue
+		var r: Dictionary = etats[console]
+		match String(r["etat"]):
+			"reconnu":
+				libelle.text = tr("BIOS reconnu : %s") % r["detail"]
+				libelle.theme_type_variation = "TexteSecondaire"
+			"present":
+				libelle.text = tr("BIOS trouvé (%s), empreinte non vérifiée.") % r["detail"]
+				libelle.theme_type_variation = "TexteSecondaire"
+			_:
+				if bool(r["obligatoire"]):
+					libelle.text = tr("BIOS manquant : les jeux ne démarreront pas. %s") % r["aide"]
+					libelle.theme_type_variation = "TexteAccent"
+				else:
+					libelle.text = tr("Pas de BIOS (facultatif). %s") % r["aide"]
+					libelle.theme_type_variation = "TexteSecondaire"
+
+
+func _exit_tree() -> void:
+	if _tache_bios >= 0:
+		WorkerThreadPool.wait_for_task_completion(_tache_bios)
+		_tache_bios = -1
+
+
 func _choisir_bios() -> void:
 	choisir_dossier(tr("Dossier des BIOS"), Config.dossier_bios, _definir_bios)
 
@@ -314,6 +370,8 @@ func _emulateurs_consoles() -> void:
 	ligne_bios.add_child(bouton(tr("Choisir…"), "outils_bios", "dossier", _choisir_bios))
 	ligne_bios.add_child(libelle_bios)
 	bloc.add_child(ligne_bios)
+	_etats_bios.clear()
+	_verifier_bios_en_fond(consoles)
 	for console: String in consoles:
 		var cadre := PanelContainer.new()
 		cadre.theme_type_variation = "Encadre"
@@ -325,6 +383,11 @@ func _emulateurs_consoles() -> void:
 		var nom: Label = _texte(Plateformes.nom(console), "Gras")
 		nom.add_theme_color_override("font_color", Plateformes.couleur(console).lightened(0.25))
 		contenu.add_child(nom)
+		# État du BIOS (rempli dès que la vérification en fond est finie).
+		if VerifBios.catalogue().has(console):
+			var etat_bios: Label = _texte(tr("BIOS : vérification…"), "TexteSecondaire")
+			contenu.add_child(etat_bios)
+			_etats_bios[console] = etat_bios
 
 		var profils: PackedStringArray = Lanceur.profils(console)
 		if profils.is_empty():

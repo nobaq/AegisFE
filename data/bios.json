@@ -1,0 +1,76 @@
+{
+  "_note": "BIOS attendus par console. AegisFE cherche dans le dossier des BIOS des Paramètres, dans ses sous-dossiers « dossiers », et dans les dossiers voisins du même nom. Un fichier est « reconnu » si son empreinte MD5 figure dans « md5 », « présent » s'il porte un des « noms » (ou a la « taille » attendue) sans empreinte connue. « obligatoire » : sans BIOS, les jeux ne démarrent pas.",
+  "psx": {
+    "obligatoire": true,
+    "dossiers": ["psx", "ps1", "playstation"],
+    "noms": ["scph5500.bin", "scph5501.bin", "scph5502.bin", "scph1001.bin", "scph7001.bin", "scph101.bin", "psxonpsp660.bin"],
+    "md5": {
+      "8dd7d5296a650fac7319bce665a6a53c": "SCPH-5500 (Japon)",
+      "490f666e1afb15b7362b406ed1cea246": "SCPH-5501 (États-Unis)",
+      "32736f17079d0b2b7024407c39bd3050": "SCPH-5502 (Europe)",
+      "924e392ed05558ffdb115408c263dccf": "SCPH-1001 (États-Unis)",
+      "1e68c231d0896b7eadcad1d7d8e76129": "SCPH-7001 (États-Unis)",
+      "6e3735ff4c7dc899ee98981385f6f3d0": "SCPH-101 (PS one)",
+      "c53ca5908936d412331790f4426c6c33": "PSP (PS1 intégré)"
+    },
+    "taille": 524288,
+    "aide": "Un BIOS PlayStation (512 Ko), par exemple SCPH-5502 pour l'Europe."
+  },
+  "ps2": {
+    "obligatoire": true,
+    "dossiers": ["ps2", "playstation2"],
+    "noms": [],
+    "md5": {},
+    "taille": 4194304,
+    "aide": "Un BIOS PlayStation 2 (fichier .bin de 4 Mo, n'importe quel nom) ; PCSX2 le reconnaît lui-même."
+  },
+  "segacd": {
+    "obligatoire": true,
+    "dossiers": ["segacd", "megacd", "megadrive"],
+    "noms": ["bios_CD_E.bin", "bios_CD_U.bin", "bios_CD_J.bin"],
+    "md5": {
+      "e66fa1dc5820d254611fdcdba0662372": "Mega-CD (Europe)",
+      "2efd74e3232ff260e371b99f84024f7f": "Sega CD (États-Unis)",
+      "278a9397d192149e84e820ac621a8edd": "Mega-CD (Japon)"
+    },
+    "aide": "bios_CD_E.bin (Europe), bios_CD_U.bin ou bios_CD_J.bin."
+  },
+  "saturn": {
+    "obligatoire": true,
+    "dossiers": ["saturn"],
+    "noms": ["sega_101.bin", "mpr-17933.bin", "saturn_bios.bin"],
+    "md5": {
+      "85ec9ca47d8f6807718151cbcca8b964": "Saturn (Japon)",
+      "3240872c70984b6cbfda1586cab68dbe": "Saturn (États-Unis / Europe)"
+    },
+    "aide": "sega_101.bin (Japon) ou mpr-17933.bin (États-Unis / Europe)."
+  },
+  "dreamcast": {
+    "obligatoire": false,
+    "dossiers": ["dc", "dreamcast"],
+    "noms": ["dc_boot.bin", "dc_flash.bin"],
+    "md5": {
+      "e10c53c2f8b90bab96ead2d368858623": "Dreamcast (boot)"
+    },
+    "aide": "dc_boot.bin et dc_flash.bin : facultatifs avec Flycast, mais conseillés."
+  },
+  "gba": {
+    "obligatoire": false,
+    "dossiers": ["gba"],
+    "noms": ["gba_bios.bin"],
+    "md5": {
+      "a860e8c0b6d573d191e4ec7db1b1e4f6": "Game Boy Advance"
+    },
+    "aide": "gba_bios.bin : facultatif, les émulateurs ont un remplaçant intégré."
+  },
+  "nds": {
+    "obligatoire": false,
+    "dossiers": ["nds"],
+    "noms": ["bios7.bin", "bios9.bin", "firmware.bin"],
+    "md5": {
+      "df692a80a5b1bc90728bc3dfc76cd948": "Nintendo DS (ARM7)",
+      "a392174eb3e572fed6447e956bde4b25": "Nintendo DS (ARM9)"
+    },
+    "aide": "bios7.bin, bios9.bin et firmware.bin : facultatifs avec melonDS."
+  }
+}

@@ -401,7 +401,7 @@ func _verifier() -> void:
 	if systeme() == "windows":
 		DisplayServer.window_move_to_foreground()
 	if duree < DUREE_MIN_S:
-		_echec(id, tr("L'émulateur s'est fermé aussitôt (moins de %d s). Vérifiez l'émulateur, ses BIOS et le fichier du jeu ; la commande est notée dans le journal.") % int(DUREE_MIN_S), _commande)
+		_echec(id, _message_fermeture_rapide(id), _commande)
 		return
 	Bibliotheque.enregistrer_session(id, roundi(duree))
 	Journal.info("Partie terminée : %s, %d s" % [id, roundi(duree)])
@@ -583,7 +583,7 @@ func _terminer_intent() -> void:
 	_intent_en_pause = false
 	_id = ""
 	if duree < DUREE_MIN_S:
-		_echec(id, tr("L'émulateur s'est fermé aussitôt (moins de %d s). Vérifiez l'émulateur, ses BIOS et le fichier du jeu ; la commande est notée dans le journal.") % int(DUREE_MIN_S), _commande)
+		_echec(id, _message_fermeture_rapide(id), _commande)
 		return
 	Bibliotheque.enregistrer_session(id, roundi(duree))
 	Journal.info("Partie terminée : %s, %d s" % [id, roundi(duree)])
@@ -633,3 +633,13 @@ func _racine_de(exe: String) -> String:
 		if Fichiers.est_dans(exe, dossier):
 			return dossier
 	return Config.dossiers_emulateurs[0] if not Config.dossiers_emulateurs.is_empty() else ""
+
+
+# Émulateur fermé aussitôt : la cause la plus fréquente est un BIOS absent.
+func _message_fermeture_rapide(id: String) -> String:
+	var console: String = Bibliotheque.console_de(id)
+	if VerifBios.catalogue().has(console):
+		var bios: Dictionary = VerifBios.verifier(console, Config.dossier_bios)
+		if bios["etat"] == "manquant" and bool(bios["obligatoire"]):
+			return tr("L'émulateur s'est fermé aussitôt : aucun BIOS %s trouvé dans le dossier des BIOS (Paramètres, Émulateurs). %s") % [Plateformes.nom(console), bios["aide"]]
+	return tr("L'émulateur s'est fermé aussitôt (moins de %d s). Vérifiez l'émulateur, ses BIOS et le fichier du jeu ; la commande est notée dans le journal.") % int(DUREE_MIN_S)
