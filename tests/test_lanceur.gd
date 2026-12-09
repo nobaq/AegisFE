@@ -14,6 +14,11 @@ var _terminees: int = 0
 
 func _ready() -> void:
 	Config.activer_demo()
+	# Mises à jour : la version publiée doit dépasser l'exécutable d'au moins un jour.
+	var t: int = Time.get_unix_time_from_datetime_string("2026-12-01T00:00:00")
+	_verifier(Installation.est_plus_recente("2026-12-05T10:00:00Z", t), "version plus récente détectée")
+	_verifier(not Installation.est_plus_recente("2026-12-01T12:00:00Z", t), "même version : pas de mise à jour")
+	_verifier(not Installation.est_plus_recente("", t), "date absente : pas de mise à jour")
 	Config.dossiers_emulateurs = PackedStringArray([ProjectSettings.globalize_path("res://tests")])
 	var rom: String = ProjectSettings.globalize_path("res://tests/roms/snes/Super Mario World (Europe).sfc")
 	Bibliotheque.installer({"snes": [{"fichier": "Super Mario World (Europe).sfc", "chemin": rom, "titre": "Super Mario World"}]})

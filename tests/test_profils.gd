@@ -133,6 +133,7 @@ func _ready() -> void:
 	_tester_synchro(dossier, id_a)
 	_tester_synchro_complete()
 	_tester_copies_sauvegardes(dossier)
+	_tester_defis()
 	_tester_ambiance(dossier)
 	_tester_trophees_ps3()
 	_vider(dossier)
@@ -279,3 +280,21 @@ func _tester_copies_sauvegardes(dossier: String) -> void:
 	zip.open(cible.path_join("2026-12-09T10-00-00.zip"))
 	_vrai("carte mémoire dans l'archive", zip.get_files().has("memcards/Mcd001.ps2"))
 	zip.close()
+
+
+# Défis : le meilleur record reste, le classement suit le type (score / temps).
+func _tester_defis() -> void:
+	_egal("lecture d'un temps", Defis.lire("temps", "1:02:03"), 3723)
+	_egal("lecture d'un score", Defis.lire("score", "12 450"), 12450)
+	_egal("score formaté", Defis.formater("score", 1234567), "1 234 567")
+	_egal("temps formaté", Defis.formater("temps", 187), "3:07")
+	_vrai("premier record", Defis.noter("snes/x", "a", 100))
+	_vrai("score moins bon refusé", not Defis.noter("snes/x", "a", 50))
+	Defis.noter("snes/x", "b", 300)
+	_egal("le plus haut score en tête", String(Defis.classement("snes/x")[0]["profil"]), "b")
+	Defis.definir_type("snes/x", "temps")
+	_egal("changer de type efface", Defis.classement("snes/x").size(), 0)
+	Defis.noter("snes/x", "a", 200)
+	Defis.noter("snes/x", "b", 90)
+	_vrai("temps plus long refusé", not Defis.noter("snes/x", "b", 120))
+	_egal("le plus court temps en tête", String(Defis.classement("snes/x")[0]["profil"]), "b")

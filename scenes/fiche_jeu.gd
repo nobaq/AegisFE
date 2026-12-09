@@ -204,6 +204,7 @@ func _construire() -> void:
 	_medias(gauche, e)
 	_a_propos(gauche, e)
 	_mon_avis(gauche, e)
+	_defis_famille(gauche, e)
 	_succes_ra(gauche, e)
 	_informations(corps, e, large)
 	_afficher_choix_ss(e)
@@ -2143,3 +2144,62 @@ func _mon_avis(parent: VBoxContainer, e: float) -> void:
 		if mot.text.strip_edges() != String(_fiche.get("avis", "")):
 			Bibliotheque.definir_avis(_fiche["id"], int(_fiche.get("note", 0)), mot.text))
 	colonne.add_child(mot)
+
+
+# --- Défis en famille : meilleur score ou meilleur temps de chaque profil ---
+
+func _defis_famille(parent: VBoxContainer, e: float) -> void:
+	if Config.mode_demo or not Profils.gere() or Profils.nombre() < 2:
+		return
+	var id_jeu: String = _fiche["id"]
+	var type: String = Defis.type_du_jeu(id_jeu)
+	var colonne: VBoxContainer = _cadre_section(parent, e)
+	colonne.add_child(_titre_section(tr("Défi en famille"), e, 16.0, false))
+	# Score ou temps : choisi une fois par jeu.
+	var types := HBoxContainer.new()
+	types.add_theme_constant_override("separation", roundi(8 * e))
+	colonne.add_child(types)
+	for t: Array in [["score", tr("Meilleur score")], ["temps", tr("Meilleur temps")]]:
+		var choix: String = t[0]
+		var puce := Button.new()
+		puce.theme_type_variation = "Puce"
+		puce.text = String(t[1])
+		puce.toggle_mode = true
+		puce.button_pressed = choix == type
+		puce.set_meta("cle", "defi_type_" + choix)
+		puce.custom_minimum_size.y = 40 * e
+		puce.pressed.connect(func() -> void:
+			if choix != Defis.type_du_jeu(id_jeu) and not Defis.classement(id_jeu).is_empty():
+				_message.text = tr("Les records précédents sont effacés : ils ne se comparent pas.")
+			Defis.definir_type(id_jeu, choix)
+			_reconstruire("defi_type_" + choix))
+		types.add_child(puce)
+
+	var classement: Array[Dictionary] = Defis.classement(id_jeu)
+	if classement.is_empty():
+		colonne.add_child(_texte(tr("Aucun record pour l'instant : à vous de lancer le défi !"), "TexteSecondaire"))
+	for i: int in classement.size():
+		var r: Dictionary = classement[i]
+		var profil: Dictionary = Profils.obtenir(String(r["profil"]))
+		var nom: String = String(profil.get("nom", tr("Profil supprimé")))
+		var ligne: Label = _texte("%s  %s — %s" % ["%d." % (i + 1), nom, Defis.formater(type, int(r["valeur"]))],
+			"TexteSecondaire" if i > 0 else "TexteAccent")
+		ligne.auto_translate_mode = Node.AUTO_TRANSLATE_MODE_DISABLED
+		colonne.add_child(ligne)
+
+	# Saisie du record du profil actif.
+	var saisie := LineEdit.new()
+	saisie.placeholder_text = tr("Mon temps (ex. 3:07), puis Entrée") if type == "temps" else tr("Mon score, puis Entrée")
+	saisie.set_meta("cle", "defi_saisie")
+	saisie.custom_minimum_size.y = 44 * e
+	saisie.text_submitted.connect(func(texte: String) -> void:
+		var valeur: int = Defis.lire(type, texte)
+		if valeur <= 0:
+			_message.text = tr("Valeur non reconnue : un nombre pour un score, minutes:secondes pour un temps.")
+			return
+		if Defis.noter(id_jeu, Profils.id_actif(), valeur):
+			_message.text = tr("Nouveau record pour %s !") % String(Profils.actif().get("nom", ""))
+			_reconstruire("defi_saisie")
+		else:
+			_message.text = tr("Votre record actuel est meilleur : il est conservé."))
+	colonne.add_child(saisie)

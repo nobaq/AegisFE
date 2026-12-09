@@ -51,7 +51,7 @@ func dossier_cible(console: String, profil: String) -> String:
 
 
 ## Étape 1 : cherche la dernière version et son fichier ; l'utilisateur confirme ensuite.
-func preparer(console: String, profil: String) -> void:
+func preparer(console: String, profil: String, mise_a_jour: bool = false) -> void:
 	var f: Dictionary = fiche(profil)
 	if f.is_empty() or occupe():
 		return
@@ -64,7 +64,7 @@ func preparer(console: String, profil: String) -> void:
 		_en_cours = {"profil": profil, "console": console, "etape": "erreur", "message": tr("Choisissez d'abord le dossier des émulateurs (Paramètres, Bibliothèque ou assistant).")}
 		etat_change.emit(profil)
 		return
-	_en_cours = {"profil": profil, "console": console, "etape": "recherche", "message": tr("Recherche de la dernière version de %s…") % f["nom"]}
+	_en_cours = {"profil": profil, "console": console, "etape": "recherche", "mise_a_jour": mise_a_jour, "message": tr("Recherche de la dernière version de %s…") % f["nom"]}
 	etat_change.emit(profil)
 	_http.download_file = ""
 	_http.request_completed.connect(_sur_version.bind(f), CONNECT_ONE_SHOT)
@@ -82,6 +82,14 @@ func _sur_version(resultat: int, code: int, _e: PackedStringArray, corps: Packed
 	if choisi.is_empty():
 		_erreur(tr("Aucun fichier Windows reconnu dans la dernière version de %s.") % f["nom"])
 		return
+	# Mise à jour : rien à faire si l'exécutable est plus récent que la version publiée.
+	if _en_cours.get("mise_a_jour", false):
+		var exe: String = Lanceur.trouver_executable(_en_cours["console"], _en_cours["profil"])
+		if not exe.is_empty() and not est_plus_recente(String(d.get("published_at", "")), FileAccess.get_modified_time(exe)):
+			_en_cours["etape"] = "a_jour"
+			_en_cours["message"] = tr("%s est à jour (dernière version : %s).") % [f["nom"], d.get("tag_name", "")]
+			etat_change.emit(_en_cours["profil"])
+			return
 	_en_cours.merge({"etape": "confirmation", "version": String(d.get("tag_name", "")), "fichier": choisi["nom"],
 		"url": choisi["url"], "taille": choisi["taille"], "source": "github.com/" + String(f["depot"]),
 		"message": tr("%s %s : %s (%s), depuis github.com/%s, installé dans %s.") % [f["nom"], d.get("tag_name", ""), choisi["nom"],
@@ -194,3 +202,22 @@ func _erreur(message: String) -> void:
 	_en_cours["message"] = message
 	Journal.erreur("Installation : %s" % message)
 	etat_change.emit(String(_en_cours.get("profil", "")))
+
+
+## Mise à jour possible : l'exécutable est dans le dossier que gère l'installation
+## guidée (on y redécompresse la nouvelle version, même structure).
+func peut_mettre_a_jour(console: String, profil: String) -> bool:
+	if not fiche(profil).has("depot"):
+		return false
+	var exe: String = Lanceur.trouver_executable(console, profil)
+	var cible: String = dossier_cible(console, profil)
+	return not exe.is_empty() and not cible.is_empty() and Fichiers.normaliser_chemin(exe).to_lower().begins_with(cible.to_lower() + "/")
+
+
+## Version publiée (date ISO de GitHub) plus récente que l'exécutable (horodatage Unix) ?
+## Une marge d'un jour évite de proposer la version déjà installée.
+static func est_plus_recente(publiee: String, mtime_exe: int) -> bool:
+	if publiee.is_empty():
+		return false
+	var t: int = Time.get_unix_time_from_datetime_string(publiee.trim_suffix("Z"))
+	return t > mtime_exe + 86400
