@@ -77,7 +77,7 @@ func _construire() -> void:
 			_section(tr("Aperçu vidéo"), tr("Quand le focus reste une seconde sur un jeu, sa vidéo démarre sans le son à la place de la jaquette (vidéos récupérées et converties dans Médias)."),
 				[["oui", tr("Activé")], ["non", tr("Désactivé")]],
 				"oui" if Config.apercu_video else "non", func(v: String) -> void: Config.definir_apercu_video(v == "oui"), "apercu_")
-			_section(tr("Thèmes de console"), tr("En parcourant une console, le fond prend sa couleur et son image, et une musique discrète accompagne les menus (composée pour AegisFE, une par famille de consoles). Vos propres thèmes (couleur, image, musique) se rangent dans un dossier par console, ou « menu » pour les menus : le fichier LISEZ-MOI explique tout."),
+			_section(tr("Thèmes de console"), tr("En parcourant une console, le fond prend sa couleur et son image. Vos propres thèmes (couleur, image, musique si vous en ajoutez une) se rangent dans un dossier par console, ou « menu » pour les menus : le fichier LISEZ-MOI explique tout."),
 				[["oui", tr("Musique d'ambiance activée")], ["non", tr("Sans musique")]],
 				"oui" if Config.musique_ambiance else "non", func(v: String) -> void: Config.definir_musique_ambiance(v == "oui"), "musique_")
 			if not Config.dossier_donnees.is_empty() and not Config.mode_demo:

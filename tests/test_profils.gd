@@ -132,7 +132,6 @@ func _ready() -> void:
 
 	_tester_synchro(dossier, id_a)
 	_tester_ambiance(dossier)
-	_tester_musiques_fournies()
 	_tester_trophees_ps3()
 	_vider(dossier)
 	print("--- %d vérifications, %d échec(s)" % [_verifs, _echecs])
@@ -215,15 +214,6 @@ func _tester_ambiance(dossier: String) -> void:
 	var flux: AudioStream = Ambiance.charger_musique(a["musique"])
 	_vrai("thème : musique lisible en boucle", flux is AudioStreamWAV and (flux as AudioStreamWAV).loop_mode == AudioStreamWAV.LOOP_FORWARD)
 	_egal("console sans thème : sa couleur", (Ambiance.pour_console("psx")["couleur"] as Color), Plateformes.couleur("psx"))
-
-
-# Musiques fournies : une par famille, lisibles en boucle.
-func _tester_musiques_fournies() -> void:
-	_egal("musique PlayStation", Ambiance.pour_console("psx")["musique"], "res://musique/playstation.ogg")
-	_egal("musique des menus", Ambiance.musique_menu()["musique"], "res://musique/menu.ogg")
-	for chemin: String in [Ambiance.MUSIQUE_MENU] + Ambiance.MUSIQUES_FAMILLES.values():
-		var flux: AudioStream = Ambiance.charger_musique(chemin)
-		_vrai("musique lisible : " + chemin.get_file(), flux is AudioStreamOggVorbis and (flux as AudioStreamOggVorbis).loop and flux.get_length() > 20.0)
 
 
 # Trophées PS3 : TROPUSR.DAT minimal (2 trophées, le n° 1 gagné).
