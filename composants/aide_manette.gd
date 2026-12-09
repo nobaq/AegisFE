@@ -55,7 +55,9 @@ func rafraichir() -> void:
 
 	var aides: Array
 	if _appareil == "manette":
-		aides = [["A", tr("Valider")], ["B", tr("Retour")], ["Y", tr("Rechercher")]]
+		# Boutons nommés comme sur la manette (Xbox, PlayStation ou Nintendo).
+		var b: Array = Manette.libelles()
+		aides = [[b[0], tr("Valider")], [b[1], tr("Retour")], [b[2], tr("Rechercher")]]
 	else:
 		aides = [[tr("Échap"), tr("Retour")], ["Ctrl K", tr("Rechercher")], ["F11", tr("Plein écran")]]
 	for aide: Array in aides:

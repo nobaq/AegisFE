@@ -726,3 +726,9 @@ static func miniature_etat(chemin: String) -> Image:
 			break
 	zip.close()
 	return image
+
+
+## Règle facultative d'un profil d'émulateur (« manette », « reprise »…), ou null.
+func regle(console: String, profil: String, nom: String) -> Variant:
+	var c: Dictionary = _consoles.get(console, {})
+	return (c.get("profils", {}) as Dictionary).get(profil, {}).get(nom)

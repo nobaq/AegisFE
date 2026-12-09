@@ -24,6 +24,9 @@ var format: String = "auto"
 var affichage: String = "grille"
 ## Économiseur d'écran : minutes sans rien toucher avant qu'il démarre (0 : jamais).
 var veille_minutes: int = 5
+## Manette du joueur 1 (numéro Godot/SDL, -1 : la première branchée) et style des boutons affichés.
+var manette_joueur1: int = -1
+var style_boutons: String = "auto"
 const DELAIS_VEILLE: Array[int] = [0, 3, 5, 10, 20]
 var dossiers_roms: PackedStringArray = []
 var dossier_donnees: String = ""
@@ -417,6 +420,8 @@ func enregistrer() -> void:
 		"format": format,
 		"affichage": affichage,
 		"veille_minutes": veille_minutes,
+		"manette_joueur1": manette_joueur1,
+		"style_boutons": style_boutons,
 		"dossiers_roms": Array(dossiers_roms),
 		"dossiers_emulateurs": Array(dossiers_emulateurs),
 		"dossier_bios": dossier_bios,
@@ -478,6 +483,9 @@ func _charger() -> void:
 		theme_nom = d["theme"]
 	if FORMATS.has(d.get("format")):
 		format = d["format"]
+	manette_joueur1 = int(d.get("manette_joueur1", -1))
+	if String(d.get("style_boutons", "")) in ["auto", "xbox", "playstation", "nintendo"]:
+		style_boutons = String(d["style_boutons"])
 	if int(d.get("veille_minutes", -1)) in DELAIS_VEILLE:
 		veille_minutes = int(d["veille_minutes"])
 	if AFFICHAGES.has(d.get("affichage")):
@@ -604,3 +612,16 @@ func identifiant_appareil() -> String:
 		appareil_id = "%s-%08x" % [OS.get_name().to_lower(), rng.randi()]
 		enregistrer()
 	return appareil_id
+
+
+func definir_manette(index: int) -> void:
+	manette_joueur1 = index
+	enregistrer()
+
+
+func definir_style_boutons(style: String) -> void:
+	if style_boutons == style:
+		return
+	style_boutons = style
+	enregistrer()
+	format_change.emit(format_effectif())

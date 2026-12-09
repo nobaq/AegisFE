@@ -58,6 +58,7 @@ func _ready() -> void:
 	_tester_succes()
 	_tester_synchro()
 	_tester_versions()
+	_tester_manette()
 	print("--- %d vérifications, %d échec(s)" % [_verifs, _echecs])
 	get_tree().quit(1 if _echecs > 0 else 0)
 
@@ -259,3 +260,19 @@ func _tester_versions() -> void:
 	_vrai("0.2 > 0.1.0", MiseAJour.plus_recente("0.2", "0.1.0"))
 	_vrai("même version", not MiseAJour.plus_recente("0.1.0", "v0.1"))
 	_vrai("plus ancienne", not MiseAJour.plus_recente("0.0.9", "0.1.0"))
+
+
+# Manette commune : style deviné par le nom, section .ini réécrite sans toucher au reste.
+func _tester_manette() -> void:
+	_egal("DualSense", Manette.style_du_nom("PS5 Controller"), "playstation")
+	_egal("Pro Controller", Manette.style_du_nom("Nintendo Switch Pro Controller"), "nintendo")
+	_egal("Xbox par défaut", Manette.style_du_nom("Xbox Series X Controller"), "xbox")
+	var chemin: String = ProjectSettings.globalize_path("res://tests/tmp_manette.ini")
+	var f := FileAccess.open(chemin, FileAccess.WRITE)
+	f.store_string("[Hotkeys]\r\nPause = SDL-0/Back\r\n\r\n[Pad1]\r\nCross = SDL-0/FaceSouth\r\nUp = SDL-0/DPadUp & SDL-0/+LeftY\r\n")
+	f.close()
+	_vrai("section réécrite", Manette.reecrire_section(chemin, "Pad1", "SDL-[0-9]+/", "SDL-2/"))
+	var texte: String = FileAccess.get_file_as_string(chemin)
+	_vrai("joueur 1 sur la manette 3", texte.contains("Cross = SDL-2/FaceSouth") and texte.contains("SDL-2/DPadUp & SDL-2/+LeftY"))
+	_vrai("autres sections intactes", texte.contains("Pause = SDL-0/Back") and texte.contains("\r\n"))
+	DirAccess.remove_absolute(chemin)

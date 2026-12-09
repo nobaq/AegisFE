@@ -378,6 +378,7 @@ func _emulateurs_consoles() -> void:
 	bloc.add_child(ligne_bios)
 	_etats_bios.clear()
 	_verifier_bios_en_fond(consoles)
+	_bloc_manette(e)
 	for console: String in consoles:
 		var cadre := PanelContainer.new()
 		cadre.theme_type_variation = "Encadre"
@@ -1087,3 +1088,52 @@ func _cellule(texte: String, variation: String) -> Label:
 	l.autowrap_mode = TextServer.AUTOWRAP_OFF
 	l.vertical_alignment = VERTICAL_ALIGNMENT_CENTER
 	return l
+
+
+# --- Manette commune ---
+# Manette du joueur 1 et style des boutons : un seul réglage, appliqué à AegisFE
+# et aux émulateurs qui le permettent (règle « manette » du JSON).
+
+func _bloc_manette(e: float) -> void:
+	var bloc: VBoxContainer = _bloc(tr("Manette"),
+		tr("Choisissez la manette du joueur 1 et la façon de nommer les boutons. « Appliquer aux émulateurs » règle PCSX2 et DuckStation sur cette manette : plus besoin de la configurer dans chacun."))
+	var branchees: Array[Dictionary] = Manette.branchees()
+	if branchees.is_empty():
+		bloc.add_child(_texte(tr("Aucune manette branchée."), "TexteSecondaire"))
+	else:
+		var choix: Array = []
+		for m: Dictionary in branchees:
+			choix.append([str(m["index"]), "%d · %s" % [int(m["index"]) + 1, m["nom"]]])
+		_section_dans(bloc, choix, str(Manette.joueur1()), func(v: String) -> void: Config.definir_manette(v.to_int()), "manette_")
+	bloc.add_child(_texte(tr("Noms des boutons"), ""))
+	_section_dans(bloc, [["auto", tr("Selon la manette")], ["xbox", "Xbox (A B Y)"], ["playstation", "PlayStation (✕ ○ △)"], ["nintendo", "Nintendo (B A X)"]],
+		Config.style_boutons, func(v: String) -> void: Config.definir_style_boutons(v), "boutons_")
+	var actions: HFlowContainer = _rangee(bloc, e)
+	var appliquer: Button = bouton(tr("Appliquer aux émulateurs"), "manette_appliquer", "termine", func() -> void:
+		_message.text = Manette.appliquer_aux_emulateurs())
+	appliquer.disabled = branchees.is_empty()
+	actions.add_child(appliquer)
+
+
+# Puces à choix unique ajoutées dans un bloc existant.
+func _section_dans(bloc: VBoxContainer, options: Array, actuelle: String, appliquer: Callable, prefixe: String) -> void:
+	var e: float = echelle()
+	var puces := HFlowContainer.new()
+	puces.add_theme_constant_override("h_separation", roundi(14 * e))
+	puces.add_theme_constant_override("v_separation", roundi(14 * e))
+	bloc.add_child(puces)
+	var groupe := ButtonGroup.new()
+	for option: Array in options:
+		var valeur: String = option[0]
+		var b := Button.new()
+		b.theme_type_variation = "Puce"
+		b.text = option[1]
+		b.auto_translate_mode = Node.AUTO_TRANSLATE_MODE_DISABLED
+		b.toggle_mode = true
+		b.button_group = groupe
+		b.button_pressed = valeur == actuelle
+		b.focus_mode = Control.FOCUS_ALL
+		b.set_meta("cle", prefixe + valeur)
+		b.pressed.connect(appliquer.bind(valeur))
+		Affichage.focus_au_survol(b)
+		puces.add_child(b)
