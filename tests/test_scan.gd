@@ -61,6 +61,8 @@ func _ready() -> void:
 	_tester_manette()
 	_tester_collections_intelligentes()
 	_tester_statistiques()
+	_tester_controle()
+	_tester_controle_editeurs()
 	print("--- %d vérifications, %d échec(s)" % [_verifs, _echecs])
 	get_tree().quit(1 if _echecs > 0 else 0)
 
@@ -311,3 +313,25 @@ func _tester_statistiques() -> void:
 	_egal("année : mois", s["annee"]["mois"], 12)
 	var s2: Dictionary = Statistiques.calculer(sessions, fiches, "2026-12-12T10:00:00")
 	_egal("série rompue", s2["serie"], 0)
+
+
+# Contrôle : doublons regroupés, meilleure région gardée, fichiers abîmés repérés.
+func _tester_controle() -> void:
+	_egal("clé sans étiquettes", ControleCollection.cle_jeu("Sonic the Hedgehog (USA, Europe) [!].md"), "sonic the hedgehog")
+	var fiches: Array = []
+	for nom: String in ["Sonic (USA).md", "Sonic (Europe).md", "Sonic (Japan) (Beta).md", "Columns (World).md"]:
+		fiches.append({"id": "megadrive/" + nom, "fichier": nom, "titre": nom.get_basename()})
+	var g: Array[Dictionary] = ControleCollection.doublons({"megadrive": fiches})
+	_egal("un groupe", g.size(), 1)
+	_egal("Europe gardée", g[0]["garder"], "megadrive/Sonic (Europe).md")
+	_egal("deux en trop", (g[0]["autres"] as Array).size(), 2)
+	var vide: String = ProjectSettings.globalize_path("res://tests/tmp_vide.md")
+	FileAccess.open(vide, FileAccess.WRITE).close()
+	_vrai("fichier vide repéré", not ControleCollection.probleme(vide, "megadrive").is_empty())
+	DirAccess.remove_absolute(vide)
+	_vrai("fichier absent repéré", not ControleCollection.probleme("Z:/rien.md", "megadrive").is_empty())
+
+
+func _tester_controle_editeurs() -> void:
+	_vrai("éditeurs différents = jeux différents", ControleCollection.cle_jeu("Spider-Man (USA, Europe) (Acclaim).zip") != ControleCollection.cle_jeu("Spider-Man (World) (Sega).zip"))
+	_egal("révision neutre", ControleCollection.cle_jeu("Sonic (Europe) (Rev 1).md"), ControleCollection.cle_jeu("Sonic (USA).md"))

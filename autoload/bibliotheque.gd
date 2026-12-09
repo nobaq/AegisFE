@@ -366,6 +366,8 @@ func installer(par_console: Dictionary) -> void:
 	_ratios_console.clear()
 	_par_id.clear()
 	_cles_recherche.clear()
+	_charger_masques()
+	_fiches_masquees.clear()
 	for console: String in par_console:
 		var liste: Array[Dictionary] = []
 		for brut: Variant in par_console[console]:
@@ -375,6 +377,10 @@ func installer(par_console: Dictionary) -> void:
 			var fiche: Dictionary = AnalyseRoms.fiche_vide(console, brut.get("fichier", ""))
 			fiche.merge(brut, true)
 			fiche["id"] = "%s/%s" % [console, fiche["fichier"]]
+			# Jeu masqué (doublon) : il reste sur le disque, mais pas dans la bibliothèque.
+			if _masques.has(fiche["id"]):
+				_fiches_masquees[fiche["id"]] = fiche
+				continue
 			if fiche["annee"] != null:
 				fiche["annee"] = int(fiche["annee"])
 			fiche["temps_jeu_s"] = int(fiche["temps_jeu_s"])
@@ -400,6 +406,7 @@ func scanner() -> bool:
 	_scan_en_cours = true
 	var racines: PackedStringArray = Config.dossiers_roms.duplicate()
 	var anciennes: Dictionary = _par_id.duplicate(true)
+	anciennes.merge(_fiches_masquees.duplicate(true))
 	var dossier_jeux: String = Config.chemin_donnees(DOSSIER_JEUX)
 	Journal.info("Scan lancé : %s" % ", ".join(racines))
 	_tache = WorkerThreadPool.add_task(_scanner_en_fond.bind(racines, anciennes, dossier_jeux), false, "Scan des ROMs")
@@ -447,7 +454,11 @@ func _enregistrer_console(console: String) -> void:
 	if Config.mode_demo or Config.dossier_donnees.is_empty():
 		return
 	var chemin: String = Config.chemin_donnees(DOSSIER_JEUX).path_join(console + ".json")
-	if not Fichiers.ecrire_json(chemin, _pour_disque(_jeux_par_console.get(console, []))):
+	var liste: Array = (_jeux_par_console.get(console, []) as Array).duplicate()
+	for fiche: Dictionary in _fiches_masquees.values():
+		if String(fiche["id"]).get_slice("/", 0) == console:
+			liste.append(fiche)
+	if not Fichiers.ecrire_json(chemin, _pour_disque(liste)):
 		Journal.erreur("Impossible d'enregistrer : %s" % chemin)
 
 
@@ -862,3 +873,53 @@ func _enregistrer_collections() -> void:
 		if not Fichiers.ecrire_json(Config.chemin_donnees(FICHIER_COLLECTIONS), _collections):
 			Journal.erreur("Impossible d'enregistrer : %s" % Config.chemin_donnees(FICHIER_COLLECTIONS))
 	collections_changees.emit()
+
+
+# --- Jeux masqués ---
+# Doublons écartés par le contrôle de la collection, dans <données>/masques.json.
+# Les fichiers restent intacts ; « Tout réafficher » les rend à la bibliothèque.
+
+const FICHIER_MASQUES: String = "masques.json"
+var _masques: Dictionary = {}
+## Fiches des jeux masqués, gardées telles quelles pour les réécrire sur disque.
+var _fiches_masquees: Dictionary = {}
+
+
+func _charger_masques() -> void:
+	_masques.clear()
+	if Config.mode_demo or Config.dossier_donnees.is_empty():
+		return
+	var lu: Variant = Fichiers.lire_json(Config.chemin_donnees(FICHIER_MASQUES))
+	if lu is Array:
+		for id: Variant in lu:
+			_masques[String(id)] = true
+
+
+func nombre_masques() -> int:
+	return _masques.size()
+
+
+## Toutes les fiches, console -> liste (pour le contrôle, hors du fil principal : copie).
+func copie_par_console() -> Dictionary:
+	var copie: Dictionary = {}
+	for console: String in _jeux_par_console:
+		copie[console] = (_jeux_par_console[console] as Array).duplicate(true)
+	return copie
+
+
+## Masque ces jeux et recharge la bibliothèque.
+func masquer(ids: Array) -> void:
+	for id: Variant in ids:
+		_masques[String(id)] = true
+	_enregistrer_masques_et_recharger()
+
+
+func tout_reafficher() -> void:
+	_masques.clear()
+	_enregistrer_masques_et_recharger()
+
+
+func _enregistrer_masques_et_recharger() -> void:
+	if not Config.mode_demo and not Config.dossier_donnees.is_empty():
+		Fichiers.ecrire_json(Config.chemin_donnees(FICHIER_MASQUES), _masques.keys())
+	charger()

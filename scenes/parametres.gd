@@ -164,6 +164,7 @@ func _bibliotheque() -> void:
 	_etat_scan = _texte(_resume_bibliotheque(), "TexteSecondaire")
 	bloc.add_child(_etat_scan)
 	_collections_intelligentes(e)
+	_controle_collection(e)
 
 
 func _resume_bibliotheque() -> String:
@@ -263,6 +264,9 @@ func _exit_tree() -> void:
 	if _tache_bios >= 0:
 		WorkerThreadPool.wait_for_task_completion(_tache_bios)
 		_tache_bios = -1
+	if _tache_controle >= 0:
+		WorkerThreadPool.wait_for_task_completion(_tache_controle)
+		_tache_controle = -1
 
 
 func _choisir_bios() -> void:
@@ -1274,3 +1278,78 @@ static func decrire_regles(r: Dictionary) -> String:
 	if r.get("consoles") is Array and not (r["consoles"] as Array).is_empty():
 		morceaux.append(", ".join(PackedStringArray((r["consoles"] as Array).map(func(c: Variant) -> String: return Plateformes.nom(String(c))))))
 	return " · ".join(morceaux) if not morceaux.is_empty() else TranslationServer.translate("tous les jeux")
+
+
+# --- Contrôle de la collection ---
+# Doublons (même jeu en plusieurs régions) et fichiers abîmés, cherchés hors du
+# fil principal. Les doublons peuvent être masqués : les fichiers restent intacts.
+
+var _controle: Dictionary = {}
+var _tache_controle: int = -1
+
+
+func _controle_collection(e: float) -> void:
+	var bloc: VBoxContainer = _bloc(tr("Contrôle de la collection"),
+		tr("Repère les jeux en double (plusieurs régions ou versions) et les fichiers abîmés. AegisFE ne touche jamais à vos ROMs : les doublons sont seulement masqués, et réaffichables à tout moment."))
+	var actions: HFlowContainer = _rangee(bloc, e)
+	var verifier: Button = bouton(tr("Vérification en cours…") if _tache_controle >= 0 else tr("Vérifier la collection"), "controle_lancer", "actualiser", _lancer_controle)
+	verifier.disabled = _tache_controle >= 0
+	actions.add_child(verifier)
+	if Bibliotheque.nombre_masques() > 0:
+		actions.add_child(bouton(Affichage.nombre(Bibliotheque.nombre_masques(), "Réafficher %d jeu masqué", "Réafficher les %d jeux masqués"),
+			"controle_reafficher", "actualiser", func() -> void:
+				Bibliotheque.tout_reafficher()
+				_message.text = tr("Tous les jeux sont réaffichés.")
+				_reconstruire("controle_lancer")))
+	if _controle.is_empty():
+		return
+	var groupes: Array = _controle["doublons"]
+	var abimes: Array = _controle["abimes"]
+	if groupes.is_empty() and abimes.is_empty():
+		bloc.add_child(_texte(tr("Aucun doublon ni fichier abîmé : la collection est en ordre."), "TexteSecondaire"))
+		return
+	if not groupes.is_empty():
+		var en_trop: int = 0
+		for g: Dictionary in groupes:
+			en_trop += (g["autres"] as Array).size()
+		bloc.add_child(_texte(tr("%d jeux en plusieurs exemplaires (%d fichiers en trop).") % [groupes.size(), en_trop], ""))
+		for g: Dictionary in groupes.slice(0, 8):
+			var garde: String = String(g["garder"]).get_slice("/", 1)
+			bloc.add_child(_texte("· %s (%s) — %s" % [g["titre"], Plateformes.nom(g["console"]), tr("gardé : %s") % garde], "TexteSecondaire"))
+		if groupes.size() > 8:
+			bloc.add_child(_texte(tr("… et %d autres.") % (groupes.size() - 8), "TexteSecondaire"))
+		var masquer: Button = bouton(tr("Masquer les doublons (garder la meilleure version)"), "controle_masquer", "fermer", func() -> void:
+			var ids: Array = []
+			for g: Dictionary in groupes:
+				ids.append_array(g["autres"])
+			Bibliotheque.masquer(ids)
+			_controle.clear()
+			_message.text = Affichage.nombre(ids.size(), "%d jeu masqué.", "%d jeux masqués.")
+			_reconstruire("controle_lancer"))
+		_rangee(bloc, e).add_child(masquer)
+	if not abimes.is_empty():
+		bloc.add_child(_texte(Affichage.nombre(abimes.size(), "%d fichier semble abîmé :", "%d fichiers semblent abîmés :"), "TexteAccent"))
+		for a: Dictionary in abimes.slice(0, 15):
+			bloc.add_child(_texte("· %s (%s) — %s" % [a["titre"], Plateformes.nom(String(a["id"]).get_slice("/", 0)), a["probleme"]], "TexteSecondaire"))
+		if abimes.size() > 15:
+			bloc.add_child(_texte(tr("… et %d autres (liste complète dans le journal).") % (abimes.size() - 15), "TexteSecondaire"))
+
+
+func _lancer_controle() -> void:
+	if _tache_controle >= 0:
+		return
+	var copie: Dictionary = Bibliotheque.copie_par_console()
+	_tache_controle = WorkerThreadPool.add_task(func() -> void:
+		var resultat: Dictionary = {"doublons": ControleCollection.doublons(copie), "abimes": ControleCollection.fichiers_abimes(copie)}
+		_fin_controle.call_deferred(resultat), false, "Contrôle de la collection")
+	_reconstruire("controle_lancer")
+
+
+func _fin_controle(resultat: Dictionary) -> void:
+	WorkerThreadPool.wait_for_task_completion(_tache_controle)
+	_tache_controle = -1
+	_controle = resultat
+	for a: Dictionary in resultat["abimes"]:
+		Journal.info("Fichier abîmé : %s (%s)" % [a["id"], a["probleme"]])
+	if is_inside_tree() and _onglet == "bibliotheque":
+		_reconstruire("controle_lancer")
