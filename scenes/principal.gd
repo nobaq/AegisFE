@@ -25,6 +25,7 @@ const HAUTEUR_BASE: float = 1060.0
 ## Taille physique minimale d'un point logique sur mobile (tablette 14,6" : 0,18 mm).
 const TAILLE_POINT_MM: float = 0.095
 
+var _sons: SonsInterface
 var _historique: Array[Dictionary] = []
 var _actuelle: Dictionary = {}
 var _page: Page
@@ -100,6 +101,8 @@ func _ready() -> void:
 	Lanceur.partie_lancee.connect(_sur_partie_lancee)
 	Lanceur.partie_terminee.connect(_sur_partie_terminee)
 	Lanceur.lancement_echoue.connect(_sur_lancement_echoue)
+	_sons = SonsInterface.new()
+	add_child(_sons)
 	_appliquer_apparence()
 	if Config.est_configure():
 		_synchro_auto()
@@ -413,6 +416,10 @@ func _input(event: InputEvent) -> void:
 		get_viewport().set_input_as_handled()
 		return
 	_suivre_appareil(event)
+	if event.is_action_pressed("ui_accept"):
+		_sons.jouer("valider")
+	elif event.is_action_pressed("ui_cancel"):
+		_sons.jouer("retour")
 	if event.is_action_pressed("plein_ecran"):
 		get_viewport().set_input_as_handled()
 		_basculer_plein_ecran()
@@ -895,6 +902,7 @@ func _retour() -> bool:
 
 
 func _ouvrir(entree: Dictionary, cle_focus: String, focaliser: bool = true) -> void:
+	_sons.taire()
 	_actuelle = {"page": entree["page"], "parametres": entree["parametres"]}
 	if _page != null:
 		_zone.remove_child(_page)
@@ -1199,6 +1207,8 @@ func _sur_partie_terminee(_id: String, _duree_s: int) -> void:
 
 
 func _sur_lancement_echoue(id: String, message_erreur: String) -> void:
+	_sons.jouer("erreur")
+	_sons.taire()
 	if _ecran_partie.visible:
 		_fin_partie()
 	if _cle_avant_partie.is_empty():

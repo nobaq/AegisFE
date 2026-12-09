@@ -35,6 +35,8 @@ var apercu_video: bool = true
 var musique_ambiance: bool = true
 ## Copie des sauvegardes de jeux après chaque partie (voir CopiesSauvegardes).
 var copie_sauvegardes: bool = true
+## Petits sons de l'interface (déplacement, validation, retour, erreur).
+var sons_interface: bool = true
 const DELAIS_VEILLE: Array[int] = [0, 3, 5, 10, 20]
 var dossiers_roms: PackedStringArray = []
 var dossier_donnees: String = ""
@@ -433,6 +435,7 @@ func enregistrer() -> void:
 		"apercu_video": apercu_video,
 		"musique_ambiance": musique_ambiance,
 		"copie_sauvegardes": copie_sauvegardes,
+		"sons_interface": sons_interface,
 		"dossiers_roms": Array(dossiers_roms),
 		"dossiers_emulateurs": Array(dossiers_emulateurs),
 		"dossier_bios": dossier_bios,
@@ -498,6 +501,7 @@ func _charger() -> void:
 	apercu_video = bool(d.get("apercu_video", true))
 	musique_ambiance = bool(d.get("musique_ambiance", true))
 	copie_sauvegardes = bool(d.get("copie_sauvegardes", true))
+	sons_interface = bool(d.get("sons_interface", true))
 	if String(d.get("style_boutons", "")) in ["auto", "xbox", "playstation", "nintendo"]:
 		style_boutons = String(d["style_boutons"])
 	if int(d.get("veille_minutes", -1)) in DELAIS_VEILLE:
@@ -663,4 +667,9 @@ func definir_musique_ambiance(active: bool) -> void:
 
 func definir_copie_sauvegardes(active: bool) -> void:
 	copie_sauvegardes = active
+	enregistrer()
+
+
+func definir_sons_interface(actifs: bool) -> void:
+	sons_interface = actifs
 	enregistrer()

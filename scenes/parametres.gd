@@ -84,6 +84,9 @@ func _construire() -> void:
 				var ouvrir: Button = bouton(tr("Ouvrir le dossier des thèmes"), "themes_dossier", "dossier", func() -> void:
 					OS.shell_open(ProjectSettings.globalize_path(Ambiance.preparer_dossier())))
 				_rangee(_colonne.get_child(_colonne.get_child_count() - 1) as VBoxContainer, echelle()).add_child(ouvrir)
+			_section(tr("Sons de l'interface"), tr("Un petit son quand on se déplace, valide ou revient en arrière. Pour les remplacer, déposez vos fichiers deplacement, valider, retour et erreur (.ogg ou .wav) dans le dossier « sons » des données."),
+				[["oui", tr("Activés")], ["non", tr("Désactivés")]],
+				"oui" if Config.sons_interface else "non", func(v: String) -> void: Config.definir_sons_interface(v == "oui"), "sons_")
 		_:
 			_a_propos()
 
