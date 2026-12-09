@@ -31,6 +31,8 @@ var manette_joueur1: int = -1
 var style_boutons: String = "auto"
 ## Aperçu vidéo muet quand le focus reste sur une carte de jeu.
 var apercu_video: bool = true
+## Son de l'aperçu vidéo (sinon lecture muette).
+var son_apercu: bool = true
 ## Musique d'ambiance des thèmes de console.
 var musique_ambiance: bool = true
 ## Copie des sauvegardes de jeux après chaque partie (voir CopiesSauvegardes).
@@ -433,6 +435,7 @@ func enregistrer() -> void:
 		"manette_joueur1": manette_joueur1,
 		"style_boutons": style_boutons,
 		"apercu_video": apercu_video,
+		"son_apercu": son_apercu,
 		"musique_ambiance": musique_ambiance,
 		"copie_sauvegardes": copie_sauvegardes,
 		"sons_interface": sons_interface,
@@ -499,6 +502,7 @@ func _charger() -> void:
 		format = d["format"]
 	manette_joueur1 = int(d.get("manette_joueur1", -1))
 	apercu_video = bool(d.get("apercu_video", true))
+	son_apercu = bool(d.get("son_apercu", true))
 	musique_ambiance = bool(d.get("musique_ambiance", true))
 	copie_sauvegardes = bool(d.get("copie_sauvegardes", true))
 	sons_interface = bool(d.get("sons_interface", true))
@@ -672,4 +676,9 @@ func definir_copie_sauvegardes(active: bool) -> void:
 
 func definir_sons_interface(actifs: bool) -> void:
 	sons_interface = actifs
+	enregistrer()
+
+
+func definir_son_apercu(actif: bool) -> void:
+	son_apercu = actif
 	enregistrer()

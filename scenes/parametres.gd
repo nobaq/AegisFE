@@ -74,9 +74,12 @@ func _construire() -> void:
 			_section(tr("Économiseur d'écran"), tr("Après quelques minutes sans rien toucher, les illustrations de la collection défilent. Une touche le referme."),
 				[["0", tr("Jamais")], ["3", tr("3 min")], ["5", tr("5 min")], ["10", tr("10 min")], ["20", tr("20 min")]],
 				str(Config.veille_minutes), func(v: String) -> void: Config.definir_veille(v.to_int()), "veille_")
-			_section(tr("Aperçu vidéo"), tr("Quand le focus reste une seconde sur un jeu, sa vidéo démarre sans le son à la place de la jaquette (vidéos récupérées et converties dans Médias)."),
-				[["oui", tr("Activé")], ["non", tr("Désactivé")]],
-				"oui" if Config.apercu_video else "non", func(v: String) -> void: Config.definir_apercu_video(v == "oui"), "apercu_")
+			_section(tr("Aperçu vidéo"), tr("Quand le focus ou la souris reste une seconde sur un jeu, sa vidéo démarre à la place de la jaquette (vidéos récupérées et converties dans Médias). Avec le son, la musique d'ambiance se met en pause."),
+				[["son", tr("Avec le son")], ["muet", tr("Sans le son")], ["non", tr("Désactivé")]],
+				("non" if not Config.apercu_video else ("son" if Config.son_apercu else "muet")), func(v: String) -> void:
+					if v != "non":
+						Config.definir_son_apercu(v == "son")
+					Config.definir_apercu_video(v != "non"), "apercu_")
 			_section(tr("Thèmes de console"), tr("En parcourant une console, le fond prend sa couleur et son image. Vos propres thèmes (couleur, image, musique si vous en ajoutez une) se rangent dans un dossier par console, ou « menu » pour les menus : le fichier LISEZ-MOI explique tout."),
 				[["oui", tr("Musique d'ambiance activée")], ["non", tr("Sans musique")]],
 				"oui" if Config.musique_ambiance else "non", func(v: String) -> void: Config.definir_musique_ambiance(v == "oui"), "musique_")

@@ -125,10 +125,12 @@ func _dimensionner(ratio: float) -> void:
 
 
 # --- Aperçu vidéo ---
-# Le focus reste une seconde sur la carte : la vidéo du jeu (OGV) démarre, sans
-# le son, par-dessus la jaquette ; elle s'arrête dès que le focus s'en va.
+# Le focus reste une seconde sur la carte : la vidéo du jeu (OGV) démarre par-dessus
+# la jaquette, avec le son si le réglage le permet (la musique d'ambiance se met
+# alors en pause) ; elle s'arrête dès que le focus s'en va.
 
 const DELAI_APERCU_S: float = 1.0
+const VOLUME_APERCU_DB: float = -6.0
 
 var _apercu: Control
 var _attente_apercu: SceneTreeTimer
@@ -174,6 +176,10 @@ func _lancer_apercu(chemin: String) -> void:
 	lecteur.play()
 	# Fondu d'entrée : le temps que la première image soit prête.
 	create_tween().tween_property(cadre, "modulate:a", 1.0, 0.4).set_delay(0.15)
+	# Son : montée douce, pour ne pas surprendre en parcourant la grille.
+	if Config.son_apercu:
+		lecteur.add_to_group("video_sonore")
+		lecteur.create_tween().tween_property(lecteur, "volume_db", VOLUME_APERCU_DB, 0.8).set_delay(0.15)
 
 
 func _arreter_apercu() -> void:
