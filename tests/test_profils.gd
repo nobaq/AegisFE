@@ -136,6 +136,7 @@ func _ready() -> void:
 	_tester_defis()
 	_tester_coop()
 	_tester_entretien()
+	_tester_importation(dossier)
 	_tester_ambiance(dossier)
 	_tester_trophees_ps3()
 	_vider(dossier)
@@ -330,3 +331,49 @@ func _tester_entretien() -> void:
 	var j: String = Entretien.masquer("GET https://api.screenscraper.fr/x?devpassword=abc&sspassword=def&ssid=moi&romnom=Mario https://retroachievements.org/API/x.php?z=moi&y=CLE&g=1")
 	_vrai("journal sans secrets", not j.contains("abc") and not j.contains("def") and not j.contains("CLE") and not j.contains("=moi"))
 	_vrai("journal lisible", j.contains("romnom=Mario") and j.contains("g=1"))
+
+
+func _ecrire(chemin: String, texte: String) -> void:
+	DirAccess.make_dir_recursive_absolute(chemin.get_base_dir())
+	var f := FileAccess.open(chemin, FileAccess.WRITE)
+	f.store_string(texte)
+	f.close()
+
+
+# Import d'un autre frontend : Batocera (gamelist.xml), ES-DE, LaunchBox.
+func _tester_importation(dossier: String) -> void:
+	var index: Dictionary = {"chrono trigger": ["snes/Chrono Trigger.sfc"], "super metroid": ["snes/Super Metroid.sfc"]}
+	var image := Image.create_empty(40, 60, false, Image.FORMAT_RGB8)
+	# Batocera : roms/snes/gamelist.xml, chemins « ./ ».
+	var bato: String = dossier.path_join("bato/roms")
+	_ecrire(bato.path_join("snes/gamelist.xml"), "<?xml version=\"1.0\"?><gameList><game><path>./Chrono Trigger.sfc</path><name>Chrono Trigger</name><desc>Un voyage dans le temps.</desc><releasedate>19950311T000000</releasedate><genre>RPG</genre><players>1</players><thumbnail>./images/Chrono Trigger-thumb.png</thumbnail></game><game><path>./Inconnu.sfc</path><name>Inconnu</name></game></gameList>")
+	DirAccess.make_dir_recursive_absolute(bato.path_join("snes/images"))
+	image.save_png(bato.path_join("snes/images/Chrono Trigger-thumb.png"))
+	_egal("Batocera reconnu", Importation.detecter(bato), "gamelist")
+	var lu: Array = Importation.lire(bato, index)
+	_egal("Batocera : seul le jeu présent", lu.size(), 1)
+	_egal("Batocera : résumé", String(lu[0]["infos"].get("resume", "")), "Un voyage dans le temps.")
+	_egal("Batocera : année", int(lu[0]["infos"].get("annee", 0)), 1995)
+	_vrai("Batocera : jaquette trouvée", lu[0]["medias"].has("jaquette"))
+	# ES-DE : gamelists/<système>/ et downloaded_media/<système>/covers.
+	var esde: String = dossier.path_join("ES-DE")
+	_ecrire(esde.path_join("gamelists/snes/gamelist.xml"), "<gameList><game><path>./Super Metroid.sfc</path><name>Super Metroid</name><developer>Nintendo</developer></game></gameList>")
+	DirAccess.make_dir_recursive_absolute(esde.path_join("downloaded_media/snes/covers"))
+	image.save_png(esde.path_join("downloaded_media/snes/covers/Super Metroid.png"))
+	_egal("ES-DE reconnu", Importation.detecter(esde), "esde")
+	lu = Importation.lire(esde, index)
+	_vrai("ES-DE : studio et jaquette", lu.size() == 1 and lu[0]["infos"].get("studio") == "Nintendo" and lu[0]["medias"].has("jaquette"))
+	# LaunchBox : Data/Platforms/<plateforme>.xml et Images/<plateforme>/Box - Front.
+	var lb: String = dossier.path_join("LaunchBox")
+	_ecrire(lb.path_join("Data/Platforms/Super Nintendo Entertainment System.xml"), "<LaunchBox><Game><Title>Super Metroid</Title><ApplicationPath>D:\\Roms\\snes\\Super Metroid.sfc</ApplicationPath><MaxPlayers>1</MaxPlayers><Genre>Action; Platform</Genre></Game></LaunchBox>")
+	DirAccess.make_dir_recursive_absolute(lb.path_join("Images/Super Nintendo Entertainment System/Box - Front/Europe"))
+	image.save_png(lb.path_join("Images/Super Nintendo Entertainment System/Box - Front/Europe/Super Metroid-01.png"))
+	_egal("LaunchBox reconnu", Importation.detecter(lb), "launchbox")
+	lu = Importation.lire(lb, index)
+	_vrai("LaunchBox : jeu, genre et jaquette", lu.size() == 1 and lu[0]["infos"].get("genre") == "Action" and lu[0]["medias"].has("jaquette"))
+	# Champs vides seulement ; titre gardé si le jeu est reconnu par ScreenScraper.
+	var manq: Dictionary = Importation.infos_manquantes({"resume": "Déjà là", "annee": null, "screenscraper_id": 12, "titre": "X"}, {"resume": "Autre", "annee": 1994, "titre": "Y"})
+	_vrai("seuls les champs vides", not manq.has("resume") and manq.get("annee") == 1994 and not manq.has("titre"))
+	# Copie : jaquette convertie en WebP dans <données>/medias.
+	var copies: Dictionary = Importation.copier(lu, {"snes/Super Metroid.sfc": {"console": "snes", "base": "Super Metroid", "medias": {}}}, dossier)
+	_vrai("jaquette copiée en WebP", FileAccess.file_exists(dossier.path_join("medias/snes/jaquettes/Super Metroid.webp")) and copies.has("snes/Super Metroid.sfc"))

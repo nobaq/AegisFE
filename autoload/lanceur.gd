@@ -800,3 +800,75 @@ func _lancer_copies() -> void:
 	if not _copies.is_empty():
 		CopiesSauvegardes.copier_apres_partie(_copies["console"], _copies["profil"], _copies["dossiers"])
 	_copies = {}
+
+
+# --- Recherche des émulateurs sur tout un disque ---
+# Un seul parcours (fil secondaire) pour tous les profils sans exécutable ; seuls
+# les noms de fichiers sont lus. Résultat : chemins mémorisés comme si
+# l'utilisateur les avait choisis.
+
+signal detection_terminee(trouves: int, cherches: int)
+
+const PROFONDEUR_DISQUE: int = 6
+const DOSSIERS_EVITES: PackedStringArray = ["windows", "$recycle.bin", "system volume information", "programdata",
+	"appdata", "node_modules", ".git", "cores", "shaders", "saves", "states", "cache", "logs", "roms", "bios",
+	"steamapps", "winsxs", "drivers"]
+
+var _detection_en_cours: bool = false
+
+
+func detection_en_cours() -> bool:
+	return _detection_en_cours
+
+
+func detecter_emulateurs(dossier: String) -> bool:
+	if _detection_en_cours or systeme() != "windows" or Config.mode_demo:
+		return false
+	# motif -> [[console, profil]] pour les profils dont l'exécutable manque.
+	var motifs: Dictionary = {}
+	var cherches: int = 0
+	for console: String in _consoles:
+		for profil: String in profils(console):
+			var p: Dictionary = _consoles[console]["profils"][profil]
+			if p.has("intent") or not trouver_executable(console, profil).is_empty():
+				continue
+			var motif: String = String(p.get("motif", String(p.get("exe", "")).get_file()))
+			if motif.is_empty() or motif.contains("{"):
+				continue
+			if not motifs.has(motif.to_lower()):
+				motifs[motif.to_lower()] = []
+			motifs[motif.to_lower()].append([console, profil])
+			cherches += 1
+	_detection_en_cours = true
+	Journal.info("Recherche des émulateurs dans %s (%d profils)" % [dossier, cherches])
+	WorkerThreadPool.add_task(func() -> void:
+		var trouves: Dictionary = {}
+		_parcourir_disque(dossier, motifs.keys(), trouves, 0)
+		_fin_detection.call_deferred(motifs, trouves, cherches), false, "Recherche des émulateurs")
+	return true
+
+
+static func _parcourir_disque(dossier: String, motifs: Array, trouves: Dictionary, profondeur: int) -> void:
+	if trouves.size() == motifs.size():
+		return
+	for fichier: String in DirAccess.get_files_at(dossier):
+		for motif: String in motifs:
+			if not trouves.has(motif) and fichier.matchn(motif):
+				trouves[motif] = dossier.path_join(fichier)
+	if profondeur >= PROFONDEUR_DISQUE:
+		return
+	for sous: String in DirAccess.get_directories_at(dossier):
+		if sous.begins_with(".") or sous.to_lower() in DOSSIERS_EVITES:
+			continue
+		_parcourir_disque(dossier.path_join(sous), motifs, trouves, profondeur + 1)
+
+
+func _fin_detection(motifs: Dictionary, trouves: Dictionary, cherches: int) -> void:
+	_detection_en_cours = false
+	var n: int = 0
+	for motif: String in trouves:
+		for paire: Array in motifs[motif]:
+			Config.definir_executable(paire[0], paire[1], trouves[motif])
+			n += 1
+	Journal.info("Recherche des émulateurs : %d profils complétés sur %d" % [n, cherches])
+	detection_terminee.emit(n, cherches)

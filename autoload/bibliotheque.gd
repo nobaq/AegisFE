@@ -1090,3 +1090,70 @@ func medias_references() -> Dictionary:
 			var console: String = String((fiche as Dictionary).get("id", "")).get_slice("/", 0)
 			refs["jeu:%s/%s" % [console, fichier]] = true
 	return refs
+
+
+# --- Import depuis un autre frontend (voir Importation) ---
+
+signal import_frontend_termine(message: String)
+
+var _import_en_cours: bool = false
+
+
+func import_en_cours() -> bool:
+	return _import_en_cours
+
+
+## Lance l'import ; renvoie un message d'erreur, ou "" si c'est parti.
+func importer(dossier: String) -> String:
+	if _import_en_cours or Config.mode_demo or Config.dossier_donnees.is_empty():
+		return tr("Import impossible pour l'instant.")
+	if Importation.detecter(dossier).is_empty():
+		return tr("Aucun frontend reconnu dans ce dossier (ES-DE, Batocera / EmulationStation, LaunchBox).")
+	# Instantané pris ici : le fil secondaire ne touche pas aux fiches vivantes.
+	var index: Dictionary = {}
+	var fiches: Dictionary = {}
+	for id: String in _par_id:
+		var fiche: Dictionary = _par_id[id]
+		var base: String = String(fiche.get("fichier", "")).get_file().get_basename()
+		var cle: String = base.to_lower()
+		if not index.has(cle):
+			index[cle] = []
+		index[cle].append(id)
+		var medias: Variant = fiche.get("medias", {})
+		fiches[id] = {"console": console_de(id), "base": base, "medias": (medias as Dictionary).duplicate() if medias is Dictionary else {}}
+	_import_en_cours = true
+	var donnees: String = Config.dossier_donnees
+	Journal.info("Import lancé depuis %s (%s)" % [dossier, Importation.detecter(dossier)])
+	WorkerThreadPool.add_task(func() -> void:
+		var changements: Array = Importation.lire(dossier, index)
+		var copies: Dictionary = Importation.copier(changements, fiches, donnees)
+		_fin_import.call_deferred(changements, copies), false, "Import d'un frontend")
+	return ""
+
+
+func _fin_import(changements: Array, copies: Dictionary) -> void:
+	_import_en_cours = false
+	var nb_jeux: int = 0
+	var nb_medias: int = 0
+	var video: bool = false
+	for c: Dictionary in changements:
+		var fiche: Dictionary = jeu(c["id"])
+		if fiche.is_empty():
+			continue
+		var infos: Dictionary = Importation.infos_manquantes(fiche, c["infos"])
+		var medias: Dictionary = copies.get(c["id"], {})
+		if infos.is_empty() and medias.is_empty():
+			continue
+		nb_jeux += 1
+		nb_medias += medias.size()
+		video = video or medias.has("video")
+		definir_infos(c["id"], infos, medias, false)
+	annoncer_changement()
+	# Vidéos MP4 reprises : converties en arrière-plan comme celles de ScreenScraper.
+	if video and Scraper.has_method("convertir_videos_auto"):
+		Scraper.convertir_videos_auto()
+	var message: String = tr("Import terminé : %d jeux reconnus, %d complétés, %d médias copiés.") % [changements.size(), nb_jeux, nb_medias]
+	if changements.is_empty():
+		message = tr("Import terminé : aucun jeu de ce frontend ne correspond à votre bibliothèque (les noms de fichiers doivent être identiques).")
+	Journal.info(message)
+	import_frontend_termine.emit(message)

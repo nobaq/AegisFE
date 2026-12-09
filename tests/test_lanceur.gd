@@ -14,6 +14,14 @@ var _terminees: int = 0
 
 func _ready() -> void:
 	Config.activer_demo()
+	# Recherche des émulateurs : premier fichier correspondant, dossiers lourds évités.
+	var arbre: String = ProjectSettings.globalize_path("res://tests/captures/tmp_emus")
+	for chemin: String in ["Jeux/PCSX2/pcsx2-qt.exe", "Jeux/RetroArch/retroarch.exe", "Jeux/RetroArch/cores/duckstation.exe"]:
+		DirAccess.make_dir_recursive_absolute(arbre.path_join(chemin).get_base_dir())
+		FileAccess.open(arbre.path_join(chemin), FileAccess.WRITE).close()
+	var trouves: Dictionary = {}
+	Lanceur._parcourir_disque(arbre, ["pcsx2-qt.exe", "retroarch.exe", "duckstation*.exe"], trouves, 0)
+	_verifier(trouves.size() == 2 and String(trouves.get("pcsx2-qt.exe", "")).ends_with("PCSX2/pcsx2-qt.exe"), "émulateurs trouvés, dossier « cores » évité")
 	# Mises à jour : la version publiée doit dépasser l'exécutable d'au moins un jour.
 	var t: int = Time.get_unix_time_from_datetime_string("2026-12-01T00:00:00")
 	_verifier(Installation.est_plus_recente("2026-12-05T10:00:00Z", t), "version plus récente détectée")

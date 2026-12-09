@@ -60,6 +60,7 @@ func _construire() -> void:
 		"medias":
 			_jaquettes()
 			_videos()
+			_import_frontend()
 			_entretien_medias()
 		"screenscraper":
 			_screenscraper()
@@ -88,6 +89,12 @@ func _construire() -> void:
 				var ouvrir: Button = bouton(tr("Ouvrir le dossier des thèmes"), "themes_dossier", "dossier", func() -> void:
 					OS.shell_open(ProjectSettings.globalize_path(Ambiance.preparer_dossier())))
 				_rangee(_colonne.get_child(_colonne.get_child_count() - 1) as VBoxContainer, echelle()).add_child(ouvrir)
+			if DemarrageWindows.disponible():
+				_section(tr("Démarrage"), tr("AegisFE s'ouvre tout seul, en plein écran, à l'ouverture de votre session Windows : comme une console, il suffit de prendre la manette."),
+					[["oui", tr("Lancer avec Windows")], ["non", tr("Seulement à la demande")]],
+					"oui" if DemarrageWindows.actif() else "non", func(v: String) -> void:
+						if not DemarrageWindows.definir(v == "oui"):
+							_message.text = tr("Réglage impossible : voir le journal."), "demarrage_")
 			_section(tr("Sons de l'interface"), tr("Un petit son quand on se déplace, valide ou revient en arrière. Pour les remplacer, déposez vos fichiers deplacement, valider, retour et erreur (.ogg ou .wav) dans le dossier « sons » des données."),
 				[["oui", tr("Activés")], ["non", tr("Désactivés")]],
 				"oui" if Config.sons_interface else "non", func(v: String) -> void: Config.definir_sons_interface(v == "oui"), "sons_")
@@ -402,6 +409,16 @@ func _emulateurs_consoles() -> void:
 	ligne_bios.add_child(bouton(tr("Choisir…"), "outils_bios", "dossier", _choisir_bios))
 	ligne_bios.add_child(libelle_bios)
 	bloc.add_child(ligne_bios)
+	# Émulateurs installés n'importe où : un parcours du dossier choisi remplit les chemins manquants.
+	if Lanceur.systeme() == "windows" and not Config.mode_demo:
+		var detecter: Button = bouton(tr("Rechercher les émulateurs sur un disque…") if not Lanceur.detection_en_cours() else tr("Recherche des émulateurs en cours…"), "detecter_emulateurs", "rechercher", func() -> void:
+			choisir_dossier(tr("Disque ou dossier où chercher les émulateurs"), "", func(dossier: String) -> void:
+				if Lanceur.detecter_emulateurs(dossier):
+					_reconstruire("detecter_emulateurs")))
+		detecter.disabled = Lanceur.detection_en_cours()
+		_rangee(bloc, e).add_child(detecter)
+		if not Lanceur.detection_terminee.is_connected(_sur_detection_emulateurs):
+			Lanceur.detection_terminee.connect(_sur_detection_emulateurs)
 	_etats_bios.clear()
 	_verifier_bios_en_fond(consoles)
 	_bloc_manette(e)
@@ -1467,3 +1484,40 @@ func _rapport_depannage(e: float) -> void:
 			return
 		_message.text = tr("Rapport créé : %s") % chemin
 		OS.shell_open(ProjectSettings.globalize_path(chemin.get_base_dir()))))
+
+
+# --- Import depuis un autre frontend ---
+
+func _import_frontend() -> void:
+	if Config.dossier_donnees.is_empty() or Config.mode_demo:
+		return
+	var bloc: VBoxContainer = _bloc(tr("Reprendre un autre frontend"),
+		tr("Vous utilisiez ES-DE, Batocera, RetroPie ou LaunchBox ? Choisissez son dossier : résumés, années, genres et médias déjà téléchargés sont repris pour les jeux qui portent le même nom de fichier. Rien n'est modifié chez lui ; seuls les champs vides sont remplis ici."))
+	var b: Button = bouton(tr("Importer depuis un dossier…"), "importer_frontend", "dossier", func() -> void:
+		choisir_dossier(tr("Dossier d'ES-DE, de LaunchBox ou de ROMs avec gamelist.xml"), "", func(dossier: String) -> void:
+			var erreur: String = Bibliotheque.importer(dossier)
+			_message.text = erreur if not erreur.is_empty() else tr("Import en cours…")
+			_reconstruire("importer_frontend")))
+	b.disabled = Bibliotheque.import_en_cours()
+	_rangee(bloc, echelle()).add_child(b)
+	if not Bibliotheque.import_frontend_termine.is_connected(_sur_import_frontend):
+		Bibliotheque.import_frontend_termine.connect(_sur_import_frontend)
+
+
+func _sur_import_frontend(message_import: String) -> void:
+	if not is_inside_tree():
+		return
+	_message.text = message_import
+	if _onglet == "medias":
+		_reconstruire(_cle_focus())
+
+
+func _sur_detection_emulateurs(trouves: int, cherches: int) -> void:
+	if not is_inside_tree():
+		return
+	if cherches == 0:
+		_message.text = tr("Tous les émulateurs prévus sont déjà trouvés.")
+	else:
+		_message.text = tr("Recherche terminée : %d émulateurs trouvés sur %d manquants.") % [trouves, cherches]
+	if _onglet == "emulateurs":
+		_reconstruire("detecter_emulateurs")
