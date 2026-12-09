@@ -238,11 +238,6 @@ func _entete(e: float) -> Control:
 		nom.add_theme_color_override("default_color", p.texte)
 		nom.text = "Aegis[color=#%s]FE[/color]" % p.accent.to_html(false)
 		bloc.add_child(nom)
-		var devise := Label.new()
-		devise.text = tr("Votre musée du jeu")
-		devise.add_theme_font_size_override("font_size", roundi(11 * e))
-		devise.add_theme_color_override("font_color", p.texte_secondaire.lightened(0.2))
-		bloc.add_child(devise)
 	return marge
 
 

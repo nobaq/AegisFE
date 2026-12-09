@@ -51,7 +51,6 @@ func _ready() -> void:
 	var recents: Array[Dictionary] = Bibliotheque.recents(13)
 	etagere(colonne, tr("Récemment joués"), cartes_jeux(recents.slice(1)))
 	etagere(colonne, tr("Favoris"), cartes_jeux(Bibliotheque.favoris()))
-	etagere(colonne, tr("À découvrir"), cartes_jeux(Bibliotheque.a_decouvrir()))
 	# Les consoles en briques, sur plusieurs rangées : plus lisible qu'un long défilement.
 	titre_section(colonne, tr("Vos consoles"))
 	grille(colonne, cartes_consoles(consoles))

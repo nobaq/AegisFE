@@ -116,29 +116,6 @@ func favoris() -> Array[Dictionary]:
 	return liste
 
 
-## Jeux jamais lancés par le profil actif, à découvrir : un tirage qui ne change
-## qu'une fois par jour (et par profil), de préférence avec une jaquette.
-func a_decouvrir(limite: int = 12) -> Array[Dictionary]:
-	var avec_jaquette: Array[Dictionary] = []
-	var sans_jaquette: Array[Dictionary] = []
-	for liste: Array in _jeux_par_console.values():
-		for fiche: Dictionary in liste:
-			if fiche["statut"] != "jamais" or int(fiche["temps_jeu_s"]) > 0:
-				continue
-			var medias: Variant = fiche["medias"]
-			if medias is Dictionary and not String(medias.get("jaquette", "")).is_empty():
-				avec_jaquette.append(fiche)
-			else:
-				sans_jaquette.append(fiche)
-	var tirage := RandomNumberGenerator.new()
-	tirage.seed = hash(Time.get_date_string_from_system() + Profils.id_actif())
-	var resultat: Array[Dictionary] = []
-	for groupe: Array[Dictionary] in [avec_jaquette, sans_jaquette]:
-		while not groupe.is_empty() and resultat.size() < limite:
-			resultat.append(groupe.pop_at(tirage.randi_range(0, groupe.size() - 1)))
-	return resultat
-
-
 ## Un jeu tiré au sort, de préférence parmi ceux jamais lancés par le profil.
 func jeu_au_hasard() -> Dictionary:
 	var jamais: Array[Dictionary] = []
