@@ -29,6 +29,8 @@ var manette_joueur1: int = -1
 var style_boutons: String = "auto"
 ## Aperçu vidéo muet quand le focus reste sur une carte de jeu.
 var apercu_video: bool = true
+## Musique d'ambiance des thèmes de console.
+var musique_ambiance: bool = true
 const DELAIS_VEILLE: Array[int] = [0, 3, 5, 10, 20]
 var dossiers_roms: PackedStringArray = []
 var dossier_donnees: String = ""
@@ -425,6 +427,7 @@ func enregistrer() -> void:
 		"manette_joueur1": manette_joueur1,
 		"style_boutons": style_boutons,
 		"apercu_video": apercu_video,
+		"musique_ambiance": musique_ambiance,
 		"dossiers_roms": Array(dossiers_roms),
 		"dossiers_emulateurs": Array(dossiers_emulateurs),
 		"dossier_bios": dossier_bios,
@@ -488,6 +491,7 @@ func _charger() -> void:
 		format = d["format"]
 	manette_joueur1 = int(d.get("manette_joueur1", -1))
 	apercu_video = bool(d.get("apercu_video", true))
+	musique_ambiance = bool(d.get("musique_ambiance", true))
 	if String(d.get("style_boutons", "")) in ["auto", "xbox", "playstation", "nintendo"]:
 		style_boutons = String(d["style_boutons"])
 	if int(d.get("veille_minutes", -1)) in DELAIS_VEILLE:
@@ -633,4 +637,9 @@ func definir_style_boutons(style: String) -> void:
 
 func definir_apercu_video(actif: bool) -> void:
 	apercu_video = actif
+	enregistrer()
+
+
+func definir_musique_ambiance(active: bool) -> void:
+	musique_ambiance = active
 	enregistrer()

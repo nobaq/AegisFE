@@ -42,6 +42,11 @@ var _bouton_theme: Button
 var _corps: HBoxContainer
 var _fond_degrade: TextureRect
 var _halo: TextureRect
+var _fond_console: TextureRect
+var _musique: AudioStreamPlayer
+## Console dont l'ambiance est appliquée ("" : aucune) et musique en cours.
+var _ambiance_console: String = ""
+var _musique_chemin: String = ""
 var _zone: Control
 var _barre: BarreLaterale
 var _aide: AideManette
@@ -484,6 +489,16 @@ func _construire() -> void:
 	_halo.stretch_mode = TextureRect.STRETCH_SCALE
 	_halo.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	fond.add_child(_halo)
+	# Ambiance de console : image discrète par-dessus le dégradé, halo teinté.
+	_fond_console = TextureRect.new()
+	_fond_console.expand_mode = TextureRect.EXPAND_IGNORE_SIZE
+	_fond_console.stretch_mode = TextureRect.STRETCH_KEEP_ASPECT_COVERED
+	_fond_console.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	_fond_console.modulate.a = 0.0
+	fond.add_child(_fond_console)
+	_musique = AudioStreamPlayer.new()
+	_musique.volume_db = -80.0
+	add_child(_musique)
 
 	var racine := VBoxContainer.new()
 	racine.add_theme_constant_override("separation", 0)
@@ -719,6 +734,9 @@ func _appliquer_apparence() -> void:
 	halo.fill_from = Vector2(0.87, 0.68)
 	halo.fill_to = Vector2(0.87 + 1.1, 0.68)
 	_halo.texture = halo
+	# Changement de thème : l'ambiance de la console en cours se refait par-dessus.
+	if not _ambiance_console.is_empty():
+		_reprendre_ambiance()
 	_adapter_largeur()
 	_actualiser_titre_haut()
 
@@ -851,6 +869,7 @@ func _ouvrir(entree: Dictionary, cle_focus: String, focaliser: bool = true) -> v
 	_zone.add_child(_page)
 	_page.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
 	_dernier_focus_page = null
+	_appliquer_ambiance(_console_de_page(_actuelle))
 	_barre.definir_active(_entree_barre(_actuelle))
 	_actualiser_titre_haut()
 	if focaliser:
@@ -1121,6 +1140,7 @@ func _sur_collections() -> void:
 # --- Partie en cours et messages d'erreur ---
 
 func _sur_partie_lancee(id: String) -> void:
+	_couper_musique()
 	var fiche: Dictionary = Bibliotheque.jeu(id)
 	var console: String = Bibliotheque.console_de(id)
 	_cle_avant_partie = _cle_de(get_viewport().gui_get_focus_owner())
@@ -1135,6 +1155,7 @@ func _sur_partie_lancee(id: String) -> void:
 
 
 func _sur_partie_terminee(_id: String, _duree_s: int) -> void:
+	_reprendre_ambiance.call_deferred()
 	_synchro_auto.call_deferred()
 	_fin_partie()
 
@@ -1276,3 +1297,93 @@ func _synchro_auto() -> void:
 	if Config.dossier_synchro.is_empty() or Config.mode_demo:
 		return
 	Synchro.synchroniser()
+
+
+# --- Ambiance de console ---
+# En parcourant les jeux d'une console (liste, fiche), le halo prend sa couleur,
+# son image s'affiche en filigrane et sa musique (thème de l'utilisateur) joue
+# tout doucement. Ailleurs, on revient au fond du thème.
+
+const ALPHA_FOND_CONSOLE: float = 0.10
+const FONDU_AMBIANCE_S: float = 0.6
+
+
+func _console_de_page(entree: Dictionary) -> String:
+	var params: Dictionary = entree.get("parametres", {})
+	match entree.get("page", ""):
+		"liste_jeux":
+			return String(params.get("console", ""))
+		"fiche_jeu":
+			return Bibliotheque.console_de(String(params.get("id", "")))
+	return ""
+
+
+func _appliquer_ambiance(console: String) -> void:
+	if console == _ambiance_console:
+		return
+	_ambiance_console = console
+	var p: Palette = Config.palette()
+	var a: Dictionary = Ambiance.pour_console(console) if not console.is_empty() else {}
+	# Halo : couleur de la console mêlée à la lueur du thème.
+	var lueur := Gradient.new()
+	lueur.offsets = PackedFloat32Array([0.0, 0.42])
+	var teinte: Color = p.surface_2.lerp(p.lueur, 0.7)
+	if not a.is_empty():
+		teinte = teinte.lerp(a["couleur"], 0.55)
+	lueur.colors = PackedColorArray([teinte, Color(teinte, 0.0)])
+	var halo := GradientTexture2D.new()
+	halo.gradient = lueur
+	halo.fill = GradientTexture2D.FILL_RADIAL
+	halo.fill_from = Vector2(0.87, 0.68)
+	halo.fill_to = Vector2(0.87 + 1.1, 0.68)
+	_halo.texture = halo
+	# Image en filigrane, décodée hors du fil principal.
+	var t: Tween = create_tween()
+	t.tween_property(_fond_console, "modulate:a", 0.0, FONDU_AMBIANCE_S / 2.0)
+	var fond: String = String(a.get("fond", ""))
+	if not fond.is_empty():
+		Scraper.texture_fichier(fond, 1080, func(tex: Texture2D) -> void:
+			if tex == null or _ambiance_console != console:
+				return
+			_fond_console.texture = tex
+			create_tween().tween_property(_fond_console, "modulate:a", ALPHA_FOND_CONSOLE, FONDU_AMBIANCE_S))
+	_changer_musique(String(a.get("musique", "")), float(a.get("volume", 0.35)))
+
+
+func _changer_musique(chemin: String, volume: float) -> void:
+	if not Config.musique_ambiance or Lanceur.en_cours():
+		chemin = ""
+	if chemin == _musique_chemin:
+		return
+	_musique_chemin = chemin
+	var t: Tween = create_tween()
+	if _musique.playing:
+		t.tween_property(_musique, "volume_db", -60.0, FONDU_AMBIANCE_S)
+		t.tween_callback(_musique.stop)
+	if chemin.is_empty():
+		return
+	var flux: AudioStream = Ambiance.charger_musique(chemin)
+	if flux == null:
+		Journal.erreur("Musique illisible : %s" % chemin)
+		return
+	t.tween_callback(func() -> void:
+		if _musique_chemin != chemin:
+			return
+		_musique.stream = flux
+		_musique.volume_db = -60.0
+		_musique.play())
+	# Volume « discret » : 1,0 correspond à -12 dB.
+	t.tween_property(_musique, "volume_db", linear_to_db(maxf(volume, 0.01)) - 12.0, FONDU_AMBIANCE_S * 2.0)
+
+
+func _couper_musique() -> void:
+	_musique_chemin = ""
+	if _musique.playing:
+		create_tween().tween_property(_musique, "volume_db", -60.0, 0.3).finished.connect(_musique.stop)
+
+
+## Après une partie ou un changement de réglage : on réapplique l'ambiance.
+func _reprendre_ambiance() -> void:
+	var console: String = _ambiance_console
+	_ambiance_console = "#a-refaire#"
+	_appliquer_ambiance(console)

@@ -131,6 +131,7 @@ func _ready() -> void:
 	_vrai("image retirée", Profils.image(premier) == null)
 
 	_tester_synchro(dossier, id_a)
+	_tester_ambiance(dossier)
 	_vider(dossier)
 	print("--- %d vérifications, %d échec(s)" % [_verifs, _echecs])
 	get_tree().quit(1 if _echecs > 0 else 0)
@@ -191,3 +192,24 @@ func _tester_synchro(dossier: String, id_jeu: String) -> void:
 	var invite: String = Profils.id_par_nom("Invité")
 	_egal("synchro : temps du profil apporté", int(Profils.donnees_de(invite)[id_jeu]["temps_jeu_s"]), 30)
 	Config.dossier_synchro = ""
+
+
+# Thème de console de l'utilisateur : couleur, musique lue en boucle.
+func _tester_ambiance(dossier: String) -> void:
+	var theme: String = dossier.path_join("themes_consoles/snes")
+	DirAccess.make_dir_recursive_absolute(theme)
+	var son := AudioStreamWAV.new()
+	son.format = AudioStreamWAV.FORMAT_16_BITS
+	son.mix_rate = 8000
+	var donnees := PackedByteArray()
+	donnees.resize(1600)
+	son.data = donnees
+	son.save_to_wav(theme.path_join("theme.wav"))
+	Fichiers.ecrire_json(theme.path_join("theme.json"), {"couleur": "#112233", "musique": "theme.wav", "volume": 0.5, "fond": "../../secret.png"})
+	var a: Dictionary = Ambiance.pour_console("snes")
+	_egal("thème : couleur", (a["couleur"] as Color).to_html(false), "112233")
+	_vrai("thème : musique trouvée", String(a["musique"]).ends_with("theme.wav"))
+	_egal("thème : chemin hors du dossier refusé", a["fond"], "")
+	var flux: AudioStream = Ambiance.charger_musique(a["musique"])
+	_vrai("thème : musique lisible en boucle", flux is AudioStreamWAV and (flux as AudioStreamWAV).loop_mode == AudioStreamWAV.LOOP_FORWARD)
+	_egal("console sans thème : sa couleur", (Ambiance.pour_console("psx")["couleur"] as Color), Plateformes.couleur("psx"))
