@@ -238,6 +238,26 @@ func _jaquettes() -> void:
 	_etat_jaquettes = _texte(_resume_jaquettes(), "TexteSecondaire")
 	bloc.add_child(_etat_jaquettes)
 
+	# Jaquettes recadrées (portrait au milieu de boîtes carrées…) : elles
+	# paraissent rognées à côté des autres ; ScreenScraper a la boîte entière.
+	var inhabituelles: Array[String] = Bibliotheque.jaquettes_inhabituelles()
+	if not inhabituelles.is_empty():
+		var exemples: PackedStringArray = []
+		for id: String in inhabituelles.slice(0, 3):
+			exemples.append(String(Bibliotheque.jeu(id).get("titre", "")))
+		bloc.add_child(_texte(Affichage.nombre(inhabituelles.size(),
+			"%d jaquette a une forme inhabituelle pour sa console (" , "%d jaquettes ont une forme inhabituelle pour leur console (") \
+			+ ", ".join(exemples) + (", …" if inhabituelles.size() > 3 else "") + ").", "TexteSecondaire"))
+		var refaire: Button = bouton(tr("Les reprendre sur ScreenScraper"), "jaquettes_inhabituelles", "actualiser", _refaire_inhabituelles)
+		refaire.disabled = not Scraper.ss_pret().is_empty()
+		var rangee: HFlowContainer = _rangee(bloc, e)
+		rangee.add_child(refaire)
+
+
+func _refaire_inhabituelles() -> void:
+	var erreur: String = Scraper.ss_refaire_jaquettes(Bibliotheque.jaquettes_inhabituelles())
+	_message.text = erreur if not erreur.is_empty() else tr("Jaquettes demandées à ScreenScraper : suivez l'avancement dans l'onglet ScreenScraper.")
+
 
 func _resume_jaquettes() -> String:
 	if Scraper.import_en_cours():

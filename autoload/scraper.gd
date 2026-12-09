@@ -611,6 +611,8 @@ const ERREURS_MAX: int = 30
 
 var _ss_file: Array[String] = []
 var _ss_choix: Dictionary = {}
+## Jeux dont la jaquette doit être reprise de ScreenScraper, même s'ils en ont une.
+var _ss_forcer_jaquette: Dictionary = {}
 var _ss_isoles: Dictionary = {}
 var _ss_actif: bool = false
 ## File mise en pause par l'utilisateur : elle n'est pas reprise au démarrage.
@@ -785,6 +787,28 @@ func ss_lancer_collection(consoles: PackedStringArray = [], refaire: bool = fals
 				ajoutes += 1
 	if ajoutes == 0 and _ss_file.is_empty():
 		return tr("Tous les jeux ont déjà été cherchés sur ScreenScraper.")
+	_ss_demarrer()
+	return ""
+
+
+## Reprend sur ScreenScraper la jaquette de ces jeux, à la place de l'actuelle
+## (jaquettes au format inhabituel). Passe par la file habituelle.
+func ss_refaire_jaquettes(ids: Array[String]) -> String:
+	var erreur: String = ss_pret()
+	if not erreur.is_empty():
+		return erreur
+	var en_cours: Array[String] = _ss_jeux_en_cours()
+	var ajoutes: int = 0
+	for id: String in ids:
+		var fiche: Dictionary = Bibliotheque.jeu(id)
+		if fiche.is_empty() or Plateformes.obtenir(Bibliotheque.console_de(id)).get("id_screenscraper") == null:
+			continue
+		_ss_forcer_jaquette[id] = true
+		if not id in _ss_file and not id in en_cours:
+			_ss_file.append(id)
+			ajoutes += 1
+	if ajoutes == 0:
+		return tr("Aucune jaquette à reprendre sur ScreenScraper.")
 	_ss_demarrer()
 	return ""
 
@@ -1089,7 +1113,8 @@ func _ss_preparer(i: int, analyse: Dictionary) -> void:
 	for m: Dictionary in analyse["medias"]:
 		var cle: String = m["cle"]
 		var existant: String = String(actuels.get(cle, ""))
-		if not existant.is_empty() and FileAccess.file_exists(Config.chemin_donnees(existant)):
+		var forcee: bool = cle == "jaquette" and _ss_forcer_jaquette.has(c["id"])
+		if not forcee and not existant.is_empty() and FileAccess.file_exists(Config.chemin_donnees(existant)):
 			continue
 		var dossier: String = "medias/%s/%s/" % [c["console"], m["dossier"]]
 		if cle == "jaquette":
@@ -1107,6 +1132,7 @@ func _ss_preparer(i: int, analyse: Dictionary) -> void:
 			c["medias"][cle] = m["relatif"]
 			continue
 		c["a_telecharger"].append(m)
+	_ss_forcer_jaquette.erase(c["id"])
 	_ss_telecharger_suivant(i)
 
 

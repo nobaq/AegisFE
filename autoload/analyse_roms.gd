@@ -85,6 +85,7 @@ func analyser_console(id: String, dossier: String) -> Array[Dictionary]:
 		extensions[ext.to_lower()] = true
 	var fichiers: Array[String] = []
 	_lister(dossier, "", 0, extensions, fichiers)
+	fichiers = sans_complements_switch(fichiers)
 
 	# Fichiers référencés par un .m3u, .cue ou .gdi : ce sont des morceaux
 	# d'un jeu, pas des jeux à part (les .bin d'un .cue, les disques d'un .m3u).
@@ -155,6 +156,76 @@ func analyser_console(id: String, dossier: String) -> Array[Dictionary]:
 			"titre": titre_depuis_fichier(disques[0]),
 		})
 	return entrees
+
+
+# --- Switch : mises à jour et contenus téléchargeables ---
+# Une mise à jour ou un DLC ne se lance pas seul (l'émulateur se ferme) : ce
+# ne sont pas des jeux. Ils restent sur le disque, AegisFE ne les liste pas.
+
+const EXTENSIONS_SWITCH: Array[String] = ["nsp", "nsz", "xci", "xcz"]
+## Identifiant de titre Switch entre crochets : 16 chiffres hexadécimaux.
+static var _re_id_titre: RegEx = RegEx.create_from_string("\\[(01[0-9A-Fa-f]{14})\\]")
+static var _re_mot_complement: RegEx = RegEx.create_from_string("(?i)(\\[(upd|update|dlc)\\]|\\((upd|update|dlc)\\)|\\bupdate\\b|\\bdlc\\b)")
+static var _re_version_switch: RegEx = RegEx.create_from_string("(?i)[\\[( ]v(\\d+(?:\\.\\d+)*)[\\]) ]?")
+
+
+## Les fichiers Switch qui sont des mises à jour ou des DLC sont retirés ;
+## les autres fichiers sont rendus tels quels, dans le même ordre.
+static func sans_complements_switch(fichiers: Array[String]) -> Array[String]:
+	# Jeux de base présents, par titre simplifié : une mise à jour sans
+	# identifiant n'est reconnue que si son jeu de base est là.
+	var bases: Dictionary = {}
+	for f: String in fichiers:
+		if f.get_extension().to_lower() in EXTENSIONS_SWITCH and _version_switch(f) <= 0:
+			bases[_titre_switch(f)] = true
+	var resultat: Array[String] = []
+	for f: String in fichiers:
+		if not f.get_extension().to_lower() in EXTENSIONS_SWITCH or not est_complement_switch(f, bases):
+			resultat.append(f)
+	return resultat
+
+
+## Vrai pour une mise à jour ou un DLC Switch (identifiant de titre, mot-clé,
+## ou fichier .nsp versionné dont le jeu de base est dans « bases »).
+static func est_complement_switch(fichier: String, bases: Dictionary = {}) -> bool:
+	var nom: String = fichier.get_file()
+	var m: RegExMatch = _re_id_titre.search(nom)
+	if m != null:
+		# Jeu de base : se termine par 000 ; mise à jour : 800 ; DLC : le reste.
+		return not m.get_string(1).to_upper().ends_with("000")
+	if _re_mot_complement.search(nom) != null:
+		return true
+	return fichier.get_extension().to_lower() in ["nsp", "nsz"] and _version_switch(fichier) > 0 \
+		and bases.has(_titre_switch(fichier))
+
+
+# Version écrite dans le nom (« v1.3.0 » -> 10300, « v131072 » -> 131072), 0 sinon.
+static func _version_switch(fichier: String) -> int:
+	var m: RegExMatch = _re_version_switch.search(fichier.get_file().get_basename() + " ")
+	if m == null:
+		return 0
+	var morceaux: PackedStringArray = m.get_string(1).split(".")
+	if morceaux.size() == 1:
+		return morceaux[0].to_int()
+	var total: int = 0
+	for i: int in 3:
+		total = total * 100 + (morceaux[i].to_int() if i < morceaux.size() else 0)
+	# v1.0.0 est la version de sortie : un jeu de base, pas une mise à jour.
+	return 0 if total == 10000 else total
+
+
+# Titre réduit à ses mots : ce qui précède la version et les étiquettes.
+static func _titre_switch(fichier: String) -> String:
+	var nom: String = _re_id_titre.sub(fichier.get_file().get_basename(), " ", true) + " "
+	var m: RegExMatch = _re_version_switch.search(nom)
+	if m != null:
+		nom = nom.left(m.get_start())
+	var crochet: int = nom.find("[")
+	var parenthese: int = nom.find("(")
+	for coupure: int in [crochet, parenthese]:
+		if coupure > 0:
+			nom = nom.left(coupure)
+	return normaliser(nom)
 
 
 ## Titre lisible tiré du nom de fichier : sans extension, sans étiquettes

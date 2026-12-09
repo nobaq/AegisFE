@@ -1120,7 +1120,11 @@ func _actualiser_partie() -> void:
 	_partie_duree.text = tr("Depuis moins d'une minute") if minutes == 0 else tr("Depuis %s") % Affichage.duree(minutes * 60)
 	if _arret_demande_ms > 0 and Time.get_ticks_msec() - _arret_demande_ms > 5000:
 		_arret_demande_ms = 0
-	if _arret_demande_ms > 0:
+	# Android : impossible de fermer une autre appli ; le bouton clôt seulement
+	# la session (temps de jeu compté), l'émulateur se quitte de son côté.
+	if OS.get_name() == "Android":
+		_bouton_arret.text = tr("Terminer la partie (compter le temps de jeu)")
+	elif _arret_demande_ms > 0:
 		_bouton_arret.text = tr("Confirmer : fermer l'émulateur (la progression non sauvegardée sera perdue)")
 	else:
 		_bouton_arret.text = tr("Forcer la fermeture de l'émulateur")
@@ -1128,6 +1132,10 @@ func _actualiser_partie() -> void:
 
 # Fermeture forcée en deux appuis espacés de moins de 5 s, pour un émulateur figé.
 func _demander_arret() -> void:
+	# Android : rien n'est perdu (l'émulateur reste ouvert), un seul appui suffit.
+	if OS.get_name() == "Android":
+		Lanceur.forcer_arret()
+		return
 	if _arret_demande_ms > 0:
 		Lanceur.forcer_arret()
 		_arret_demande_ms = 0

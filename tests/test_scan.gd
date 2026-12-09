@@ -53,6 +53,7 @@ func _ready() -> void:
 	_tester_vitesse_recherche()
 	_tester_cache_vignettes()
 	_tester_adresses_android()
+	_tester_complements_switch()
 	print("--- %d vérifications, %d échec(s)" % [_verifs, _echecs])
 	get_tree().quit(1 if _echecs > 0 else 0)
 
@@ -143,3 +144,31 @@ func _tester_adresses_android() -> void:
 	_egal("android : carte SD", Fichiers.depuis_android("content://com.android.externalstorage.documents/tree/1A2B-3C4D%3AJeux"), "/storage/1A2B-3C4D/Jeux")
 	_egal("android : fichier", Fichiers.depuis_android("content://com.android.externalstorage.documents/tree/primary%3AROMs/document/primary%3AROMs%2Fgba%2F170.zip"), "/storage/emulated/0/ROMs/gba/170.zip")
 	_egal("android : chemin ordinaire inchangé", Fichiers.depuis_android("H:/Emulateurs/Roms"), "H:/Emulateurs/Roms")
+
+
+# Mises à jour et DLC Switch : jamais listés comme des jeux.
+func _tester_complements_switch() -> void:
+	var fichiers: Array[String] = [
+		"Kirby et le monde oublie.xci",
+		"Metroid Prime 4 Beyond (v1.1.0) (JP) SuperXCI-MBC.xci",
+		"Pokémon Mystery Dungeon Rescue Team DX v1.0 NTSC NSP.nsp",
+		"Pokémon Mystery Dungeon Rescue Team DX v1.3.0.nsp",
+		"Sonic x Shadow Generation [01005EA01C0FC000][v0].xci",
+		"Sonic x Shadow Generation [01005EA01C0FC800][v393216].nsp",
+		"Sonic x Shadow Generation [01005EA01C0FD001][v0].nsp",
+		"The Patrick Star Game [01008AF01AD22000] [v131072] (1G+1U)[rr].nsp",
+		"Zelda Tears of the Kingdom [UPD] v1.2.1.nsp",
+		"Mario Kart 8 Deluxe DLC Booster Course Pass.nsp",
+		"Splatoon 3 v2.0.0.nsp",
+	]
+	var gardes: Array[String] = AnalyseRoms.sans_complements_switch(fichiers)
+	_egal("Switch : jeux gardés", gardes, [
+		"Kirby et le monde oublie.xci",
+		"Metroid Prime 4 Beyond (v1.1.0) (JP) SuperXCI-MBC.xci",
+		"Pokémon Mystery Dungeon Rescue Team DX v1.0 NTSC NSP.nsp",
+		"Sonic x Shadow Generation [01005EA01C0FC000][v0].xci",
+		"The Patrick Star Game [01008AF01AD22000] [v131072] (1G+1U)[rr].nsp",
+		# Sans son jeu de base, un .nsp versionné reste visible (peut-être un jeu complet).
+		"Splatoon 3 v2.0.0.nsp",
+	])
+	_vrai("autres consoles intactes", AnalyseRoms.sans_complements_switch(["Jeu v1.2 [UPD].iso"] as Array[String]).size() == 1)

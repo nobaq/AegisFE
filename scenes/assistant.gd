@@ -150,7 +150,9 @@ func _scan() -> void:
 
 func _aller(etape: Etape) -> void:
 	_etape = etape
-	_afficher("")
+	# Dossier de données : le chemin proposé suffit le plus souvent ; le focus va
+	# sur « Rechercher mes jeux » plutôt que sur le champ (qui ouvrirait le clavier).
+	_afficher("suivant" if etape == Etape.DONNEES else "")
 
 
 func _ajouter_roms(chemin: String) -> void:

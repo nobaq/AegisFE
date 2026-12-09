@@ -474,6 +474,8 @@ func compter_medias(type: String) -> int:
 # --- Forme des jaquettes ---
 
 const RATIO_DEFAUT: float = 0.72
+## Écart relatif au-delà duquel une jaquette est « au format inhabituel ».
+const ECART_RATIO_MAX: float = 0.2
 var _ratios_console: Dictionary = {}
 var _consoles_a_enregistrer: Dictionary = {}
 
@@ -486,6 +488,19 @@ func ratio_jaquette(fiche: Dictionary) -> float:
 	if medias is Dictionary and medias.has("ratio"):
 		return clampf(float(medias["ratio"]), 0.5, 2.0)
 	return ratio_console(console_de(fiche.get("id", "")))
+
+
+## Jeux dont la jaquette a une forme très différente de celle de leur console
+## (portrait recadré au milieu de boîtes carrées…) : rognée à côté des autres.
+func jaquettes_inhabituelles() -> Array[String]:
+	var ids: Array[String] = []
+	for console: String in _jeux_par_console:
+		var reference: float = ratio_console(console)
+		for fiche: Dictionary in _jeux_par_console[console]:
+			var medias: Variant = fiche["medias"]
+			if medias is Dictionary and medias.has("ratio") and absf(float(medias["ratio"]) - reference) / reference > ECART_RATIO_MAX:
+				ids.append(fiche["id"])
+	return ids
 
 
 func ratio_console(console: String) -> float:
