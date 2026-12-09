@@ -89,6 +89,7 @@ func _ready() -> void:
 	Lanceur.lancement_echoue.connect(_sur_lancement_echoue)
 	_appliquer_apparence()
 	if Config.est_configure():
+		_synchro_auto()
 		if Profils.doit_choisir():
 			_ouvrir_profils(false)
 		else:
@@ -1133,6 +1134,7 @@ func _sur_partie_lancee(id: String) -> void:
 
 
 func _sur_partie_terminee(_id: String, _duree_s: int) -> void:
+	_synchro_auto.call_deferred()
 	_fin_partie()
 
 
@@ -1265,3 +1267,11 @@ func _basculer_plein_ecran() -> void:
 		DisplayServer.window_set_position(position_ecran + (DisplayServer.screen_get_size(ecran) - TAILLE_FENETRE) / 2)
 	else:
 		DisplayServer.window_set_mode(DisplayServer.WINDOW_MODE_FULLSCREEN)
+
+
+# Synchronisation entre appareils : au démarrage et après chaque partie, si un
+# dossier partagé est choisi. Le résultat va au journal, sans déranger.
+func _synchro_auto() -> void:
+	if Config.dossier_synchro.is_empty() or Config.mode_demo:
+		return
+	Synchro.synchroniser()

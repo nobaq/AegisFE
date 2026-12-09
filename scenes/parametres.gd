@@ -873,6 +873,31 @@ func _profils() -> void:
 	_message_ra = _texte(tr("Compte renseigné.") if Succes.compte_ok() else tr("Aucun compte : les succès ne s'affichent pas."), "TexteSecondaire")
 	bloc.add_child(_message_ra)
 
+	# Synchronisation PC ↔ Android par un dossier que les deux appareils voient.
+	bloc = _bloc(tr("Synchronisation entre appareils"),
+		tr("Profils, favoris, statuts et temps de jeu partagés entre le PC et la tablette ou le téléphone. Choisissez sur chaque appareil le même dossier synchronisé (OneDrive, Google Drive, Syncthing…). AegisFE s'y synchronise au démarrage et après chaque partie ; le temps de jeu de chaque appareil n'est compté qu'une fois."))
+	var ligne := HBoxContainer.new()
+	ligne.add_theme_constant_override("separation", roundi(14 * e))
+	ligne.add_child(bouton(tr("Choisir…"), "synchro_dossier", "dossier", func() -> void:
+		choisir_dossier(tr("Dossier partagé"), Config.dossier_synchro, func(chemin: String) -> void:
+			Config.definir_dossier_synchro(chemin)
+			_reconstruire("synchro_maintenant"))))
+	var dossier: String = Config.dossier_synchro if not Config.dossier_synchro.is_empty() else tr("non choisi")
+	var libelle: Label = _texte(tr("Dossier partagé : %s") % dossier, "")
+	libelle.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	ligne.add_child(libelle)
+	bloc.add_child(ligne)
+	var maintenant: Button = bouton(tr("Synchroniser maintenant"), "synchro_maintenant", "actualiser", func() -> void:
+		var resultat: String = Synchro.synchroniser()
+		_reconstruire("synchro_maintenant")
+		_message.text = resultat)
+	maintenant.disabled = Config.dossier_synchro.is_empty()
+	var rangee: HFlowContainer = _rangee(bloc, e)
+	rangee.add_child(maintenant)
+	var derniere: String = Synchro.derniere()
+	if not derniere.is_empty():
+		bloc.add_child(_texte(tr("Dernière synchronisation : %s") % Affichage.date(derniere), "TexteSecondaire"))
+
 
 func _carte_profil(profil: Dictionary, e: float) -> PanelContainer:
 	var id: String = profil["id"]

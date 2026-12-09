@@ -89,6 +89,7 @@ func donnees_jeu(id_jeu: String) -> Dictionary:
 	_assurer()
 	var resultat: Dictionary = DEFAUTS.duplicate()
 	resultat.merge(_donnees.get(id_jeu, {}), true)
+	resultat.erase("maj")
 	return resultat
 
 
@@ -245,6 +246,13 @@ func memoriser(fiche: Dictionary) -> void:
 		var valeur: Variant = fiche.get(champ, DEFAUTS[champ])
 		if valeur != DEFAUTS[champ]:
 			propres[champ] = valeur
+	# Date du dernier changement de favori ou de statut : en synchronisation,
+	# le changement le plus récent l'emporte d'un appareil à l'autre.
+	var avant: Dictionary = _donnees.get(fiche["id"], {})
+	if avant.get("favori", false) != fiche.get("favori", false) or avant.get("statut", "jamais") != fiche.get("statut", "jamais"):
+		propres["maj"] = int(Time.get_unix_time_from_system())
+	elif avant.has("maj"):
+		propres["maj"] = avant["maj"]
 	var id_jeu: String = fiche["id"]
 	if propres.is_empty():
 		_donnees.erase(id_jeu)
@@ -376,3 +384,36 @@ func _trouver(id: String) -> Dictionary:
 		if p["id"] == id:
 			return p
 	return {}
+
+
+# --- Synchronisation entre appareils ---
+
+## Données de jeu d'un profil telles qu'enregistrées (avec la date « maj »).
+func donnees_de(id: String) -> Dictionary:
+	_assurer()
+	if id == _actif:
+		return _donnees.duplicate(true)
+	var lu: Variant = Fichiers.lire_json(_chemin_donnees_profil(id))
+	return lu if lu is Dictionary else {}
+
+
+## Remplace les données de jeu d'un profil ; le profil actif est rechargé et appliqué.
+func remplacer_donnees(id: String, donnees: Dictionary) -> void:
+	_assurer()
+	if not gere() or obtenir(id).is_empty():
+		return
+	if not Fichiers.ecrire_json(_chemin_donnees_profil(id), donnees):
+		Journal.erreur("Impossible d'enregistrer : %s" % _chemin_donnees_profil(id))
+		return
+	if id == _actif:
+		_donnees = donnees.duplicate(true)
+		profil_change.emit()
+
+
+## Profil portant ce nom (sans tenir compte des majuscules), ou "".
+func id_par_nom(nom: String) -> String:
+	_assurer()
+	for p: Dictionary in _profils:
+		if String(p["nom"]).strip_edges().to_lower() == nom.strip_edges().to_lower():
+			return p["id"]
+	return ""

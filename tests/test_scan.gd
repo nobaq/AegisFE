@@ -56,6 +56,7 @@ func _ready() -> void:
 	_tester_complements_switch()
 	_tester_bios()
 	_tester_succes()
+	_tester_synchro()
 	print("--- %d vérifications, %d échec(s)" % [_verifs, _echecs])
 	get_tree().quit(1 if _echecs > 0 else 0)
 
@@ -219,3 +220,33 @@ func _tester_succes() -> void:
 	_egal("points obtenus", r["points_obtenus"], 30)
 	_egal("le plus récent en tête", r["succes"][0]["titre"], "C")
 	_egal("à obtenir en dernier", r["succes"][2]["titre"], "B")
+
+
+# Synchronisation : le temps de chaque appareil s'additionne une seule fois,
+# favori et statut suivent le changement le plus récent.
+func _tester_synchro() -> void:
+	# PC : 100 s à lui. Tablette : 40 s à elle, favori plus récent.
+	var pc: Dictionary = {"snes/a.zip": {"temps_jeu_s": 100, "maj": 10}}
+	var tablette: Dictionary = {"tab": {"snes/a.zip": {"temps": 40, "favori": true, "statut": "en-cours", "maj": 20}}}
+	var r: Dictionary = Synchro.fusionner(pc, {}, tablette)
+	_egal("temps additionné", r["donnees"]["snes/a.zip"]["temps_jeu_s"], 140)
+	_egal("favori le plus récent", r["donnees"]["snes/a.zip"].get("favori", false), true)
+	_egal("temps exporté = le sien", r["export"]["snes/a.zip"]["temps"], 100)
+	# Deuxième synchro sans nouvelle partie : rien ne double.
+	var r2: Dictionary = Synchro.fusionner(r["donnees"], r["deja"], tablette)
+	_egal("pas de double compte", r2["donnees"]["snes/a.zip"]["temps_jeu_s"], 140)
+	_egal("export stable", r2["export"]["snes/a.zip"]["temps"], 100)
+	# Nouvelle partie de 30 s sur le PC, 10 s de plus sur la tablette.
+	var local: Dictionary = r2["donnees"].duplicate(true)
+	local["snes/a.zip"]["temps_jeu_s"] = 170
+	tablette["tab"]["snes/a.zip"]["temps"] = 50
+	var r3: Dictionary = Synchro.fusionner(local, r2["deja"], tablette)
+	_egal("parties des deux côtés", r3["donnees"]["snes/a.zip"]["temps_jeu_s"], 180)
+	# Fichier de la tablette disparu : son temps reste.
+	var r4: Dictionary = Synchro.fusionner(r3["donnees"], r3["deja"], {})
+	_egal("appareil disparu", r4["donnees"]["snes/a.zip"]["temps_jeu_s"], 180)
+	# Favori retiré ici plus tard : le retrait gagne.
+	var retire: Dictionary = r3["donnees"].duplicate(true)
+	retire["snes/a.zip"].erase("favori")
+	retire["snes/a.zip"]["maj"] = 30
+	_egal("retrait plus récent", Synchro.fusionner(retire, r3["deja"], tablette)["donnees"]["snes/a.zip"].get("favori", false), false)

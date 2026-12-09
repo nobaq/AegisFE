@@ -130,6 +130,7 @@ func _ready() -> void:
 	Profils.retirer_image(premier)
 	_vrai("image retirée", Profils.image(premier) == null)
 
+	_tester_synchro(dossier, id_a)
 	_vider(dossier)
 	print("--- %d vérifications, %d échec(s)" % [_verifs, _echecs])
 	get_tree().quit(1 if _echecs > 0 else 0)
@@ -165,3 +166,28 @@ func _egal(libelle: String, obtenu: Variant, attendu: Variant) -> void:
 
 func _vrai(libelle: String, condition: bool) -> void:
 	_egal(libelle, condition, true)
+
+
+# Synchronisation par dossier partagé : un autre appareil apporte un profil et du temps de jeu.
+func _tester_synchro(dossier: String, id_jeu: String) -> void:
+	var partage: String = dossier.path_join("partage/AegisFE")
+	DirAccess.make_dir_recursive_absolute(partage)
+	Config.dossier_synchro = dossier.path_join("partage")
+	var principal: String = Profils.profils()[0]["id"]
+	Profils.choisir(principal)
+	var avant: int = int(Bibliotheque.jeu(id_jeu)["temps_jeu_s"])
+	var nom_principal: String = String(Profils.profils()[0]["nom"]).to_lower()
+	Fichiers.ecrire_json(partage.path_join("android-test.json"), {"version": 1, "appareil": "android-test", "profils": {
+		nom_principal: {"nom": Profils.profils()[0]["nom"], "jeux": {id_jeu: {"temps": 60, "favori": true, "statut": "en-cours", "maj": 1}}},
+		"invité": {"nom": "Invité", "couleur": "#3DBDAE", "jeux": {id_jeu: {"temps": 30}}},
+	}})
+	var nombre: int = Profils.nombre()
+	Synchro.synchroniser()
+	_egal("synchro : profil apporté créé", Profils.nombre(), nombre + 1)
+	_egal("synchro : temps de l'autre appareil ajouté", int(Bibliotheque.jeu(id_jeu)["temps_jeu_s"]), avant + 60)
+	_vrai("synchro : fichier de cet appareil déposé", FileAccess.file_exists(partage.path_join(Config.identifiant_appareil() + ".json")))
+	Synchro.synchroniser()
+	_egal("synchro : rien ne double", int(Bibliotheque.jeu(id_jeu)["temps_jeu_s"]), avant + 60)
+	var invite: String = Profils.id_par_nom("Invité")
+	_egal("synchro : temps du profil apporté", int(Profils.donnees_de(invite)[id_jeu]["temps_jeu_s"]), 30)
+	Config.dossier_synchro = ""

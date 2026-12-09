@@ -47,6 +47,10 @@ var ss_mot_de_passe: String = ""
 ## Compte RetroAchievements (nom et clé d'API web), pour afficher les succès sur les fiches.
 var ra_utilisateur: String = ""
 var ra_cle: String = ""
+## Dossier partagé entre appareils (OneDrive, Google Drive, Syncthing…) pour synchroniser profils et progression.
+var dossier_synchro: String = ""
+## Identifiant de cet appareil dans le dossier partagé (créé une fois).
+var appareil_id: String = ""
 ## Ce que ScreenScraper doit fournir : élément -> actif. Vidéos (lourdes) désactivées par défaut.
 const SS_ELEMENTS_DEFAUT: Dictionary = {
 	"titre": true, "resume": true, "infos": true,
@@ -422,6 +426,8 @@ func enregistrer() -> void:
 		"consoles_perso": consoles_perso,
 		"screenscraper": {"identifiant": ss_identifiant, "mot_de_passe": ss_mot_de_passe, "elements": ss_elements, "consoles": ss_consoles},
 		"retroachievements": {"utilisateur": ra_utilisateur, "cle": ra_cle},
+		"dossier_synchro": dossier_synchro,
+		"appareil_id": appareil_id,
 		"ffmpeg": ffmpeg,
 	}
 	if not Fichiers.ecrire_json(chemin_donnees("config.json"), donnees):
@@ -490,6 +496,8 @@ func _charger() -> void:
 		emulateurs_consoles = d["emulateurs_consoles"]
 	if d.get("consoles_perso") is Dictionary:
 		consoles_perso = d["consoles_perso"]
+	dossier_synchro = String(d.get("dossier_synchro", ""))
+	appareil_id = String(d.get("appareil_id", ""))
 	if d.get("retroachievements") is Dictionary:
 		ra_utilisateur = String(d["retroachievements"].get("utilisateur", ""))
 		ra_cle = String(d["retroachievements"].get("cle", ""))
@@ -581,3 +589,18 @@ func definir_compte_retroachievements(utilisateur: String, cle: String) -> void:
 	ra_utilisateur = utilisateur.strip_edges()
 	ra_cle = cle.strip_edges()
 	enregistrer()
+
+
+func definir_dossier_synchro(chemin: String) -> void:
+	dossier_synchro = chemin.strip_edges().replace("\\", "/")
+	enregistrer()
+
+
+## Identifiant stable de cet appareil, créé au premier besoin.
+func identifiant_appareil() -> String:
+	if appareil_id.is_empty():
+		var rng := RandomNumberGenerator.new()
+		rng.randomize()
+		appareil_id = "%s-%08x" % [OS.get_name().to_lower(), rng.randi()]
+		enregistrer()
+	return appareil_id
