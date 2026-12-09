@@ -777,10 +777,6 @@ func compter_collection(id_collection: String) -> int:
 	return n
 
 
-func est_intelligente(id_collection: String) -> bool:
-	return collection(id_collection).get("regles") is Dictionary
-
-
 ## Règles d'une collection intelligente (toutes doivent être vraies) :
 ## consoles [ids], genre (mot contenu), joueurs_min, annee_min, annee_max,
 ## statut, temps_min_h, favori, jamais_termine.
@@ -812,23 +808,6 @@ static func correspond(fiche: Dictionary, r: Dictionary) -> bool:
 	if bool(r.get("favori", false)) and not bool(fiche.get("favori", false)):
 		return false
 	return true
-
-
-## Crée une collection intelligente ; renvoie son identifiant, ou "".
-func creer_collection_intelligente(nom: String, regles: Dictionary) -> String:
-	var id: String = creer_collection(nom)
-	if not id.is_empty():
-		collection(id)["regles"] = regles
-		_enregistrer_collections()
-	return id
-
-
-func definir_regles(id_collection: String, regles: Dictionary) -> void:
-	var c: Dictionary = collection(id_collection)
-	if c.is_empty():
-		return
-	c["regles"] = regles
-	_enregistrer_collections()
 
 
 func dans_collection(id_collection: String, id_jeu: String) -> bool:

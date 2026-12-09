@@ -80,10 +80,6 @@ func doit_choisir() -> bool:
 	return nombre() > 1 and not _choisi
 
 
-func deja_choisi() -> bool:
-	return _choisi
-
-
 ## Données de jeu du profil actif pour un jeu, valeurs par défaut comprises.
 func donnees_jeu(id_jeu: String) -> Dictionary:
 	_assurer()

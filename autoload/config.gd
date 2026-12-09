@@ -217,14 +217,6 @@ func ajouter_dossier_emulateurs(chemin: String) -> String:
 	return ""
 
 
-func retirer_dossier_emulateurs(chemin: String) -> void:
-	var index: int = dossiers_emulateurs.find(chemin)
-	if index >= 0:
-		dossiers_emulateurs.remove_at(index)
-		Journal.info("Dossier d'émulateurs retiré : %s" % chemin)
-		enregistrer()
-
-
 ## Émulateur choisi pour une console dans les Paramètres, ou "".
 func emulateur_console(console: String) -> String:
 	return String(emulateurs_consoles.get(console, ""))

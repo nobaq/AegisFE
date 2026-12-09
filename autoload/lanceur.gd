@@ -183,10 +183,6 @@ func en_cours() -> bool:
 	return _pid > 0 or _intent_actif or _copie_en_cours
 
 
-func jeu_en_cours() -> String:
-	return _id if en_cours() else ""
-
-
 func duree_en_cours() -> int:
 	return floori((Time.get_ticks_msec() - _debut_ms) / 1000.0) if en_cours() else 0
 
@@ -715,23 +711,6 @@ func etat_reprise(fiche: Dictionary) -> String:
 		return ""
 	var p: Dictionary = _consoles[Bibliotheque.console_de(fiche["id"])]["profils"][profil]
 	return chemin if p.get("reprise") is Dictionary else ""
-
-
-## Capture contenue dans l'état (PCSX2 : archive avec Screenshot.png), ou null.
-static func miniature_etat(chemin: String) -> Image:
-	var zip := ZIPReader.new()
-	if zip.open(chemin) != OK:
-		return null
-	var image: Image = null
-	for nom: String in zip.get_files():
-		if nom.get_file().to_lower() in ["screenshot.png", "screenshot.jpg"]:
-			image = Image.new()
-			var donnees: PackedByteArray = zip.read_file(nom)
-			if (image.load_png_from_buffer(donnees) if nom.ends_with("png") else image.load_jpg_from_buffer(donnees)) != OK:
-				image = null
-			break
-	zip.close()
-	return image
 
 
 ## Règle facultative d'un profil d'émulateur (« manette », « reprise »…), ou null.

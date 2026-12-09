@@ -78,9 +78,15 @@ func preparer(console: String, profil: String, mise_a_jour: bool = false) -> voi
 		etat_change.emit(profil)
 		return
 	if Config.dossiers_emulateurs.is_empty():
-		_en_cours = {"profil": profil, "console": console, "etape": "erreur", "message": tr("Choisissez d'abord le dossier des émulateurs (Paramètres, Bibliothèque ou assistant).")}
-		etat_change.emit(profil)
-		return
+		# Aucun dossier d'émulateurs (nouvel utilisateur) : on en crée un dans le
+		# dossier de données, plutôt que de renvoyer vers un réglage qui n'existe plus.
+		var dossier: String = Config.chemin_donnees("emulateurs")
+		DirAccess.make_dir_recursive_absolute(dossier)
+		var erreur: String = Config.ajouter_dossier_emulateurs(dossier)
+		if not erreur.is_empty():
+			_en_cours = {"profil": profil, "console": console, "etape": "erreur", "message": erreur}
+			etat_change.emit(profil)
+			return
 	_en_cours = {"profil": profil, "console": console, "etape": "recherche", "mise_a_jour": mise_a_jour, "message": tr("Recherche de la dernière version de %s…") % f["nom"]}
 	etat_change.emit(profil)
 	_http.download_file = ""

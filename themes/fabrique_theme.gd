@@ -64,15 +64,6 @@ static func police_titre_jeu(espacement: int = 0) -> Font:
 	return _polices[cle]
 
 
-## Sous-titre de jeu : Bahnschrift (Windows), sinon Barlow Condensed Bold.
-static func police_sous_titre_jeu(espacement: int = 0) -> Font:
-	var cle: String = "bahnschrift/%d" % espacement
-	if not _polices.has(cle):
-		var bahn: Font = _police_systeme("Bahnschrift", 700, espacement)
-		_polices[cle] = bahn if bahn != null else _espacer(police_condensee(700), espacement)
-	return _polices[cle]
-
-
 # Graisses réellement disponibles dans Segoe UI, choisies comme le ferait un
 # navigateur : au-delà de 500 on prend la plus proche au-dessus (800 -> Black).
 static func _graisse_segoe(graisse: int) -> int:
