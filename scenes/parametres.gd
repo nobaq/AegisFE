@@ -73,6 +73,9 @@ func _construire() -> void:
 			_section(tr("Économiseur d'écran"), tr("Après quelques minutes sans rien toucher, les illustrations de la collection défilent. Une touche le referme."),
 				[["0", tr("Jamais")], ["3", tr("3 min")], ["5", tr("5 min")], ["10", tr("10 min")], ["20", tr("20 min")]],
 				str(Config.veille_minutes), func(v: String) -> void: Config.definir_veille(v.to_int()), "veille_")
+			_section(tr("Aperçu vidéo"), tr("Quand le focus reste une seconde sur un jeu, sa vidéo démarre sans le son à la place de la jaquette (vidéos récupérées et converties dans Médias)."),
+				[["oui", tr("Activé")], ["non", tr("Désactivé")]],
+				"oui" if Config.apercu_video else "non", func(v: String) -> void: Config.definir_apercu_video(v == "oui"), "apercu_")
 		_:
 			_a_propos()
 

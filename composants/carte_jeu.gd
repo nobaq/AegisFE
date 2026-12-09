@@ -37,6 +37,8 @@ func preparer(fiche: Dictionary) -> void:
 	Affichage.animer_focus(self)
 	# Atteinte au clavier avant d'être remplie (saut rapide) : on la remplit.
 	focus_entered.connect(remplir)
+	focus_entered.connect(_programmer_apercu)
+	focus_exited.connect(_arreter_apercu)
 	pressed.connect(func() -> void: jeu_choisi.emit(id_jeu))
 
 
@@ -109,6 +111,7 @@ func liberer() -> void:
 	remove_child(_contenu)
 	_contenu.queue_free()
 	_contenu = null
+	_arreter_apercu()
 	_jaquette = null
 
 
@@ -119,3 +122,62 @@ func _dimensionner(ratio: float) -> void:
 	if _jaquette != null:
 		_jaquette.custom_minimum_size.x = largeur
 	custom_minimum_size = Vector2(maxf(largeur, LARGEUR_MIN * _e) + 20.0 * _e, (HAUTEUR_JAQUETTE + HAUTEUR_TEXTE) * _e)
+
+
+# --- Aperçu vidéo ---
+# Le focus reste une seconde sur la carte : la vidéo du jeu (OGV) démarre, sans
+# le son, par-dessus la jaquette ; elle s'arrête dès que le focus s'en va.
+
+const DELAI_APERCU_S: float = 1.0
+
+var _apercu: Control
+var _attente_apercu: SceneTreeTimer
+
+
+func _programmer_apercu() -> void:
+	if not Config.apercu_video or Lanceur.en_cours():
+		return
+	var medias: Variant = _fiche.get("medias", {})
+	var relatif: String = String(medias.get("video", "")) if medias is Dictionary else ""
+	if relatif.get_extension().to_lower() != "ogv":
+		return
+	var chemin: String = Config.chemin_donnees(relatif)
+	if not FileAccess.file_exists(chemin):
+		return
+	_attente_apercu = get_tree().create_timer(DELAI_APERCU_S)
+	var attente: SceneTreeTimer = _attente_apercu
+	attente.timeout.connect(func() -> void:
+		if attente == _attente_apercu and has_focus() and _jaquette != null and _apercu == null:
+			_lancer_apercu(chemin))
+
+
+func _lancer_apercu(chemin: String) -> void:
+	var cadre := AspectRatioContainer.new()
+	cadre.stretch_mode = AspectRatioContainer.STRETCH_COVER
+	cadre.ratio = 4.0 / 3.0
+	cadre.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
+	cadre.clip_contents = true
+	cadre.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	cadre.modulate.a = 0.0
+	var lecteur := VideoStreamPlayer.new()
+	lecteur.expand = true
+	lecteur.volume_db = -80.0
+	lecteur.loop = true
+	var flux := VideoStreamTheora.new()
+	flux.file = chemin
+	lecteur.stream = flux
+	lecteur.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	cadre.add_child(lecteur)
+	_jaquette.add_child(cadre)
+	_jaquette.clip_contents = true
+	_apercu = cadre
+	lecteur.play()
+	# Fondu d'entrée : le temps que la première image soit prête.
+	create_tween().tween_property(cadre, "modulate:a", 1.0, 0.4).set_delay(0.15)
+
+
+func _arreter_apercu() -> void:
+	_attente_apercu = null
+	if _apercu != null and is_instance_valid(_apercu):
+		_apercu.queue_free()
+	_apercu = null
