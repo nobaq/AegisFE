@@ -135,6 +135,7 @@ func _ready() -> void:
 	_tester_copies_sauvegardes(dossier)
 	_tester_defis()
 	_tester_coop()
+	_tester_entretien()
 	_tester_ambiance(dossier)
 	_tester_trophees_ps3()
 	_vider(dossier)
@@ -313,3 +314,19 @@ func _tester_coop() -> void:
 	_egal("choix « non » l'emporte", Coop.etat({"joueurs": "1-2", "genre": "Action", "coop": false}), Coop.NON)
 	_egal("décennie 1994", load("res://scenes/liste_jeux.gd").decennie(1994), "1990s")
 	_egal("décennie inconnue", load("res://scenes/liste_jeux.gd").decennie(null), "")
+
+
+# Entretien : orphelins prudents, rapport sans secrets.
+func _tester_entretien() -> void:
+	var refs: Dictionary = {"medias/snes/videos/a.ogv": true, "remplace:medias/snes/videos/a": true, "jeu:snes/a": true, "jeu:snes/b": true}
+	_vrai("utilisé : gardé", not Entretien._orphelin("medias/snes/videos/a.ogv", "snes", refs))
+	_vrai("version remplacée : orphelin", Entretien._orphelin("medias/snes/videos/a.mp4", "snes", refs))
+	_vrai("jeu présent, média non noté : gardé", not Entretien._orphelin("medias/snes/captures/b.png", "snes", refs))
+	_vrai("jeu disparu : orphelin", Entretien._orphelin("medias/snes/captures/c.png", "snes", refs))
+	var conf: Dictionary = Entretien.nettoyer({"screenscraper": {"identifiant": "moi", "mot_de_passe": "x"}, "retroachievements": {"cle": "k"}, "theme": "musee"})
+	_egal("mot de passe masqué", conf["screenscraper"]["mot_de_passe"], "(masqué)")
+	_egal("clé RA masquée", conf["retroachievements"]["cle"], "(masqué)")
+	_egal("réglage ordinaire gardé", conf["theme"], "musee")
+	var j: String = Entretien.masquer("GET https://api.screenscraper.fr/x?devpassword=abc&sspassword=def&ssid=moi&romnom=Mario https://retroachievements.org/API/x.php?z=moi&y=CLE&g=1")
+	_vrai("journal sans secrets", not j.contains("abc") and not j.contains("def") and not j.contains("CLE") and not j.contains("=moi"))
+	_vrai("journal lisible", j.contains("romnom=Mario") and j.contains("g=1"))

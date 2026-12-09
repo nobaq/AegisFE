@@ -1067,3 +1067,26 @@ func definir_coop(id: String, coop: Variant) -> void:
 		fiche.erase("coop")
 	_enregistrer_console(console_de(id))
 	jeu_modifie.emit(id)
+
+
+## Médias utilisés par au moins une fiche (chemins relatifs, en minuscules) :
+## sert au nettoyage du cache des médias.
+func medias_references() -> Dictionary:
+	var refs: Dictionary = {}
+	for source: Dictionary in [_par_id, _fiches_masquees]:
+		for fiche: Variant in source.values():
+			var medias: Variant = (fiche as Dictionary).get("medias", {})
+			if not medias is Dictionary:
+				continue
+			for valeur: Variant in (medias as Dictionary).values():
+				for chemin: Variant in (valeur if valeur is Array else [valeur]):
+					if chemin is String and not (chemin as String).is_empty():
+						var c: String = (chemin as String).replace("\\", "/").to_lower()
+						refs[c] = true
+						# Même dossier, même nom : l'autre fichier est une version remplacée.
+						refs["remplace:" + c.get_basename()] = true
+			# Jeu présent : ses médias pas encore notés dans la fiche restent utiles.
+			var fichier: String = String((fiche as Dictionary).get("fichier", "")).get_file().get_basename().to_lower()
+			var console: String = String((fiche as Dictionary).get("id", "")).get_slice("/", 0)
+			refs["jeu:%s/%s" % [console, fichier]] = true
+	return refs

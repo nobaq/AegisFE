@@ -60,6 +60,7 @@ func _construire() -> void:
 		"medias":
 			_jaquettes()
 			_videos()
+			_entretien_medias()
 		"screenscraper":
 			_screenscraper()
 		"emulateurs":
@@ -873,6 +874,8 @@ func _a_propos() -> void:
 	]:
 		bloc.add_child(_texte(texte, ""))
 
+	_rapport_depannage(e)
+
 	# Mises à jour : vérifiées une fois par jour, installées sur un appui.
 	var maj: VBoxContainer = _bloc(tr("Mises à jour"),
 		tr("AegisFE cherche chaque jour une nouvelle version. Sous Windows, elle s'installe en un appui et l'appli redémarre ; sur Android, la page de téléchargement s'ouvre."))
@@ -1372,3 +1375,95 @@ func _bloc_copies_sauvegardes(e: float) -> void:
 		var d: String = CopiesSauvegardes.dossier_copies()
 		DirAccess.make_dir_recursive_absolute(d)
 		OS.shell_open(ProjectSettings.globalize_path(d))))
+
+
+# --- Entretien des médias ---
+# Analyse d'abord (fil secondaire), suppression ensuite sur un second appui :
+# rien ne disparaît sans que l'utilisateur ait vu combien et quoi.
+
+var _analyse_medias: Dictionary = {}
+var _analyse_en_cours: bool = false
+var _orphelins_a_confirmer: bool = false
+
+
+func _entretien_medias() -> void:
+	if Config.dossier_donnees.is_empty() or Config.mode_demo:
+		return
+	var bloc: VBoxContainer = _bloc(tr("Espace utilisé"),
+		tr("Médias orphelins : images et vidéos de jeux qui ne sont plus dans la bibliothèque, ou remplacées. Les vignettes sont des copies réduites des jaquettes, recréées à l'affichage."))
+	var e: float = echelle()
+	var rangee: HFlowContainer = _rangee(bloc, e)
+	var analyser: Button = bouton(tr("Analyser l'espace utilisé"), "entretien_analyser", "statistiques", _lancer_analyse_medias)
+	analyser.disabled = _analyse_en_cours
+	rangee.add_child(analyser)
+	if _analyse_en_cours:
+		bloc.add_child(_texte(tr("Analyse en cours…"), "TexteSecondaire"))
+		return
+	if _analyse_medias.is_empty():
+		return
+	var a: Dictionary = _analyse_medias
+	bloc.add_child(_texte(tr("Médias : %s, dont %s orphelins (%d fichiers). Vignettes et aperçus : %s.") % [
+		Affichage.taille(int(a["taille_medias"])), Affichage.taille(int(a["taille_orphelins"])),
+		(a["orphelins"] as Array).size(), Affichage.taille(int(a["taille_caches"]))], ""))
+	if not (a["orphelins"] as Array).is_empty():
+		var libelle: String = tr("Confirmer : supprimer %d fichiers") % (a["orphelins"] as Array).size() if _orphelins_a_confirmer \
+			else tr("Supprimer les médias orphelins")
+		var b: Button = bouton(libelle, "entretien_orphelins", "fermer", func() -> void:
+			if not _orphelins_a_confirmer:
+				_orphelins_a_confirmer = true
+				_reconstruire("entretien_orphelins")
+				return
+			var n: int = Entretien.supprimer(_analyse_medias["orphelins"], Config.dossier_donnees)
+			Journal.info("Entretien : %d médias orphelins supprimés" % n)
+			_orphelins_a_confirmer = false
+			_analyse_medias = {}
+			_message.text = tr("%d médias orphelins supprimés.") % n
+			_reconstruire("entretien_analyser"))
+		if _orphelins_a_confirmer:
+			b.theme_type_variation = "BoutonAccent"
+		rangee.add_child(b)
+	if int(a["taille_caches"]) > 0:
+		rangee.add_child(bouton(tr("Vider les vignettes"), "entretien_caches", "actualiser", func() -> void:
+			Entretien.vider_caches(Config.dossier_donnees)
+			_analyse_medias["taille_caches"] = 0
+			_message.text = tr("Vignettes vidées : elles se recréeront à l'affichage.")
+			_reconstruire("entretien_analyser")))
+
+
+func _lancer_analyse_medias() -> void:
+	if _analyse_en_cours:
+		return
+	_analyse_en_cours = true
+	_orphelins_a_confirmer = false
+	_reconstruire("entretien_analyser")
+	var donnees: String = Config.dossier_donnees
+	var refs: Dictionary = Bibliotheque.medias_references()
+	var consoles: PackedStringArray = []
+	for p: Dictionary in Plateformes.toutes():
+		consoles.append(String(p["id"]))
+	WorkerThreadPool.add_task(func() -> void:
+		var r: Dictionary = Entretien.analyser(donnees, refs, consoles)
+		_fin_analyse_medias.call_deferred(r), false, "Analyse des médias")
+
+
+func _fin_analyse_medias(resultat: Dictionary) -> void:
+	_analyse_en_cours = false
+	_analyse_medias = resultat
+	if is_inside_tree() and _onglet == "medias":
+		_reconstruire("entretien_analyser")
+
+
+# --- Rapport de dépannage ---
+
+func _rapport_depannage(e: float) -> void:
+	if Config.dossier_donnees.is_empty() or Config.mode_demo:
+		return
+	var bloc: VBoxContainer = _bloc(tr("Dépannage"),
+		tr("Rassemble le journal, les réglages et la description de l'appareil dans une archive à joindre à un message. Mots de passe, clés et identifiants sont retirés."))
+	_rangee(bloc, e).add_child(bouton(tr("Créer un rapport de dépannage"), "rapport", "dossier", func() -> void:
+		var chemin: String = Entretien.rapport(Config.dossier_donnees)
+		if chemin.is_empty():
+			_message.text = tr("Impossible de créer le rapport.")
+			return
+		_message.text = tr("Rapport créé : %s") % chemin
+		OS.shell_open(ProjectSettings.globalize_path(chemin.get_base_dir()))))
