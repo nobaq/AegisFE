@@ -107,6 +107,7 @@ func _ready() -> void:
 			_ouvrir_profils(false)
 		else:
 			_ouvrir({"page": "accueil", "parametres": {}}, "")
+			_ouvrir_raccourci()
 	else:
 		_lancer_assistant()
 	Journal.info("Interface prête (format %s)" % _format)
@@ -391,6 +392,9 @@ func _notification(what: int) -> void:
 	if what == NOTIFICATION_WM_CLOSE_REQUEST:
 		quitter()
 	# Dernière étape côté scène : la fermeture n'a pas bloqué, on libère le fil de garde.
+	# Android : AegisFE rouvert par un raccourci de jeu épinglé.
+	elif what == NOTIFICATION_APPLICATION_RESUMED and not _mode_profils and not _mode_assistant:
+		_ouvrir_raccourci()
 	elif what == NOTIFICATION_PREDELETE and _garde_fermeture != null:
 		_fermeture_finie = true
 		_garde_fermeture.wait_to_finish()
@@ -1104,6 +1108,7 @@ func _fermer_profils(params: Dictionary) -> void:
 		return
 	if _historique.is_empty():
 		_depuis_barre("accueil")
+		_ouvrir_raccourci()
 		return
 	# Ouvert depuis la barre : le focus y revient (hors tactile, où la barre est un tiroir).
 	var vers_barre: bool = _profils_depuis_barre and _format != "tactile"
@@ -1464,3 +1469,13 @@ func _aller_vers(page: String, params: Dictionary, cle_focus: String) -> void:
 	_actuelle["cle_focus"] = _cle_de(get_viewport().gui_get_focus_owner())
 	_historique.append(_actuelle)
 	_ouvrir({"page": page, "parametres": params}, cle_focus)
+
+
+# --- Raccourcis Android : un jeu épinglé ouvre directement sa fiche ---
+
+func _ouvrir_raccourci() -> void:
+	var id: String = RaccourcisAndroid.jeu_demande()
+	if id.is_empty() or Bibliotheque.jeu(id).is_empty() or Lanceur.en_cours():
+		return
+	Journal.info("Ouverture par raccourci : %s" % id)
+	_sur_navigation("fiche_jeu", {"id": id})

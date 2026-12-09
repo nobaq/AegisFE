@@ -940,6 +940,12 @@ func _remplir_options() -> void:
 		_bouton_coeur.disabled = Lanceur.profils(_console).size() <= 1
 		lancement.add_child(_bouton_coeur)
 		lancement.add_child(bouton(tr("Choisir l'exécutable…"), "opt_executable", "dossier", _apres_options.bind(_choisir_executable)))
+	# Android : épingler le jeu sur l'écran d'accueil.
+	if RaccourcisAndroid.disponible():
+		var raccourci: HFlowContainer = _groupe_options(tr("Écran d'accueil"), e)
+		raccourci.add_child(bouton(tr("Ajouter à l'écran d'accueil"), "opt_raccourci", "ajouter", func() -> void:
+			_fermer_options("options")
+			_message.text = RaccourcisAndroid.epingler(_fiche)))
 
 	var medias: HFlowContainer = _groupe_options(tr("Jaquette et médias"), e)
 	var a_jaquette: bool = not String(_fiche["medias"].get("jaquette", "")).is_empty()
