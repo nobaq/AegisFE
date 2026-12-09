@@ -32,6 +32,65 @@ func _ready() -> void:
 	_minuteur.timeout.connect(_verifier)
 	add_child(_minuteur)
 	charger()
+	# AegisFE a pu être fermé pendant une partie : les réglages coupés sont remis.
+	_restaurer_reglages.call_deferred()
+
+
+# --- Succès RetroAchievements par profil ---
+# Le compte est celui enregistré dans l'émulateur. Pour un profil sans succès,
+# le réglage décrit par « succes » dans data/emulateurs_<systeme>.json est
+# coupé le temps de la partie, puis remis tel quel (même après un arrêt brutal).
+
+const FICHIER_A_RESTAURER: String = "reglages_a_restaurer.json"
+
+## Réglages modifiés pour la partie en cours : [{chemin, section, cle, valeur}].
+var _a_restaurer: Array = []
+
+
+func _couper_succes(p: Dictionary, exe: String) -> void:
+	var regle: Variant = p.get("succes")
+	if not regle is Dictionary or Profils.succes_actifs():
+		return
+	var chemin: String = String(regle.get("ini", "")).replace("{exe_dossier}", exe.get_base_dir().replace("\\", "/"))
+	var section: String = String(regle.get("section", ""))
+	var cle: String = String(regle.get("cle", ""))
+	var sans: String = String(regle.get("sans", "false"))
+	var actuelle: Variant = Fichiers.lire_ini(chemin, section, cle)
+	if actuelle == null:
+		# Émulateur non portable ou jamais configuré : ses réglages sont ailleurs.
+		Journal.avertissement("Succès non coupés : réglage %s/%s introuvable dans %s" % [section, cle, chemin])
+		return
+	if String(actuelle) == sans:
+		return
+	_a_restaurer.append({"chemin": chemin, "section": section, "cle": cle, "valeur": String(actuelle)})
+	_noter_a_restaurer()
+	if Fichiers.ecrire_ini(chemin, section, cle, sans):
+		Journal.info("Succès coupés pour le profil %s" % Profils.actif().get("nom", ""))
+
+
+func _restaurer_reglages() -> void:
+	if _a_restaurer.is_empty() and not Config.dossier_donnees.is_empty():
+		var lu: Variant = Fichiers.lire_json(Config.chemin_donnees(FICHIER_A_RESTAURER))
+		if lu is Array:
+			_a_restaurer = lu
+	if _a_restaurer.is_empty():
+		return
+	for r: Variant in _a_restaurer:
+		if r is Dictionary and not Fichiers.ecrire_ini(String(r["chemin"]), String(r["section"]), String(r["cle"]), String(r["valeur"])):
+			Journal.erreur("Réglage non remis en place : %s/%s dans %s" % [r["section"], r["cle"], r["chemin"]])
+	_a_restaurer.clear()
+	_noter_a_restaurer()
+
+
+func _noter_a_restaurer() -> void:
+	if Config.dossier_donnees.is_empty() or Config.mode_demo:
+		return
+	var chemin: String = Config.chemin_donnees(FICHIER_A_RESTAURER)
+	if _a_restaurer.is_empty():
+		if FileAccess.file_exists(chemin):
+			DirAccess.remove_absolute(chemin)
+	else:
+		Fichiers.ecrire_json(chemin, _a_restaurer)
 
 
 func systeme() -> String:
@@ -139,8 +198,10 @@ func lancer(id: String) -> bool:
 		args.append(_remplacer(String(brut), rom, _racine_de(exe)).replace("{exe_dossier}", _natif(exe.get_base_dir())))
 
 	_commande = "\"%s\" %s" % [exe, " ".join(Array(args).map(func(a: String) -> String: return "\"%s\"" % a))]
+	_couper_succes(p, exe)
 	var pid: int = OS.create_process(exe, args, false)
 	if pid <= 0:
+		_restaurer_reglages()
 		return _echec(id, tr("Impossible de démarrer %s.") % nom_profil(console, profil), _commande)
 
 	_pid = pid
@@ -251,6 +312,7 @@ func _verifier() -> void:
 	var id: String = _id
 	_pid = -1
 	_id = ""
+	_restaurer_reglages()
 	if duree < DUREE_MIN_S:
 		_echec(id, tr("L'émulateur s'est fermé aussitôt (moins de %d s). Vérifiez l'émulateur, ses BIOS et le fichier du jeu ; la commande est notée dans le journal.") % int(DUREE_MIN_S), _commande)
 		return

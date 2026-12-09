@@ -2,7 +2,7 @@ extends Node
 ## Profils familiaux : un nom et un avatar par personne, sans mot de passe, et
 ## les données de jeu propres à chacun (favoris, statut, temps de jeu, dernière
 ## session). La collection, les médias et les réglages restent communs.
-# <données>/profils.json : {"actif": id, "profils": [{id, nom, couleur, image?}]}
+# <données>/profils.json : {"actif": id, "profils": [{id, nom, couleur, image?, succes}]}
 # <données>/profils/<id>.json : {id_jeu: {champs qui diffèrent des valeurs par défaut}}
 
 ## Profil actif remplacé : la bibliothèque recopie ses données dans les fiches.
@@ -149,10 +149,24 @@ func creer(nom: String = "") -> String:
 	var propre: String = _nom_propre(nom)
 	if propre.is_empty():
 		propre = tr("Joueur %d") % (_profils.size() + 1)
-	_profils.append({"id": id, "nom": propre, "couleur": COULEURS[_profils.size() % COULEURS.size()]})
+	_profils.append({"id": id, "nom": propre, "couleur": COULEURS[_profils.size() % COULEURS.size()], "succes": false})
 	_enregistrer_liste()
 	profils_modifies.emit()
 	return id
+
+
+## Succès RetroAchievements autorisés pour ce profil (compte enregistré dans l'émulateur).
+func succes(id: String) -> bool:
+	return bool(obtenir(id).get("succes", false))
+
+
+## Succès du profil actif : sinon, le lanceur les coupe le temps de la partie.
+func succes_actifs() -> bool:
+	return succes(id_actif())
+
+
+func definir_succes(id: String, actifs: bool) -> void:
+	_modifier(id, "succes", actifs)
 
 
 func renommer(id: String, nom: String) -> void:
@@ -274,7 +288,7 @@ func _charger() -> void:
 	_choisi = false
 	if not gere():
 		# Démonstration : un profil en mémoire, les fiches gardent leurs valeurs.
-		_profils.append({"id": "demo", "nom": tr("Joueur 1"), "couleur": COULEURS[0]})
+		_profils.append({"id": "demo", "nom": tr("Joueur 1"), "couleur": COULEURS[0], "succes": true})
 		_actif = "demo"
 		return
 	var lu: Variant = Fichiers.lire_json(Config.chemin_donnees(FICHIER))
@@ -282,6 +296,8 @@ func _charger() -> void:
 		for brut: Variant in lu.get("profils", []):
 			if brut is Dictionary and brut.has("id") and brut.has("nom"):
 				var p: Dictionary = {"id": String(brut["id"]), "nom": String(brut["nom"]), "couleur": String(brut.get("couleur", COULEURS[0]))}
+				# Succès RetroAchievements : par défaut, le premier profil seulement (le compte de l'émulateur).
+				p["succes"] = bool(brut.get("succes", _profils.is_empty()))
 				if brut.get("image") is String:
 					p["image"] = brut["image"]
 				_profils.append(p)
@@ -290,7 +306,7 @@ func _charger() -> void:
 		Journal.erreur("Profils illisibles : %s" % Config.chemin_donnees(FICHIER))
 	if _profils.is_empty():
 		# Premier lancement avec les profils : un profil reprend les données existantes.
-		_profils.append({"id": _nouvel_id(), "nom": tr("Joueur 1"), "couleur": COULEURS[0]})
+		_profils.append({"id": _nouvel_id(), "nom": tr("Joueur 1"), "couleur": COULEURS[0], "succes": true})
 		_actif = _profils[0]["id"]
 		_a_migrer = lu == null
 		_enregistrer_liste()

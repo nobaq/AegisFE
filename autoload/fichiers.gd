@@ -60,3 +60,43 @@ static func est_dans(chemin: String, parent: String) -> bool:
 	var a: String = normaliser_chemin(chemin).to_lower()
 	var b: String = normaliser_chemin(parent).to_lower()
 	return a == b or a.begins_with(b.trim_suffix("/") + "/")
+
+
+# --- Réglages .ini des émulateurs (succès coupés le temps d'une partie) ---
+
+## Valeur de « cle » dans la « section » d'un .ini ; null si absente.
+static func lire_ini(chemin: String, section: String, cle: String) -> Variant:
+	if not FileAccess.file_exists(chemin):
+		return null
+	var dedans: bool = false
+	for ligne: String in FileAccess.get_file_as_string(chemin).split("\n"):
+		var propre: String = ligne.strip_edges()
+		if propre.begins_with("["):
+			dedans = propre == "[%s]" % section
+		elif dedans and propre.contains("=") and propre.get_slice("=", 0).strip_edges() == cle:
+			return propre.substr(propre.find("=") + 1).strip_edges()
+	return null
+
+
+## Remplace la valeur de « cle » dans sa section, sans toucher au reste du
+## fichier (ordre, commentaires, fins de ligne). Faux si la clé est absente.
+static func ecrire_ini(chemin: String, section: String, cle: String, valeur: String) -> bool:
+	if not FileAccess.file_exists(chemin):
+		return false
+	var lignes: PackedStringArray = FileAccess.get_file_as_string(chemin).split("\n")
+	var dedans: bool = false
+	for i: int in lignes.size():
+		var propre: String = lignes[i].strip_edges()
+		if propre.begins_with("["):
+			dedans = propre == "[%s]" % section
+		elif dedans and propre.contains("=") and propre.get_slice("=", 0).strip_edges() == cle:
+			var debut: String = lignes[i].left(lignes[i].find("=") + 1)
+			var fin_ligne: String = "\r" if lignes[i].ends_with("\r") else ""
+			lignes[i] = debut + " " + valeur + fin_ligne
+			var fichier := FileAccess.open(chemin, FileAccess.WRITE)
+			if fichier == null:
+				return false
+			fichier.store_string("\n".join(lignes))
+			fichier.close()
+			return true
+	return false

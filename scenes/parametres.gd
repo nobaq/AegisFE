@@ -808,6 +808,16 @@ func _carte_profil(profil: Dictionary, e: float) -> PanelContainer:
 	for hex: String in Profils.COULEURS:
 		couleurs.add_child(_pastille_profil(id, hex, hex == String(profil.get("couleur", "")), e))
 
+	# Succès : le compte RetroAchievements enregistré dans l'émulateur n'est
+	# utilisé que pour les profils qui y ont droit.
+	var succes: HFlowContainer = _rangee(reglages, e)
+	var a_succes: bool = Profils.succes(id)
+	var bascule: Button = _puce(tr("Succès RetroAchievements : oui") if a_succes else tr("Succès RetroAchievements : non"),
+		"profil_succes_" + id, a_succes, func() -> void: Profils.definir_succes(id, not a_succes))
+	bascule.disabled = not Profils.gere()
+	bascule.tooltip_text = tr("Avec « non », les succès sont coupés le temps des parties de ce profil, pour ne pas compter sur le compte de l'émulateur.")
+	succes.add_child(bascule)
+
 	var actions: HFlowContainer = _rangee(reglages, e)
 	var image: Button = bouton(tr("Choisir une image…"), "profil_image_" + id, "dossier", _choisir_avatar.bind(id))
 	image.disabled = not Profils.gere()

@@ -73,6 +73,33 @@ func _ready() -> void:
 	_egal("relecture : profil actif mémorisé", Profils.id_actif(), lea)
 	_egal("initiale", Profils.initiale("léa"), "L")
 
+	# Succès RetroAchievements : le premier profil oui, les suivants non par défaut.
+	_vrai("succès pour le premier profil", Profils.succes(premier))
+	_vrai("pas de succès pour Léa par défaut", not Profils.succes(lea))
+	var ini: String = dossier.path_join("emu/inis/PCSX2.ini")
+	DirAccess.make_dir_recursive_absolute(ini.get_base_dir())
+	var f := FileAccess.open(ini, FileAccess.WRITE)
+	f.store_string("[UI]\r\nEnabled = true\r\n\r\n[Achievements]\r\nEnabled = true\r\nUsername = moi\r\n")
+	f.close()
+	var regle: Dictionary = {"succes": {"ini": "{exe_dossier}/inis/PCSX2.ini", "section": "Achievements", "cle": "Enabled", "sans": "false"}}
+	var exe: String = dossier.path_join("emu/pcsx2-qt.exe")
+	Profils.choisir(premier)
+	Lanceur._couper_succes(regle, exe)
+	_egal("profil avec succès : réglage intact", Fichiers.lire_ini(ini, "Achievements", "Enabled"), "true")
+	Profils.choisir(lea)
+	Lanceur._couper_succes(regle, exe)
+	_egal("profil sans succès : coupés pendant la partie", Fichiers.lire_ini(ini, "Achievements", "Enabled"), "false")
+	_egal("autre section intacte", Fichiers.lire_ini(ini, "UI", "Enabled"), "true")
+	_vrai("remise notée sur disque", FileAccess.file_exists(Config.chemin_donnees(Lanceur.FICHIER_A_RESTAURER)))
+	# Arrêt brutal simulé : la remise se fait depuis le fichier noté.
+	Lanceur._a_restaurer.clear()
+	Lanceur._restaurer_reglages()
+	_egal("succès remis après la partie", Fichiers.lire_ini(ini, "Achievements", "Enabled"), "true")
+	_vrai("fichier .ini intact", FileAccess.get_file_as_string(ini) == "[UI]\r\nEnabled = true\r\n\r\n[Achievements]\r\nEnabled = true\r\nUsername = moi\r\n")
+	_vrai("plus rien à remettre", not FileAccess.file_exists(Config.chemin_donnees(Lanceur.FICHIER_A_RESTAURER)))
+	Profils.definir_succes(lea, true)
+	_vrai("succès accordés à Léa", Profils.succes(lea))
+
 	_vrai("suppression de Léa", Profils.supprimer(lea))
 	_egal("retour au premier profil", Profils.id_actif(), premier)
 	_egal("ses données sont de retour", Bibliotheque.jeu(id_a)["favori"], true)
