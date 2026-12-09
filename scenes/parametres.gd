@@ -831,6 +831,36 @@ func _a_propos() -> void:
 	]:
 		bloc.add_child(_texte(texte, ""))
 
+	# Mises à jour : vérifiées une fois par jour, installées sur un appui.
+	var maj: VBoxContainer = _bloc(tr("Mises à jour"),
+		tr("AegisFE cherche chaque jour une nouvelle version. Sous Windows, elle s'installe en un appui et l'appli redémarre ; sur Android, la page de téléchargement s'ouvre."))
+	var dispo: Dictionary = MiseAJour.disponible()
+	var etat: String = MiseAJour.message()
+	if not dispo.is_empty():
+		etat = tr("Version %s disponible (vous avez la %s).") % [dispo["version"], MiseAJour.version_actuelle()]
+	elif etat.is_empty():
+		etat = tr("Version installée : %s.") % MiseAJour.version_actuelle()
+	maj.add_child(_texte(etat, "TexteAccent" if not dispo.is_empty() else "TexteSecondaire"))
+	if not dispo.is_empty() and not String(dispo["notes"]).is_empty():
+		maj.add_child(_texte(String(dispo["notes"]), "TexteSecondaire"))
+	var actions: HFlowContainer = _rangee(maj, e)
+	if not dispo.is_empty():
+		var installer: Button = bouton(tr("Installer la version %s") % dispo["version"] if MiseAJour.installable() else tr("Ouvrir la page de la version %s") % dispo["version"],
+			"maj_installer", "jouer", MiseAJour.installer)
+		installer.theme_type_variation = "BoutonAccent"
+		installer.disabled = MiseAJour.en_cours()
+		actions.add_child(installer)
+	var verifier: Button = bouton(tr("Vérifier maintenant"), "maj_verifier", "actualiser", MiseAJour.verifier)
+	verifier.disabled = MiseAJour.en_cours()
+	actions.add_child(verifier)
+	if not MiseAJour.etat_change.is_connected(_sur_etat_maj):
+		MiseAJour.etat_change.connect(_sur_etat_maj)
+
+
+func _sur_etat_maj() -> void:
+	if _onglet == "a_propos":
+		_reconstruire(_cle_focus())
+
 
 # --- Profils ---
 # Un profil par personne : nom et avatar (initiale sur une couleur, ou image),

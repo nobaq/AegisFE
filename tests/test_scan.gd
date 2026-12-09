@@ -57,6 +57,7 @@ func _ready() -> void:
 	_tester_bios()
 	_tester_succes()
 	_tester_synchro()
+	_tester_versions()
 	print("--- %d vérifications, %d échec(s)" % [_verifs, _echecs])
 	get_tree().quit(1 if _echecs > 0 else 0)
 
@@ -250,3 +251,11 @@ func _tester_synchro() -> void:
 	retire["snes/a.zip"].erase("favori")
 	retire["snes/a.zip"]["maj"] = 30
 	_egal("retrait plus récent", Synchro.fusionner(retire, r3["deja"], tablette)["donnees"]["snes/a.zip"].get("favori", false), false)
+
+
+# Mises à jour : comparaison des numéros de version.
+func _tester_versions() -> void:
+	_vrai("1.2.10 > 1.2.9", MiseAJour.plus_recente("v1.2.10", "1.2.9"))
+	_vrai("0.2 > 0.1.0", MiseAJour.plus_recente("0.2", "0.1.0"))
+	_vrai("même version", not MiseAJour.plus_recente("0.1.0", "v0.1"))
+	_vrai("plus ancienne", not MiseAJour.plus_recente("0.0.9", "0.1.0"))

@@ -23,6 +23,15 @@ func _ready() -> void:
 	if Config.mode_demo:
 		sous_titre += " · " + tr("données d'exemple")
 	entete(colonne, tr("Votre Musée du Jeu"), sous_titre)
+	# Nouvelle version : un rappel discret, l'installation se fait dans À propos.
+	var maj: Dictionary = MiseAJour.disponible()
+	if not maj.is_empty():
+		var rappel := HBoxContainer.new()
+		var b: Button = bouton(tr("Version %s disponible : voir la mise à jour") % maj["version"], "maj_accueil", "actualiser",
+			demander.bind("parametres", {"onglet": "a_propos"}))
+		b.theme_type_variation = "BoutonDoux"
+		rappel.add_child(b)
+		colonne.add_child(rappel)
 
 	if total == 0:
 		message(colonne, tr("Aucun jeu trouvé. Vérifiez vos dossiers de ROMs dans les Paramètres, puis relancez la recherche des jeux."))
