@@ -106,6 +106,7 @@ func _ready() -> void:
 	_appliquer_apparence()
 	if Config.est_configure():
 		_synchro_auto()
+		_scan_au_demarrage()
 		if Profils.doit_choisir():
 			_ouvrir_profils(false)
 		else:
@@ -1489,3 +1490,14 @@ func _ouvrir_raccourci() -> void:
 		return
 	Journal.info("Ouverture par raccourci : %s" % id)
 	_sur_navigation("fiche_jeu", {"id": id})
+
+
+# --- Scan du démarrage : jeux ajoutés ou retirés depuis la dernière fois ---
+
+func _scan_au_demarrage() -> void:
+	if not Config.scan_demarrage or Config.mode_demo:
+		return
+	# Un peu plus tard : l'interface s'affiche d'abord, le scan ne la ralentit pas.
+	await get_tree().create_timer(4.0).timeout
+	if not Lanceur.en_cours():
+		Bibliotheque.scanner(true)

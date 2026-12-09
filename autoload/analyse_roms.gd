@@ -63,15 +63,33 @@ func analyser(racines: PackedStringArray, anciennes: Dictionary, progression: Ca
 			else:
 				taches.append([id, racine.path_join(nom)])
 
+	# Consoles analysées en parallèle (4 à la fois) : sur Android et les cartes SD,
+	# l'attente des dossiers domine, pas le calcul.
+	var resultats: Array = []
+	resultats.resize(taches.size())
+	var faits: Array = [0]
+	var verrou := Mutex.new()
+	var une := func(i: int) -> void:
+		var id: String = taches[i][0]
+		var dossier: String = taches[i][1]
+		var fiches: Array = []
+		for entree: Dictionary in analyser_console(id, dossier):
+			fiches.append(_fiche(id, dossier, entree, anciennes))
+		resultats[i] = fiches
+		verrou.lock()
+		faits[0] += 1
+		var n: int = faits[0]
+		verrou.unlock()
+		if progression.is_valid():
+			progression.call(n, taches.size(), id)
+	if not taches.is_empty():
+		var groupe: int = WorkerThreadPool.add_group_task(une, taches.size(), mini(4, taches.size()), true, "Scan des consoles")
+		WorkerThreadPool.wait_for_group_task_completion(groupe)
 	var consoles: Dictionary = {}
 	for i: int in taches.size():
 		var id: String = taches[i][0]
-		var dossier: String = taches[i][1]
-		if progression.is_valid():
-			progression.call(i, taches.size(), id)
 		var liste: Array = consoles.get(id, [])
-		for entree: Dictionary in analyser_console(id, dossier):
-			liste.append(_fiche(id, dossier, entree, anciennes))
+		liste.append_array(resultats[i])
 		consoles[id] = liste
 	if progression.is_valid():
 		progression.call(taches.size(), taches.size(), "")

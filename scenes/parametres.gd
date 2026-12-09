@@ -177,6 +177,9 @@ func _bibliotheque() -> void:
 
 	_etat_scan = _texte(_resume_bibliotheque(), "TexteSecondaire")
 	bloc.add_child(_etat_scan)
+	_section(tr("Au démarrage"), tr("AegisFE cherche en arrière-plan les jeux ajoutés ou retirés depuis la dernière fois. Vos dossiers ne sont que lus."),
+		[["oui", tr("Chercher les nouveaux jeux")], ["non", tr("Ne rien chercher")]],
+		"oui" if Config.scan_demarrage else "non", func(v: String) -> void: Config.definir_scan_demarrage(v == "oui"), "scan_demarrage_")
 	_collections_intelligentes(e)
 	_controle_collection(e)
 

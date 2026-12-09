@@ -401,10 +401,13 @@ func scan_en_cours() -> bool:
 
 
 ## Lance le scan des dossiers de ROMs dans un fil secondaire.
-func scanner() -> bool:
+## silencieux : scan du démarrage, la bibliothèque n'est remplacée que si des jeux
+## sont apparus ou ont disparu (pas de page redessinée pour rien).
+func scanner(silencieux: bool = false) -> bool:
 	if _scan_en_cours or Config.mode_demo or Config.dossiers_roms.is_empty() or Config.dossier_donnees.is_empty():
 		return false
 	_scan_en_cours = true
+	_scan_silencieux = silencieux
 	var racines: PackedStringArray = Config.dossiers_roms.duplicate()
 	var anciennes: Dictionary = _par_id.duplicate(true)
 	anciennes.merge(_fiches_masquees.duplicate(true))
@@ -441,6 +444,10 @@ func _ecrire_tout(dossier_jeux: String, par_console: Dictionary) -> PackedString
 func _scan_fini(resultat: Dictionary) -> void:
 	WorkerThreadPool.wait_for_task_completion(_tache)
 	_scan_en_cours = false
+	if _scan_silencieux and _memes_jeux(resultat["consoles"]):
+		Journal.info("Scan du démarrage : aucun changement")
+		scan_termine.emit(_par_id.size(), consoles().size())
+		return
 	for chemin: String in resultat["echecs_ecriture"]:
 		Journal.erreur("Impossible d'enregistrer : %s" % chemin)
 	for dossier: String in resultat["ignores"]:
@@ -1029,3 +1036,34 @@ func _calculer_cles_recherche() -> void:
 	WorkerThreadPool.wait_for_group_task_completion(groupe)
 	for i: int in fiches.size():
 		_cles_recherche[fiches[i]["id"]] = cles[i]
+
+
+var _scan_silencieux: bool = false
+
+
+func _memes_jeux(par_console: Dictionary) -> bool:
+	var avant: Dictionary = {}
+	for id: String in _par_id:
+		avant[id] = true
+	for id: String in _fiches_masquees:
+		avant[id] = true
+	var n: int = 0
+	for liste: Variant in par_console.values():
+		for f: Variant in liste:
+			n += 1
+			if not avant.has(String((f as Dictionary).get("id", ""))):
+				return false
+	return n == avant.size()
+
+
+## Coop à deux sur le même écran : true / false choisi sur la fiche, null = deviner.
+func definir_coop(id: String, coop: Variant) -> void:
+	var fiche: Dictionary = jeu(id)
+	if fiche.is_empty():
+		return
+	if coop is bool:
+		fiche["coop"] = coop
+	else:
+		fiche.erase("coop")
+	_enregistrer_console(console_de(id))
+	jeu_modifie.emit(id)

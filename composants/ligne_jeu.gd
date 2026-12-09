@@ -46,6 +46,8 @@ func configurer(fiche: Dictionary, afficher_console: bool = false) -> void:
 		ligne.add_child(etoile)
 	if fiche["statut"] == "en-cours":
 		ligne.add_child(_texte(tr("En cours"), "TexteAccent", 0, e))
+	if not Coop.libelle(fiche).is_empty():
+		ligne.add_child(_texte(Coop.libelle(fiche), "TexteSecondaire", 0, e))
 	if afficher_console:
 		ligne.add_child(_colonne(Plateformes.obtenir(console).get("court", console), 170, e))
 	ligne.add_child(_colonne(Affichage.annee(fiche["annee"]), 70, e))

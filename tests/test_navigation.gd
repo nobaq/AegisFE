@@ -116,8 +116,13 @@ func _parcours(format: String) -> void:
 	await _appuyer("ui_accept")
 	await _appuyer("ui_right")
 	await _appuyer("ui_accept")
+	# Descente à travers les rangées de filtres (leur nombre dépend de la largeur)
+	# jusqu'au premier jeu.
 	await _appuyer("ui_down")
-	await _appuyer("ui_down")
+	for i: int in 6:
+		if _cle_focus().contains("/"):
+			break
+		await _appuyer("ui_down")
 	await _appuyer("ui_accept")
 	await _appuyer("ui_cancel")
 	await _appuyer("ui_cancel")

@@ -134,6 +134,7 @@ func _ready() -> void:
 	_tester_synchro_complete()
 	_tester_copies_sauvegardes(dossier)
 	_tester_defis()
+	_tester_coop()
 	_tester_ambiance(dossier)
 	_tester_trophees_ps3()
 	_vider(dossier)
@@ -298,3 +299,17 @@ func _tester_defis() -> void:
 	Defis.noter("snes/x", "b", 90)
 	_vrai("temps plus long refusé", not Defis.noter("snes/x", "b", 120))
 	_egal("le plus court temps en tête", String(Defis.classement("snes/x")[0]["profil"]), "b")
+
+
+# Coop à deux : deviné par le genre et le nombre de joueurs, ou choisi.
+func _tester_coop() -> void:
+	_egal("joueurs 1-4", Coop.joueurs_max("1-4"), 4)
+	_egal("joueurs 8+", Coop.joueurs_max("8+"), 8)
+	_egal("joueurs vide", Coop.joueurs_max(""), 1)
+	_egal("beat'em all à 2 : probable", Coop.etat({"joueurs": "1-2", "genre": "Beat'em All"}), Coop.PROBABLE)
+	_egal("sport à 2 : pas de coop", Coop.etat({"joueurs": "1-2", "genre": "Sport"}), Coop.NON)
+	_egal("seul : pas de coop", Coop.etat({"joueurs": "1", "genre": "Action"}), Coop.NON)
+	_egal("choix « oui » l'emporte", Coop.etat({"joueurs": "1", "genre": "Sport", "coop": true}), Coop.CONFIRMEE)
+	_egal("choix « non » l'emporte", Coop.etat({"joueurs": "1-2", "genre": "Action", "coop": false}), Coop.NON)
+	_egal("décennie 1994", load("res://scenes/liste_jeux.gd").decennie(1994), "1990s")
+	_egal("décennie inconnue", load("res://scenes/liste_jeux.gd").decennie(null), "")

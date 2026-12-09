@@ -92,6 +92,18 @@ func remplir() -> void:
 		badge.text = tr("En cours")
 		ligne.add_child(badge)
 
+	# Coop à deux sur le même écran : icône pleine si confirmée, estompée si probable.
+	var coop: String = Coop.etat(_fiche)
+	if not coop.is_empty():
+		var duo := TextureRect.new()
+		duo.texture = preload("res://icones/coop.svg")
+		duo.expand_mode = TextureRect.EXPAND_IGNORE_SIZE
+		duo.stretch_mode = TextureRect.STRETCH_KEEP_ASPECT_CENTERED
+		duo.custom_minimum_size = Vector2(22, 22) * e
+		duo.modulate = Config.palette().texte if coop == Coop.CONFIRMEE else Color(Config.palette().texte_secondaire, 0.8)
+		duo.tooltip_text = Coop.libelle(_fiche)
+		ligne.add_child(duo)
+
 	if _fiche["favori"]:
 		var etoile := TextureRect.new()
 		etoile.texture = preload("res://icones/favori_plein.svg")

@@ -723,6 +723,7 @@ func _informations(parent: BoxContainer, e: float, large: bool) -> void:
 		["", tr("Console"), Plateformes.nom(_console)],
 		["", tr("Sortie"), Affichage.annee(_fiche["annee"])],
 		["", tr("Développeur"), String(_fiche["studio"])],
+		["coop", tr("Coop à 2"), _texte_coop()],
 		["emulateur", tr("Émulateur"), _nom_emulateur_case()],
 	])
 	for i: int in lignes.size():
@@ -752,6 +753,22 @@ func _informations(parent: BoxContainer, e: float, large: bool) -> void:
 			valeur.add_theme_color_override("font_color", p.accent_doux().lightened(0.15))
 			_valeur_statut = valeur
 			liste.add_child(_bouton_statut)
+		elif cle == "coop":
+			# Coop à deux : deviné (genre, joueurs) ou choisi ici d'un appui.
+			var b := Button.new()
+			b.theme_type_variation = "LigneBouton"
+			b.focus_mode = Control.FOCUS_ALL
+			b.tooltip_text = tr("Automatique, Oui ou Non")
+			b.set_meta("cle", "coop")
+			b.pressed.connect(_coop_suivant)
+			Affichage.focus_au_survol(b)
+			marge_ligne.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
+			b.add_child(marge_ligne)
+			b.custom_minimum_size.y = marge_ligne.get_combined_minimum_size().y
+			marge_ligne.minimum_size_changed.connect(func() -> void:
+				b.custom_minimum_size.y = marge_ligne.get_combined_minimum_size().y)
+			Affichage.ignorer_souris(marge_ligne)
+			liste.add_child(b)
 		else:
 			liste.add_child(marge_ligne)
 			if cle == "emulateur":
@@ -2209,3 +2226,21 @@ func _defis_famille(parent: VBoxContainer, e: float) -> void:
 		else:
 			_message.text = tr("Votre record actuel est meilleur : il est conservé."))
 	colonne.add_child(saisie)
+
+
+func _texte_coop() -> String:
+	var choix: Variant = _fiche.get("coop")
+	if choix is bool:
+		return tr("Oui") if choix else tr("Non")
+	match Coop.etat(_fiche):
+		Coop.PROBABLE:
+			return tr("Probablement (automatique)")
+	return tr("Non (automatique)")
+
+
+# Automatique -> Oui -> Non -> Automatique.
+func _coop_suivant() -> void:
+	var choix: Variant = _fiche.get("coop")
+	var suivant: Variant = true if not choix is bool else (false if choix else null)
+	Bibliotheque.definir_coop(_fiche["id"], suivant)
+	_reconstruire("coop")

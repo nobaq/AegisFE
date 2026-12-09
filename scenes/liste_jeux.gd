@@ -127,6 +127,8 @@ func _outils() -> Control:
 	for t: Array in TRIS:
 		tris.append([t[0], tr(t[1]), ""])
 	_puces(flux, tris, _tri(), "tri_", _choisir_tri)
+	flux.add_child(_espace(e))
+	_filtres_avances(flux, e)
 	return flux
 
 
@@ -280,6 +282,8 @@ func _filtrer() -> Array[Dictionary]:
 			"en-cours", "jamais", "termine":
 				if fiche["statut"] != filtre:
 					continue
+		if not _garde_avance(fiche):
+			continue
 		resultat.append(fiche)
 	match _tri():
 		"annee":
@@ -653,3 +657,89 @@ func _montrer_lettre(lettre: String) -> void:
 	var t: Tween = _bulle_lettre.create_tween()
 	t.tween_interval(0.5)
 	t.tween_property(_bulle_lettre, "modulate:a", 0.0, 0.4)
+
+
+# --- Filtres « à plusieurs » : joueurs, genre, décennie ---
+# Le genre et la décennie se choisissent d'un appui qui passe à la valeur
+# suivante (pratique à la manette) ; seules les valeurs présentes sont proposées.
+
+const JOUEURS: Array = [["tous", "Tous joueurs"], ["deux", "À 2 et plus"], ["coop", "Coop à 2"]]
+
+
+func _filtres_avances(flux: HFlowContainer, e: float) -> void:
+	var joueurs: Array = []
+	for j: Array in JOUEURS:
+		joueurs.append([j[0], tr(j[1]), ""])
+	_puces(flux, joueurs, parametres.get("joueurs", "tous"), "joueurs_", func(v: String) -> void:
+		parametres["joueurs"] = v
+		_afficher())
+	flux.add_child(_espace(e))
+	for reglage: Array in [["genre", tr("Genre : %s"), _genres()], ["decennie", tr("Décennie : %s"), _decennies()]]:
+		var cle: String = reglage[0]
+		var valeurs: Array = reglage[2]
+		if valeurs.is_empty():
+			continue
+		var modele: String = reglage[1]
+		var b := Button.new()
+		b.theme_type_variation = "Puce"
+		b.toggle_mode = true
+		b.focus_mode = Control.FOCUS_ALL
+		b.auto_translate_mode = Node.AUTO_TRANSLATE_MODE_DISABLED
+		b.set_meta("cle", "filtre_" + cle)
+		var montrer := func() -> void:
+			var actuelle: String = String(parametres.get(cle, ""))
+			b.text = modele % (actuelle if not actuelle.is_empty() else tr("tous"))
+			b.set_pressed_no_signal(not actuelle.is_empty())
+		montrer.call()
+		b.pressed.connect(func() -> void:
+			var i: int = valeurs.find(String(parametres.get(cle, "")))
+			# Tous -> première valeur -> … -> dernière -> Tous.
+			parametres[cle] = valeurs[i + 1] if i + 1 < valeurs.size() else ""
+			montrer.call()
+			_afficher())
+		Affichage.focus_au_survol(b)
+		flux.add_child(b)
+
+
+func _genres() -> Array:
+	var vus: Dictionary = {}
+	for fiche: Dictionary in _source:
+		var g: String = String(fiche.get("genre", "")).strip_edges()
+		if not g.is_empty():
+			vus[g] = true
+	var liste: Array = vus.keys()
+	liste.sort()
+	return liste
+
+
+static func decennie(annee: Variant) -> String:
+	var a: int = int(annee) if annee != null and str(annee).is_valid_int() else 0
+	return "" if a < 1970 else "%d" % (a / 10 * 10) + "s"
+
+
+func _decennies() -> Array:
+	var vus: Dictionary = {}
+	for fiche: Dictionary in _source:
+		var d: String = decennie(fiche.get("annee"))
+		if not d.is_empty():
+			vus[d] = true
+	var liste: Array = vus.keys()
+	liste.sort()
+	return liste
+
+
+func _garde_avance(fiche: Dictionary) -> bool:
+	match String(parametres.get("joueurs", "tous")):
+		"deux":
+			if Coop.joueurs_max(String(fiche.get("joueurs", ""))) < 2:
+				return false
+		"coop":
+			if Coop.etat(fiche).is_empty():
+				return false
+	var genre: String = String(parametres.get("genre", ""))
+	if not genre.is_empty() and String(fiche.get("genre", "")).strip_edges() != genre:
+		return false
+	var dec: String = String(parametres.get("decennie", ""))
+	if not dec.is_empty() and decennie(fiche.get("annee")) != dec:
+		return false
+	return true

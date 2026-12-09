@@ -39,6 +39,8 @@ var musique_ambiance: bool = true
 var copie_sauvegardes: bool = true
 ## Petits sons de l'interface (déplacement, validation, retour, erreur).
 var sons_interface: bool = true
+## Recherche des jeux ajoutés ou retirés à chaque démarrage, en arrière-plan.
+var scan_demarrage: bool = true
 const DELAIS_VEILLE: Array[int] = [0, 3, 5, 10, 20]
 var dossiers_roms: PackedStringArray = []
 var dossier_donnees: String = ""
@@ -439,6 +441,7 @@ func enregistrer() -> void:
 		"musique_ambiance": musique_ambiance,
 		"copie_sauvegardes": copie_sauvegardes,
 		"sons_interface": sons_interface,
+		"scan_demarrage": scan_demarrage,
 		"dossiers_roms": Array(dossiers_roms),
 		"dossiers_emulateurs": Array(dossiers_emulateurs),
 		"dossier_bios": dossier_bios,
@@ -506,6 +509,7 @@ func _charger() -> void:
 	musique_ambiance = bool(d.get("musique_ambiance", true))
 	copie_sauvegardes = bool(d.get("copie_sauvegardes", true))
 	sons_interface = bool(d.get("sons_interface", true))
+	scan_demarrage = bool(d.get("scan_demarrage", true))
 	if String(d.get("style_boutons", "")) in ["auto", "xbox", "playstation", "nintendo"]:
 		style_boutons = String(d["style_boutons"])
 	if int(d.get("veille_minutes", -1)) in DELAIS_VEILLE:
@@ -681,4 +685,9 @@ func definir_sons_interface(actifs: bool) -> void:
 
 func definir_son_apercu(actif: bool) -> void:
 	son_apercu = actif
+	enregistrer()
+
+
+func definir_scan_demarrage(actif: bool) -> void:
+	scan_demarrage = actif
 	enregistrer()
