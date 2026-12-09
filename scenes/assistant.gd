@@ -61,7 +61,13 @@ func _bienvenue() -> void:
 	_paragraphe(tr("Vos ROMs ne sont jamais modifiées : AegisFE se contente de les lire."))
 	var suivant: Button = bouton(tr("Commencer"), "suivant", "jouer", _aller.bind(Etape.ROMS))
 	suivant.theme_type_variation = "BoutonAccent"
-	_ligne([suivant])
+	# Réinstallation ou nouvelle copie : on reprend les données d'avant telles quelles.
+	var reprendre: Button = bouton(tr("J'ai déjà un dossier de données AegisFE…"), "reprendre_donnees", "dossier", func() -> void:
+		choisir_dossier(tr("Dossier de données AegisFE existant"), "", _reprendre_donnees))
+	_ligne([suivant, reprendre])
+	_message = _etiquette("")
+	_message.theme_type_variation = "TexteAccent"
+	_colonne.add_child(_message)
 
 
 func _roms() -> void:
@@ -168,6 +174,10 @@ func _retirer_roms(chemin: String) -> void:
 
 
 func _valider_donnees() -> void:
+	# Dossier qui contient déjà des données : reprise, jamais écrasement.
+	if not Config.portable and Config.est_dossier_aegisfe(_champ_donnees.text):
+		_reprendre_donnees(_champ_donnees.text)
+		return
 	var erreur: String = Config.definir_dossier_donnees(_champ_donnees.text)
 	if not erreur.is_empty():
 		_message.text = erreur
@@ -243,3 +253,15 @@ func _ligne(elements: Array) -> void:
 			e.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 		ligne.add_child(e)
 	_colonne.add_child(ligne)
+
+
+func _reprendre_donnees(dossier: String) -> void:
+	var erreur: String = Config.reprendre_dossier_donnees(dossier)
+	if not erreur.is_empty():
+		_message.text = erreur
+		return
+	_message.text = tr("Données retrouvées : AegisFE redémarre pour les charger…")
+	# Redémarrage : réglages, profils et bibliothèque relus d'un coup, proprement.
+	await get_tree().create_timer(1.2).timeout
+	OS.set_restart_on_exit(true)
+	get_tree().root.propagate_notification(NOTIFICATION_WM_CLOSE_REQUEST)

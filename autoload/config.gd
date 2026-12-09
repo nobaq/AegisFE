@@ -703,3 +703,24 @@ func definir_filtre_ecran(console: String, filtre: String) -> void:
 	else:
 		filtres_ecran[console] = filtre
 	enregistrer()
+
+
+## Dossier qui contient déjà des données AegisFE (réinstallation, autre copie) ?
+func est_dossier_aegisfe(chemin: String) -> bool:
+	return not chemin.is_empty() and FileAccess.file_exists(Fichiers.normaliser_chemin(chemin).path_join("config.json"))
+
+
+## Reprend un dossier de données existant sans rien y réécrire : seul le fichier
+## d'emplacement à côté de l'appli change ; l'appli doit ensuite redémarrer pour
+## tout relire (réglages, profils, bibliothèque). Renvoie une erreur, ou "".
+func reprendre_dossier_donnees(chemin: String) -> String:
+	var propre: String = Fichiers.normaliser_chemin(chemin)
+	if not est_dossier_aegisfe(propre):
+		return tr("Ce dossier ne contient pas de données AegisFE (config.json).")
+	var pointeur := FileAccess.open(dossier_base().path_join(FICHIER_POINTEUR), FileAccess.WRITE)
+	if pointeur == null:
+		return tr("Impossible de mémoriser l'emplacement dans %s.") % dossier_base()
+	pointeur.store_line(propre)
+	pointeur.close()
+	Journal.info("Dossier de données existant repris : %s" % propre)
+	return ""
