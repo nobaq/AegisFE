@@ -36,12 +36,12 @@ func _ready() -> void:
 	Bibliotheque.scan_progression.connect(_sur_progression)
 	Bibliotheque.scan_termine.connect(_sur_scan_termine)
 	Installation.etat_change.connect(_sur_etat_installation)
-	Scraper.import_progression.connect(_sur_import_progression)
-	Scraper.import_termine.connect(_sur_import_termine)
+	Artbox.import_progression.connect(_sur_import_progression)
+	Artbox.import_termine.connect(_sur_import_termine)
 	Scraper.ss_progression.connect(_sur_ss_progression)
 	Scraper.ss_termine.connect(_sur_ss_termine)
-	Scraper.conversion_progression.connect(_sur_conversion_progression)
-	Scraper.conversion_terminee.connect(_sur_conversion_terminee)
+	ConversionVideos.conversion_progression.connect(_sur_conversion_progression)
+	ConversionVideos.conversion_terminee.connect(_sur_conversion_terminee)
 	_construire()
 
 
@@ -323,11 +323,11 @@ func _jaquettes() -> void:
 	actions.add_theme_constant_override("h_separation", roundi(14 * e))
 	actions.add_theme_constant_override("v_separation", roundi(14 * e))
 	bloc.add_child(actions)
-	var detecte: String = Scraper.artbox_detecte()
+	var detecte: String = Artbox.detecte()
 	if Config.dossier_artbox.is_empty() and not detecte.is_empty():
 		actions.add_child(bouton(tr("Utiliser %s") % detecte, "artbox_detecte", "dossier", _definir_artbox.bind(detecte)))
 	_bouton_importer = bouton(tr("Importer les jaquettes"), "artbox_importer", "actualiser", _importer_jaquettes)
-	_bouton_importer.disabled = Config.dossier_artbox.is_empty() or Scraper.import_en_cours()
+	_bouton_importer.disabled = Config.dossier_artbox.is_empty() or Artbox.import_en_cours()
 	actions.add_child(_bouton_importer)
 
 	_etat_jaquettes = _texte(_resume_jaquettes(), "TexteSecondaire")
@@ -355,27 +355,27 @@ func _refaire_inhabituelles() -> void:
 
 
 func _resume_jaquettes() -> String:
-	if Scraper.import_en_cours():
+	if Artbox.import_en_cours():
 		return tr("Import des jaquettes en cours…")
 	return tr("%d jeux sur %d ont une jaquette.") % [Bibliotheque.compter_medias("jaquette"), Bibliotheque.nombre_total()]
 
 
 func _choisir_artbox() -> void:
-	var depart: String = Config.dossier_artbox if not Config.dossier_artbox.is_empty() else Scraper.artbox_detecte()
+	var depart: String = Config.dossier_artbox if not Config.dossier_artbox.is_empty() else Artbox.detecte()
 	choisir_dossier(tr("Dossier Artbox"), depart, _definir_artbox)
 
 
 func _definir_artbox(chemin: String) -> void:
 	var erreur: String = Config.definir_dossier_artbox(chemin)
 	if erreur.is_empty():
-		Scraper.importer_artbox()
+		Artbox.importer()
 	_reconstruire("artbox_importer")
 	if not erreur.is_empty():
 		_message.text = erreur
 
 
 func _importer_jaquettes() -> void:
-	if not Scraper.importer_artbox():
+	if not Artbox.importer():
 		_etat_jaquettes.text = _resume_jaquettes() + " " + tr("Rien de nouveau à importer.")
 		return
 	_etat_jaquettes.text = _resume_jaquettes()
@@ -534,11 +534,11 @@ func _videos() -> void:
 	ligne.add_child(libelle)
 	bloc.add_child(ligne)
 
-	var a_convertir: int = Scraper.videos_a_convertir()
+	var a_convertir: int = ConversionVideos.videos_a_convertir()
 	var convertir: Button = bouton(tr("Convertir les vidéos (%d)") % a_convertir, "videos_convertir", "actualiser", _convertir_videos)
-	convertir.disabled = ffmpeg.is_empty() or a_convertir == 0 or Scraper.conversion_en_cours()
+	convertir.disabled = ffmpeg.is_empty() or a_convertir == 0 or ConversionVideos.conversion_en_cours()
 	_rangee(bloc, e).add_child(convertir)
-	_etat_videos = _texte(tr("Conversion des vidéos en cours…") if Scraper.conversion_en_cours()
+	_etat_videos = _texte(tr("Conversion des vidéos en cours…") if ConversionVideos.conversion_en_cours()
 		else tr("%d vidéos à convertir en .ogv.") % a_convertir, "TexteSecondaire")
 	bloc.add_child(_etat_videos)
 
@@ -552,7 +552,7 @@ func _choisir_ffmpeg() -> void:
 
 
 func _convertir_videos() -> void:
-	var erreur: String = Scraper.convertir_videos()
+	var erreur: String = ConversionVideos.convertir_videos()
 	_etat_videos.text = erreur if not erreur.is_empty() else tr("Conversion des vidéos en cours…")
 
 

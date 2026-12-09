@@ -1129,8 +1129,8 @@ func _fin_import(changements: Array, copies: Dictionary) -> void:
 		definir_infos(c["id"], infos, medias, false)
 	annoncer_changement()
 	# Vidéos MP4 reprises : converties en arrière-plan comme celles de ScreenScraper.
-	if video and Scraper.has_method("convertir_videos_auto"):
-		Scraper.convertir_videos_auto()
+	if video:
+		ConversionVideos.convertir_videos_auto()
 	var message: String = tr("Import terminé : %d jeux reconnus, %d complétés, %d médias copiés.") % [changements.size(), nb_jeux, nb_medias]
 	if changements.is_empty():
 		message = tr("Import terminé : aucun jeu de ce frontend ne correspond à votre bibliothèque (les noms de fichiers doivent être identiques).")

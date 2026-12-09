@@ -269,7 +269,7 @@ static func copier(changements: Array, fiches: Dictionary, donnees: String) -> D
 			if FileAccess.file_exists(cible):
 				faits[cle] = relatif
 			elif cle == "jaquette":
-				if Scraper._reduire(source, cible) > 0.0:
+				if Scraper.reduire(source, cible) > 0.0:
 					faits[cle] = relatif
 			elif DirAccess.copy_absolute(source, cible) == OK:
 				faits[cle] = relatif

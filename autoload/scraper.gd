@@ -1,179 +1,28 @@
 extends Node
-## Médias des jeux : import des jaquettes locales (Artbox) et, à l'étape V4,
-## récupération sur ScreenScraper. Fournit aussi les images à l'interface,
-## décodées hors du fil principal pour ne jamais figer la navigation.
-# L'Artbox n'est jamais modifié : on en tire des copies réduites, rangées dans
-# <données>/medias/<console>/jaquettes/.
-
-signal import_progression(fait: int, total: int)
-signal import_termine(trouvees: int, total: int)
+## Médias des jeux : récupération sur ScreenScraper, médias choisis par
+## l'utilisateur, et images pour l'interface, décodées hors du fil principal
+## pour ne jamais figer la navigation. (Artbox : autoload Artbox ; conversion
+## des vidéos : autoload ConversionVideos.)
 
 ## Hauteur des copies : nette sur la fiche d'un jeu en 4K, légère pour les grilles.
 const HAUTEUR_JAQUETTE: int = 860
 const QUALITE_JAQUETTE: float = 0.78
-## Dos, tranche, disque… : seules les faces avant servent de jaquette.
-const SUFFIXES_ANNEXES: Array[String] = ["-back", "-backmade", "-disc", "-spine", "-spinemade"]
-const EXTENSIONS_IMAGES: Array[String] = ["png", "jpg", "jpeg", "webp"]
-## Nombre d'images gardées en mémoire ; au-delà, les plus anciennes sont oubliées.
 ## Images gardées en mémoire ; moins sur Android, où la mémoire graphique est comptée.
 var _cache_max: int = 160 if OS.has_feature("android") else 400
 
-var _tache_import: int = -1
-var _import_en_cours: bool = false
 var _textures: Dictionary = {}
 var _attentes: Dictionary = {}
 var _taches_images: Dictionary = {}
 
 
 func _ready() -> void:
-	# Nouveaux jeux trouvés : on leur cherche une jaquette dans la foulée.
-	Bibliotheque.scan_termine.connect(func(_j: int, _c: int) -> void: importer_artbox())
 	_ss_installer()
-	# Vidéos restées en MP4 (Godot ne lit que l'OGV) : converties en fond,
-	# au démarrage et après chaque passage de ScreenScraper.
-	get_tree().create_timer(DELAI_CONVERSION_AUTO_S).timeout.connect(convertir_videos_auto)
-	ss_termine.connect(func(_m: String) -> void: convertir_videos_auto())
 
 
-# --- Import de l'Artbox ---
-
-func import_en_cours() -> bool:
-	return _import_en_cours
-
-
-## Dossier « Artbox » voisin d'un dossier de ROMs, proposé à l'utilisateur.
-func artbox_detecte() -> String:
-	for roms: String in Config.dossiers_roms:
-		var candidat: String = roms.get_base_dir().path_join("Artbox")
-		if DirAccess.dir_exists_absolute(candidat):
-			return candidat
-	return ""
-
-
-## Cherche une jaquette dans l'Artbox pour chaque jeu qui n'en a pas encore.
-## Faux si rien n'est à faire ou si un import tourne déjà.
-func importer_artbox() -> bool:
-	if _import_en_cours or Config.mode_demo or Config.dossier_artbox.is_empty() or Config.dossier_donnees.is_empty():
-		return false
-	var travaux: Array[Dictionary] = []
-	for console: String in Bibliotheque.consoles():
-		for fiche: Dictionary in Bibliotheque.jeux(console):
-			var actuelle: String = String(fiche["medias"].get("jaquette", "")) if fiche["medias"] is Dictionary else ""
-			if not actuelle.is_empty() and FileAccess.file_exists(Config.chemin_donnees(actuelle)):
-				continue
-			var fichier: String = fiche["fichier"]
-			var chemin: String = fiche["chemin"]
-			var relatif: String = "medias/%s/jaquettes/%s.webp" % [console, fichier.get_basename().replace("/", "_")]
-			travaux.append({
-				"id": fiche["id"],
-				# Même nom de dossier que celui des ROMs : Roms/ps2 ↔ Artbox/ps2.
-				"dossier": chemin.trim_suffix("/" + fichier).get_file() if chemin.ends_with(fichier) else console,
-				"base": fichier.get_file().get_basename() if not fichier.get_extension().is_empty() else fichier.get_file(),
-				"titre": fiche["titre"],
-				"relatif": relatif,
-				"cible": Config.chemin_donnees(relatif),
-			})
-	if travaux.is_empty():
-		return false
-	_import_en_cours = true
-	Journal.info("Import des jaquettes Artbox : %d jeux sans jaquette" % travaux.size())
-	_tache_import = WorkerThreadPool.add_task(_importer_en_fond.bind(Config.dossier_artbox, travaux), false, "Import des jaquettes")
-	return true
-
-
-func _importer_en_fond(artbox: String, travaux: Array[Dictionary]) -> void:
-	# 1. Associer chaque jeu à sa jaquette (rapide : lecture des noms seulement).
-	var index: Dictionary = {}
-	var a_reduire: Array[Dictionary] = []
-	for t: Dictionary in travaux:
-		if not index.has(t["dossier"]):
-			index[t["dossier"]] = _indexer(artbox.path_join(t["dossier"]))
-		var source: String = _trouver(index[t["dossier"]], t)
-		if not source.is_empty():
-			t["source"] = source
-			a_reduire.append(t)
-	# 2. Réduire les images sur tous les cœurs du processeur.
-	_reussites = []
-	_reussites.resize(a_reduire.size())
-	_reussites.fill(0.0)
-	_faites = 0
-	var groupe: int = WorkerThreadPool.add_group_task(_reduire_un.bind(a_reduire), a_reduire.size(), -1, false, "Réduction des jaquettes")
-	WorkerThreadPool.wait_for_group_task_completion(groupe)
-	var resultats: Dictionary = {}
-	for i: int in a_reduire.size():
-		if _reussites[i] > 0.0:
-			resultats[a_reduire[i]["id"]] = {"jaquette": a_reduire[i]["relatif"], "ratio": snappedf(_reussites[i], 0.001)}
-	_import_fini.call_deferred(resultats, travaux.size())
-
-
-var _reussites: Array = []
-var _faites: int = 0
-var _verrou := Mutex.new()
-
-
-func _reduire_un(i: int, a_reduire: Array[Dictionary]) -> void:
-	var ratio: float = _reduire(a_reduire[i]["source"], a_reduire[i]["cible"])
-	_verrou.lock()
-	_reussites[i] = ratio
-	_faites += 1
-	var faites: int = _faites
-	_verrou.unlock()
-	if faites % 10 == 0 or faites == a_reduire.size():
-		import_progression.emit.call_deferred(faites, a_reduire.size())
-
-
-# Faces avant d'un dossier de console, par nom exact et par nom simplifié
-# (sans régions ni ponctuation) pour tolérer de petites différences.
-func _indexer(dossier: String) -> Dictionary:
-	var exact: Dictionary = {}
-	var souple: Dictionary = {}
-	for sous: String in ["covers", ""]:
-		var chemin: String = dossier.path_join(sous) if not sous.is_empty() else dossier
-		if not DirAccess.dir_exists_absolute(chemin):
-			continue
-		for nom: String in DirAccess.get_files_at(chemin):
-			if not nom.get_extension().to_lower() in EXTENSIONS_IMAGES:
-				continue
-			var base: String = nom.get_basename()
-			if base.contains("-manual-") or SUFFIXES_ANNEXES.any(func(s: String) -> bool: return base.to_lower().ends_with(s)):
-				continue
-			var complet: String = chemin.path_join(nom)
-			if not exact.has(base.to_lower()):
-				exact[base.to_lower()] = complet
-			var cle: String = _cle_souple(base)
-			if not cle.is_empty() and not souple.has(cle):
-				souple[cle] = complet
-		if not exact.is_empty():
-			break
-	return {"exact": exact, "souple": souple}
-
-
-func _trouver(index: Dictionary, travail: Dictionary) -> String:
-	var base: String = travail["base"]
-	if index["exact"].has(base.to_lower()):
-		return index["exact"][base.to_lower()]
-	for cle: String in [_cle_souple(base), _cle_souple(travail["titre"])]:
-		if not cle.is_empty() and index["souple"].has(cle):
-			return index["souple"][cle]
-	return ""
-
-
-# « Legend of Zelda, The - Wind Waker (Europe) (En,Fr) » → « legend of zelda the wind waker ».
-static func _cle_souple(nom: String) -> String:
-	var sans_parentheses: String = ""
-	var profondeur: int = 0
-	for c: String in nom:
-		if c == "(" or c == "[":
-			profondeur += 1
-		elif (c == ")" or c == "]") and profondeur > 0:
-			profondeur -= 1
-		elif profondeur == 0:
-			sans_parentheses += c
-	return AnalyseRoms.normaliser(sans_parentheses)
-
+# --- Copies réduites des images ---
 
 ## Copie réduite d'une image ; renvoie sa forme (largeur / hauteur), ou 0 en cas d'échec.
-func _reduire(source: String, cible: String) -> float:
+func reduire(source: String, cible: String) -> float:
 	var image: Image = _lire_image(source)
 	if image == null:
 		return 0.0
@@ -203,17 +52,6 @@ static func _lire_image(source: String) -> Image:
 	elif octets[0] == 0x42 and octets[1] == 0x4D:
 		erreur = image.load_bmp_from_buffer(octets)
 	return image if erreur == OK and not image.is_empty() else null
-
-
-func _import_fini(resultats: Dictionary, total: int) -> void:
-	WorkerThreadPool.wait_for_task_completion(_tache_import)
-	_import_en_cours = false
-	# Une jaquette réimportée remplace l'ancienne image gardée en mémoire.
-	for id: String in resultats:
-		_oublier_texture(Config.chemin_donnees(resultats[id]["jaquette"]))
-	Bibliotheque.definir_medias(resultats)
-	Journal.info("Import des jaquettes terminé : %d trouvées sur %d" % [resultats.size(), total])
-	import_termine.emit(resultats.size(), total)
 
 
 # --- Images pour l'interface ---
@@ -366,7 +204,7 @@ func _charger_vignette(cle: String, source: String, relatif: String, palier: int
 	_image_chargee.call_deferred(cle, image)
 
 
-func _oublier_texture(chemin: String) -> void:
+func oublier_texture(chemin: String) -> void:
 	for cle: String in _textures.keys():
 		if cle.begins_with(chemin + "@"):
 			_textures.erase(cle)
@@ -398,7 +236,7 @@ func definir_jaquette(id: String, source: String) -> void:
 	var console: String = Bibliotheque.console_de(id)
 	var relatif: String = "medias/%s/jaquettes/%s.webp" % [console, _base_media(fiche)]
 	_en_fond(func() -> Dictionary:
-		var ratio: float = _reduire(source, Config.chemin_donnees(relatif))
+		var ratio: float = reduire(source, Config.chemin_donnees(relatif))
 		if ratio <= 0.0:
 			return {"erreur": tr("Image illisible : %s") % source.get_file()}
 		return {"medias": {"jaquette": relatif, "ratio": snappedf(ratio, 0.001)}, "oublier": [Config.chemin_donnees(relatif)]}
@@ -444,7 +282,7 @@ func retirer_image(id: String, relatif: String) -> void:
 	images.erase(relatif)
 	if relatif.begins_with("medias/"):
 		DirAccess.remove_absolute(Config.chemin_donnees(relatif))
-	_oublier_texture(Config.chemin_donnees(relatif))
+	oublier_texture(Config.chemin_donnees(relatif))
 	Bibliotheque.definir_medias({id: {"images": images}})
 	medias_modifies.emit(id, "")
 
@@ -465,7 +303,7 @@ func definir_video(id: String, source: String) -> void:
 		# Convertie directement depuis l'original quand c'est possible : lue dans l'appli.
 		if extension != "ogv" and not ffmpeg.is_empty():
 			var ogv: String = relatif.get_basename() + ".ogv"
-			if convertir_en_ogv(ffmpeg, source, Config.chemin_donnees(ogv)):
+			if ConversionVideos.convertir_en_ogv(ffmpeg, source, Config.chemin_donnees(ogv)):
 				return {"medias": {"video": ogv}}
 		DirAccess.make_dir_recursive_absolute(cible.get_base_dir())
 		if DirAccess.copy_absolute(source, cible) != OK:
@@ -512,77 +350,11 @@ func _media_fini(id: String, resultat: Dictionary, numero: int) -> void:
 	WorkerThreadPool.wait_for_task_completion(_taches_medias[numero])
 	_taches_medias.erase(numero)
 	for chemin: String in resultat.get("oublier", []):
-		_oublier_texture(chemin)
+		oublier_texture(chemin)
 	if resultat.has("medias"):
 		Bibliotheque.definir_medias({id: resultat["medias"]})
 	medias_modifies.emit(id, String(resultat.get("erreur", "")))
 
-
-# --- Annexes de l'Artbox : dos, tranche, disque, pages du manuel ---
-
-const LEGENDES_ANNEXES: Dictionary = {
-	"face": "Jaquette", "-back": "Dos de la boîte", "-backmade": "Dos de la boîte",
-	"-spine": "Tranche", "-spinemade": "Tranche", "-disc": "Disque", "manual": "Manuel",
-}
-var _annexes: Dictionary = {}
-
-
-## Images de l'Artbox liées à un jeu : [{chemin, legende}], dans l'ordre face,
-## dos, tranche, disque puis pages du manuel. Lecture seule.
-func annexes_artbox(fiche: Dictionary) -> Array[Dictionary]:
-	var resultat: Array[Dictionary] = []
-	if Config.dossier_artbox.is_empty() or String(fiche.get("chemin", "")).is_empty():
-		return resultat
-	var fichier: String = fiche["fichier"]
-	var chemin: String = fiche["chemin"]
-	var dossier: String = chemin.trim_suffix("/" + fichier).get_file() if chemin.ends_with(fichier) else Bibliotheque.console_de(fiche["id"])
-	if not _annexes.has(dossier):
-		_annexes[dossier] = _indexer_annexes(Config.dossier_artbox.path_join(dossier))
-	var index: Dictionary = _annexes[dossier]
-	var base: String = fichier.get_file().get_basename() if not fichier.get_extension().is_empty() else fichier.get_file()
-	var racine: String = base.to_lower()
-	if not index["groupes"].has(racine):
-		racine = index["souple"].get(_cle_souple(base), index["souple"].get(_cle_souple(fiche["titre"]), ""))
-	for entree: Array in index["groupes"].get(racine, []):
-		resultat.append({"chemin": entree[1], "legende": tr(LEGENDES_ANNEXES.get(entree[0], "Image"))})
-	return resultat
-
-
-func _indexer_annexes(dossier: String) -> Dictionary:
-	var groupes: Dictionary = {}
-	var souple: Dictionary = {}
-	var ordre: Array[String] = ["face", "-back", "-backmade", "-spine", "-spinemade", "-disc", "manual"]
-	for sous: String in ["covers", "manuals"]:
-		var chemin: String = dossier.path_join(sous)
-		if not DirAccess.dir_exists_absolute(chemin):
-			continue
-		for nom: String in DirAccess.get_files_at(chemin):
-			if not nom.get_extension().to_lower() in EXTENSIONS_IMAGES:
-				continue
-			var base: String = nom.get_basename()
-			var genre: String = "face"
-			var racine: String = base
-			var position: int = base.find("-manual-")
-			if position >= 0:
-				genre = "manual"
-				racine = base.left(position)
-			else:
-				for suffixe: String in SUFFIXES_ANNEXES:
-					if base.to_lower().ends_with(suffixe):
-						genre = suffixe
-						racine = base.left(base.length() - suffixe.length())
-						break
-			var cle: String = racine.strip_edges().to_lower()
-			if not groupes.has(cle):
-				groupes[cle] = []
-				souple[_cle_souple(racine)] = cle
-			groupes[cle].append([genre, chemin.path_join(nom)])
-	for cle: String in groupes:
-		groupes[cle].sort_custom(func(a: Array, b: Array) -> bool:
-			var ia: int = ordre.find(a[0])
-			var ib: int = ordre.find(b[0])
-			return ia < ib if ia != ib else String(a[1]) < String(b[1]))
-	return {"groupes": groupes, "souple": souple}
 
 
 # --- ScreenScraper ---
@@ -1210,7 +982,7 @@ func _ss_finaliser(i: int) -> void:
 		var resultat: Dictionary = {}
 		if not jaquette.is_empty():
 			var source: String = Config.chemin_donnees(jaquette["telecharge"])
-			var ratio: float = _reduire(source, Config.chemin_donnees(jaquette["relatif"]))
+			var ratio: float = reduire(source, Config.chemin_donnees(jaquette["relatif"]))
 			DirAccess.remove_absolute(source)
 			if ratio > 0.0:
 				resultat["jaquette"] = jaquette["relatif"]
@@ -1218,7 +990,7 @@ func _ss_finaliser(i: int) -> void:
 		if not video.is_empty():
 			# Si la conversion échoue, on garde le .mp4 : il s'ouvrira dans le lecteur du système.
 			var mp4: String = Config.chemin_donnees(video["telecharge"])
-			if convertir_en_ogv(ffmpeg, mp4, Config.chemin_donnees(video["relatif"])):
+			if ConversionVideos.convertir_en_ogv(ffmpeg, mp4, Config.chemin_donnees(video["relatif"])):
 				DirAccess.remove_absolute(mp4)
 				resultat["video"] = video["relatif"]
 			else:
@@ -1237,7 +1009,7 @@ func _ss_finition_terminee(numero: int, resultat: Dictionary) -> void:
 	_ss_finitions.erase(numero)
 	var c: Dictionary = finition["jeu"]
 	if resultat.has("jaquette"):
-		_oublier_texture(Config.chemin_donnees(resultat["jaquette"]))
+		oublier_texture(Config.chemin_donnees(resultat["jaquette"]))
 	(c["medias"] as Dictionary).merge(resultat, true)
 	_ss_enregistrer(c, "")
 	_ss_distribuer()
@@ -1395,128 +1167,12 @@ func _sur_jaquette_ss(resultat: int, code: int, _entetes: PackedStringArray, _co
 		return
 	var relatif: String = "medias/%s/jaquettes/%s.webp" % [Bibliotheque.console_de(id), _base_media(fiche)]
 	_en_fond(func() -> Dictionary:
-		var ratio: float = _reduire(source, Config.chemin_donnees(relatif))
+		var ratio: float = reduire(source, Config.chemin_donnees(relatif))
 		DirAccess.remove_absolute(source)
 		if ratio <= 0.0:
 			return {"erreur": tr("Jaquette illisible.")}
 		return {"medias": {"jaquette": relatif, "ratio": snappedf(ratio, 0.001)}, "oublier": [Config.chemin_donnees(relatif)]}
 	, id)
-
-
-# --- Conversion des vidéos en .ogv (Theora + Vorbis) ---
-# Godot ne lit que ce format sans module ; ffmpeg fait la conversion.
-
-## Hauteur maximale des vidéos converties : assez pour la fiche, légère pour le Pi.
-const HAUTEUR_VIDEO: int = 540
-
-signal conversion_progression(fait: int, total: int)
-signal conversion_terminee(converties: int, total: int)
-
-var _tache_conversion: int = -1
-var _conversion_en_cours: bool = false
-
-
-## Convertit une vidéo (bloquant : à appeler hors du fil principal). Vrai si réussi.
-static func convertir_en_ogv(ffmpeg: String, source: String, cible: String) -> bool:
-	if ffmpeg.is_empty() or not FileAccess.file_exists(source):
-		return false
-	DirAccess.make_dir_recursive_absolute(cible.get_base_dir())
-	var temporaire: String = cible + ".tmp.ogv"
-	var sortie: Array = []
-	var code: int = OS.execute(ffmpeg, [
-		"-y", "-loglevel", "error", "-i", source,
-		"-vf", "scale=-2:'min(%d,ih)'" % HAUTEUR_VIDEO,
-		"-c:v", "libtheora", "-q:v", "7",
-		"-c:a", "libvorbis", "-q:a", "4",
-		temporaire,
-	], sortie, true)
-	if code != 0 or not FileAccess.file_exists(temporaire):
-		if FileAccess.file_exists(temporaire):
-			DirAccess.remove_absolute(temporaire)
-		return false
-	if FileAccess.file_exists(cible):
-		DirAccess.remove_absolute(cible)
-	return DirAccess.rename_absolute(temporaire, cible) == OK
-
-
-func conversion_en_cours() -> bool:
-	return _conversion_en_cours
-
-
-## Nombre de jeux dont la vidéo n'est pas encore en .ogv.
-func videos_a_convertir() -> int:
-	return _travaux_conversion().size()
-
-
-## Convertit toutes les vidéos de la collection qui ne sont pas en .ogv.
-## Renvoie une erreur ou "".
-func convertir_videos() -> String:
-	if _conversion_en_cours:
-		return tr("Conversion déjà en cours.")
-	var ffmpeg: String = Config.chemin_ffmpeg()
-	if ffmpeg.is_empty():
-		return tr("Indiquez d'abord le programme ffmpeg.")
-	var travaux: Array[Dictionary] = _travaux_conversion()
-	if travaux.is_empty():
-		return tr("Toutes les vidéos sont déjà au format .ogv.")
-	_conversion_en_cours = true
-	Journal.info("Conversion de %d vidéos en .ogv" % travaux.size())
-	_tache_conversion = WorkerThreadPool.add_task(func() -> void:
-		var resultats: Dictionary = {}
-		for i: int in travaux.size():
-			# Pas de conversion pendant une partie : le processeur est pour le jeu.
-			while Lanceur.en_cours():
-				OS.delay_msec(2000)
-			var t: Dictionary = travaux[i]
-			if convertir_en_ogv(ffmpeg, Config.chemin_donnees(t["source"]), Config.chemin_donnees(t["cible"])):
-				# Seules nos propres copies sont effacées (jamais un fichier de l'utilisateur).
-				if String(t["source"]).begins_with("medias/"):
-					DirAccess.remove_absolute(Config.chemin_donnees(t["source"]))
-				resultats[t["id"]] = {"video": t["cible"]}
-				for autre: String in t.get("autres", []):
-					resultats[autre] = {"video": t["cible"]}
-			conversion_progression.emit.call_deferred(i + 1, travaux.size())
-		_conversion_finie.call_deferred(resultats, travaux.size())
-	, false, "Conversion des vidéos")
-	return ""
-
-
-func _travaux_conversion() -> Array[Dictionary]:
-	var travaux: Array[Dictionary] = []
-	var reparations: Dictionary = {}
-	for console: String in Bibliotheque.consoles():
-		for fiche: Dictionary in Bibliotheque.jeux(console):
-			var video: String = String(fiche["medias"].get("video", "")) if fiche["medias"] is Dictionary else ""
-			if video.is_empty() or video.get_extension().to_lower() == "ogv":
-				continue
-			var cible: String = video.get_basename() + ".ogv"
-			# Déjà converti (autre fiche du même jeu, par exemple un doublon) : on pointe sur l'.ogv.
-			if FileAccess.file_exists(Config.chemin_donnees(cible)):
-				reparations[fiche["id"]] = {"video": cible}
-				continue
-			if FileAccess.file_exists(Config.chemin_donnees(video)):
-				travaux.append({"id": fiche["id"], "source": video, "cible": cible})
-	if not reparations.is_empty():
-		Bibliotheque.definir_medias(reparations)
-	# Plusieurs fiches pour une même vidéo : une seule conversion, puis toutes à jour.
-	var par_source: Dictionary = {}
-	var uniques: Array[Dictionary] = []
-	for t: Dictionary in travaux:
-		if par_source.has(t["source"]):
-			(par_source[t["source"]] as Dictionary)["autres"].append(t["id"])
-		else:
-			t["autres"] = []
-			par_source[t["source"]] = t
-			uniques.append(t)
-	return uniques
-
-
-func _conversion_finie(resultats: Dictionary, total: int) -> void:
-	WorkerThreadPool.wait_for_task_completion(_tache_conversion)
-	_conversion_en_cours = false
-	Bibliotheque.definir_medias(resultats)
-	Journal.info("Conversion terminée : %d vidéos sur %d" % [resultats.size(), total])
-	conversion_terminee.emit(resultats.size(), total)
 
 
 # --- Aperçus des jaquettes pour le choix manuel ---
@@ -1588,16 +1244,6 @@ func _apercu_fini(reussi: bool) -> void:
 			if rappel.is_valid():
 				rappel.call(null)
 	_apercu_suivant()
-
-
-const DELAI_CONVERSION_AUTO_S: float = 15.0
-
-
-## Conversion silencieuse : seulement si ffmpeg est connu et qu'il reste des vidéos.
-func convertir_videos_auto() -> void:
-	if _conversion_en_cours or Config.mode_demo or Config.chemin_ffmpeg().is_empty() or videos_a_convertir() == 0:
-		return
-	convertir_videos()
 
 
 ## Image en cache, replacée en fin de file : les plus anciennes non revues partent d'abord.

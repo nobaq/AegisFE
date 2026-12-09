@@ -45,7 +45,7 @@ func gerer_retour() -> bool:
 
 
 ## Bouton standard, repérable par sa clé pour rendre le focus après reconstruction.
-func bouton(texte: String, cle: String, icone: String, action: Callable) -> Button:
+static func bouton(texte: String, cle: String, icone: String, action: Callable) -> Button:
 	var b := Button.new()
 	b.text = texte
 	b.auto_translate_mode = Node.AUTO_TRANSLATE_MODE_DISABLED
@@ -115,7 +115,7 @@ func choisir_fichiers(titre: String, depart: String, filtres: PackedStringArray,
 
 
 ## Retire tous les enfants d'un conteneur, immédiatement.
-func vider(conteneur: Node) -> void:
+static func vider(conteneur: Node) -> void:
 	for enfant: Node in conteneur.get_children():
 		conteneur.remove_child(enfant)
 		enfant.queue_free()
