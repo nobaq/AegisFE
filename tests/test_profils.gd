@@ -97,6 +97,22 @@ func _ready() -> void:
 	_egal("succès remis après la partie", Fichiers.lire_ini(ini, "Achievements", "Enabled"), "true")
 	_vrai("fichier .ini intact", FileAccess.get_file_as_string(ini) == "[UI]\r\nEnabled = true\r\n\r\n[Achievements]\r\nEnabled = true\r\nUsername = moi\r\n")
 	_vrai("plus rien à remettre", not FileAccess.file_exists(Config.chemin_donnees(Lanceur.FICHIER_A_RESTAURER)))
+	# Sauvegardes : le profil principal garde les dossiers d'origine, Léa a les siens.
+	var f2 := FileAccess.open(ini, FileAccess.WRITE)
+	f2.store_string("[Folders]\nMemoryCards = memcards\n")
+	f2.close()
+	var regle_sauv: Dictionary = {"sauvegardes": [{"ini": "{exe_dossier}/inis/PCSX2.ini", "section": "Folders", "cle": "MemoryCards", "valeur": "memcards/{profil}", "dossier": "{exe_dossier}/memcards/{profil}"}]}
+	_vrai("premier profil = principal", Profils.est_principal(premier) and not Profils.est_principal(lea))
+	Profils.choisir(premier)
+	Lanceur._separer_sauvegardes(regle_sauv, exe)
+	_egal("principal : cartes mémoire d'origine", Fichiers.lire_ini(ini, "Folders", "MemoryCards"), "memcards")
+	Profils.choisir(lea)
+	Lanceur._separer_sauvegardes(regle_sauv, exe)
+	_egal("Léa : ses propres cartes mémoire", Fichiers.lire_ini(ini, "Folders", "MemoryCards"), "memcards/" + lea)
+	_vrai("dossier de Léa créé", DirAccess.dir_exists_absolute(dossier.path_join("emu/memcards/" + lea)))
+	Lanceur._restaurer_reglages()
+	_egal("cartes mémoire remises après la partie", Fichiers.lire_ini(ini, "Folders", "MemoryCards"), "memcards")
+
 	Profils.definir_succes(lea, true)
 	_vrai("succès accordés à Léa", Profils.succes(lea))
 

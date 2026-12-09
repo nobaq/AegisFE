@@ -51,21 +51,49 @@ func _couper_succes(p: Dictionary, exe: String) -> void:
 	var regle: Variant = p.get("succes")
 	if not regle is Dictionary or Profils.succes_actifs():
 		return
-	var chemin: String = String(regle.get("ini", "")).replace("{exe_dossier}", exe.get_base_dir().replace("\\", "/"))
-	var section: String = String(regle.get("section", ""))
-	var cle: String = String(regle.get("cle", ""))
-	var sans: String = String(regle.get("sans", "false"))
+	if _modifier_temporairement(_chemin_regle(regle, exe), String(regle.get("section", "")), String(regle.get("cle", "")), String(regle.get("sans", "false"))):
+		Journal.info("Succès coupés pour le profil %s" % Profils.actif().get("nom", ""))
+
+
+# --- Sauvegardes par profil ---
+# Chaque profil a ses propres cartes mémoire et sauvegardes : les réglages
+# décrits par « sauvegardes » (dossiers de l'émulateur) pointent le temps de la
+# partie vers un sous-dossier du profil, puis sont remis. Le profil principal
+# (le premier) garde les dossiers d'origine, donc les sauvegardes d'avant V7.
+
+func _separer_sauvegardes(p: Dictionary, exe: String) -> void:
+	var regles: Variant = p.get("sauvegardes")
+	if not regles is Array or Profils.est_principal(Profils.id_actif()):
+		return
+	var profil: String = Profils.id_actif()
+	for regle: Variant in regles:
+		if not regle is Dictionary:
+			continue
+		var valeur: String = String(regle.get("valeur", "")).replace("{profil}", profil)
+		var dossier: String = _chemin_regle({"ini": String(regle.get("dossier", ""))}, exe).replace("{profil}", profil)
+		if not dossier.is_empty():
+			DirAccess.make_dir_recursive_absolute(dossier)
+		_modifier_temporairement(_chemin_regle(regle, exe), String(regle.get("section", "")), String(regle.get("cle", "")), valeur)
+	Journal.info("Sauvegardes du profil %s" % Profils.actif().get("nom", ""))
+
+
+func _chemin_regle(regle: Dictionary, exe: String) -> String:
+	return String(regle.get("ini", "")).replace("{exe_dossier}", exe.get_base_dir().replace("\\", "/"))
+
+
+## Donne « valeur » à un réglage .ini pour la partie ; l'ancienne valeur est
+## notée (sur disque aussi) pour être remise à la fin. Vrai si modifié.
+func _modifier_temporairement(chemin: String, section: String, cle: String, valeur: String) -> bool:
 	var actuelle: Variant = Fichiers.lire_ini(chemin, section, cle)
 	if actuelle == null:
 		# Émulateur non portable ou jamais configuré : ses réglages sont ailleurs.
-		Journal.avertissement("Succès non coupés : réglage %s/%s introuvable dans %s" % [section, cle, chemin])
-		return
-	if String(actuelle) == sans:
-		return
+		Journal.avertissement("Réglage %s/%s introuvable dans %s : laissé tel quel" % [section, cle, chemin])
+		return false
+	if String(actuelle) == valeur:
+		return false
 	_a_restaurer.append({"chemin": chemin, "section": section, "cle": cle, "valeur": String(actuelle)})
 	_noter_a_restaurer()
-	if Fichiers.ecrire_ini(chemin, section, cle, sans):
-		Journal.info("Succès coupés pour le profil %s" % Profils.actif().get("nom", ""))
+	return Fichiers.ecrire_ini(chemin, section, cle, valeur)
 
 
 func _restaurer_reglages() -> void:
@@ -199,6 +227,7 @@ func lancer(id: String) -> bool:
 
 	_commande = "\"%s\" %s" % [exe, " ".join(Array(args).map(func(a: String) -> String: return "\"%s\"" % a))]
 	_couper_succes(p, exe)
+	_separer_sauvegardes(p, exe)
 	var pid: int = OS.create_process(exe, args, false)
 	if pid <= 0:
 		_restaurer_reglages()

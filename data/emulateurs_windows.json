@@ -1,5 +1,5 @@
 {
-  "_note": "Profils d'émulateurs pour Windows. {emus} = chacun des dossiers d'émulateurs ajoutés dans les Paramètres (essayés dans l'ordre), {exe_dossier} = dossier où se trouve l'exécutable, {bios} = dossier des BIOS, {rom} = chemin complet du jeu, {rom_dossier} = son dossier. Si l'exécutable n'est pas à l'emplacement prévu, AegisFE le cherche par son nom (ou par « motif ») dans chaque dossier d'émulateurs et son parent, puis le mémorise. Convention : un émulateur autonome vit dans {emus}/<console>/, RetroArch dans {emus}/RetroArch/. « succes » (facultatif) : réglage .ini {ini, section, cle, sans} qui coupe les succès RetroAchievements pendant la partie d'un profil qui n'y a pas droit, remis ensuite (PCSX2 doit être portable : fichier portable.ini à côté de l'exécutable). Pour ajouter ou corriger un profil sans toucher à l'appli, créez <données>/emulateurs_windows.json avec la même structure : il est fusionné console par console.",
+  "_note": "Profils d'émulateurs pour Windows. {emus} = chacun des dossiers d'émulateurs ajoutés dans les Paramètres (essayés dans l'ordre), {exe_dossier} = dossier où se trouve l'exécutable, {bios} = dossier des BIOS, {rom} = chemin complet du jeu, {rom_dossier} = son dossier. Si l'exécutable n'est pas à l'emplacement prévu, AegisFE le cherche par son nom (ou par « motif ») dans chaque dossier d'émulateurs et son parent, puis le mémorise. Convention : un émulateur autonome vit dans {emus}/<console>/, RetroArch dans {emus}/RetroArch/. « sauvegardes » (facultatif) : réglages .ini [{ini, section, cle, valeur, dossier}] qui, pour un profil autre que le principal, pointent vers ses propres dossiers ({profil} = identifiant du profil), remis après la partie. « succes » (facultatif) : réglage .ini {ini, section, cle, sans} qui coupe les succès RetroAchievements pendant la partie d'un profil qui n'y a pas droit, remis ensuite (PCSX2 doit être portable : fichier portable.ini à côté de l'exécutable). Pour ajouter ou corriger un profil sans toucher à l'appli, créez <données>/emulateurs_windows.json avec la même structure : il est fusionné console par console.",
 
   "nes":       { "defaut": "mesen", "profils": {
     "mesen": { "nom": "RetroArch · Mesen", "exe": "{emus}/RetroArch/retroarch.exe", "args": ["-L", "{exe_dossier}/cores/mesen_libretro.dll", "{rom}", "-f"] },
@@ -53,7 +53,10 @@
     "swanstation": { "nom": "RetroArch · SwanStation", "exe": "{emus}/RetroArch/retroarch.exe", "args": ["-L", "{exe_dossier}/cores/swanstation_libretro.dll", "{rom}", "-f"] } } },
   "ps2":       { "defaut": "pcsx2", "profils": {
     "pcsx2": { "nom": "PCSX2", "exe": "{emus}/ps2/pcsx2-qt.exe", "motif": "pcsx2*.exe", "args": ["-fullscreen", "-batch", "--", "{rom}"],
-      "succes": { "ini": "{exe_dossier}/inis/PCSX2.ini", "section": "Achievements", "cle": "Enabled", "sans": "false" } } } },
+      "succes": { "ini": "{exe_dossier}/inis/PCSX2.ini", "section": "Achievements", "cle": "Enabled", "sans": "false" },
+      "sauvegardes": [
+        { "ini": "{exe_dossier}/inis/PCSX2.ini", "section": "Folders", "cle": "MemoryCards", "valeur": "memcards/{profil}", "dossier": "{exe_dossier}/memcards/{profil}" },
+        { "ini": "{exe_dossier}/inis/PCSX2.ini", "section": "Folders", "cle": "Savestates", "valeur": "sstates/{profil}", "dossier": "{exe_dossier}/sstates/{profil}" } ] } } },
   "ps3":       { "defaut": "rpcs3", "profils": {
     "rpcs3": { "nom": "RPCS3", "exe": "{emus}/ps3/rpcs3.exe", "args": ["--no-gui", "{rom}"] } } },
   "ps4":       { "defaut": "shadps4", "profils": {

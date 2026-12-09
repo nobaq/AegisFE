@@ -155,6 +155,13 @@ func creer(nom: String = "") -> String:
 	return id
 
 
+## Profil principal : le premier de la liste. Il garde les sauvegardes et
+## réglages d'origine des émulateurs ; les autres ont leurs propres dossiers.
+func est_principal(id: String) -> bool:
+	_assurer()
+	return not _profils.is_empty() and _profils[0]["id"] == id
+
+
 ## Succès RetroAchievements autorisés pour ce profil (compte enregistré dans l'émulateur).
 func succes(id: String) -> bool:
 	return bool(obtenir(id).get("succes", false))

@@ -776,7 +776,7 @@ var _message_profils: Label
 
 func _profils() -> void:
 	var bloc: VBoxContainer = _bloc(tr("Profils"),
-		tr("Un profil par personne, sans mot de passe : favoris, temps de jeu, statut et récents sont propres à chacun. La collection, les médias et les réglages restent communs."))
+		tr("Un profil par personne, sans mot de passe : favoris, temps de jeu, statut et récents sont propres à chacun. La collection, les médias et les réglages restent communs. Le premier profil garde les sauvegardes existantes ; les autres ont leurs propres cartes mémoire (PCSX2)."))
 	var e: float = echelle()
 	if not Profils.gere():
 		bloc.add_child(_texte(tr("Les réglages de démonstration ne sont pas enregistrés."), "TexteSecondaire"))
