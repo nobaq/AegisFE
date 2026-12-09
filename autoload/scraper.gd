@@ -1466,6 +1466,8 @@ func convertir_videos() -> String:
 				if String(t["source"]).begins_with("medias/"):
 					DirAccess.remove_absolute(Config.chemin_donnees(t["source"]))
 				resultats[t["id"]] = {"video": t["cible"]}
+				for autre: String in t.get("autres", []):
+					resultats[autre] = {"video": t["cible"]}
 			conversion_progression.emit.call_deferred(i + 1, travaux.size())
 		_conversion_finie.call_deferred(resultats, travaux.size())
 	, false, "Conversion des vidéos")
@@ -1474,13 +1476,32 @@ func convertir_videos() -> String:
 
 func _travaux_conversion() -> Array[Dictionary]:
 	var travaux: Array[Dictionary] = []
+	var reparations: Dictionary = {}
 	for console: String in Bibliotheque.consoles():
 		for fiche: Dictionary in Bibliotheque.jeux(console):
 			var video: String = String(fiche["medias"].get("video", "")) if fiche["medias"] is Dictionary else ""
-			if video.is_empty() or video.get_extension().to_lower() == "ogv" or not FileAccess.file_exists(Config.chemin_donnees(video)):
+			if video.is_empty() or video.get_extension().to_lower() == "ogv":
 				continue
-			travaux.append({"id": fiche["id"], "source": video, "cible": video.get_basename() + ".ogv"})
-	return travaux
+			var cible: String = video.get_basename() + ".ogv"
+			# Déjà converti (autre fiche du même jeu, par exemple un doublon) : on pointe sur l'.ogv.
+			if FileAccess.file_exists(Config.chemin_donnees(cible)):
+				reparations[fiche["id"]] = {"video": cible}
+				continue
+			if FileAccess.file_exists(Config.chemin_donnees(video)):
+				travaux.append({"id": fiche["id"], "source": video, "cible": cible})
+	if not reparations.is_empty():
+		Bibliotheque.definir_medias(reparations)
+	# Plusieurs fiches pour une même vidéo : une seule conversion, puis toutes à jour.
+	var par_source: Dictionary = {}
+	var uniques: Array[Dictionary] = []
+	for t: Dictionary in travaux:
+		if par_source.has(t["source"]):
+			(par_source[t["source"]] as Dictionary)["autres"].append(t["id"])
+		else:
+			t["autres"] = []
+			par_source[t["source"]] = t
+			uniques.append(t)
+	return uniques
 
 
 func _conversion_finie(resultats: Dictionary, total: int) -> void:
